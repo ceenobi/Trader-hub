@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: OpenCode / agent workflow questions
+    url: https://opencode.ai/docs
+    about: How OpenCode agents, skills and MCP servers are configured.
