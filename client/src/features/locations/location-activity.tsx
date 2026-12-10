@@ -1,0 +1,86 @@
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDownToLine,
+  ArrowRightLeft,
+  ClipboardCheck,
+  SlidersHorizontal,
+  Star,
+  type LucideIcon,
+} from "lucide-react";
+import { useLocationActivity } from "./api";
+import { formatDate } from "@/lib/utils";
+import type { LocationActivityType } from "@/types";
+
+const ICONS: Partial<Record<LocationActivityType, LucideIcon>> = {
+  adjustment: SlidersHorizontal,
+  stocktake: ClipboardCheck,
+  archive: Archive,
+  restore: ArchiveRestore,
+  default: Star,
+  threshold: SlidersHorizontal,
+  transfer_out: ArrowRightLeft,
+  transfer_in: ArrowDownToLine,
+};
+
+export default function LocationActivityLog({ storeId }: { storeId: string }) {
+  const activityQuery = useLocationActivity(storeId);
+  const items = activityQuery.data?.body ?? [];
+
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold text-mainBlack">Activity</h2>
+        <p className="mt-1 text-sm text-softGray">
+          Recent stock and setting changes at this location
+        </p>
+      </div>
+
+      {activityQuery.isPending ? (
+        <div aria-hidden="true" className="space-y-2 rounded-3xl border border-border-soft bg-white p-4">
+          {[72, 56, 64].map((width) => (
+            <div className="flex items-center gap-3" key={width}>
+              <div className="size-9 shrink-0 rounded-full bg-surface-subtle" />
+              <div className="h-3 rounded-full bg-surface-subtle" style={{ width: `${width}%` }} />
+            </div>
+          ))}
+        </div>
+      ) : activityQuery.isError ? (
+        <p className="text-sm text-destructive" role="alert">
+          Could not load this location’s activity.
+        </p>
+      ) : items.length === 0 ? (
+        <p className="rounded-3xl border border-dashed border-softGray/40 bg-white p-6 text-sm text-softGray">
+          No activity yet. Stock adjustments, counts, and transfers will appear
+          here.
+        </p>
+      ) : (
+        <ol className="overflow-hidden rounded-3xl border border-border-soft bg-white">
+          {items.map((item) => {
+            const Icon = ICONS[item.type];
+            return (
+              <li
+                className="flex items-start gap-3 border-b border-border-soft p-4 last:border-b-0"
+                key={item._id}
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-mainGreen">
+                  {Icon ? (
+                    <Icon aria-hidden="true" className="size-4" />
+                  ) : (
+                    <span aria-hidden="true" className="size-2 rounded-full bg-mainGreen" />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm text-mainBlack">{item.message}</p>
+                  <p className="mt-0.5 text-xs text-softGray">
+                    {formatDate(item.createdAt)}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,95 @@
+import { FormBox } from "@/components/ui/formbox";
+import { Button } from "@/components/ui/button";
+import { createStoreSchema, STORE_CATEGORY_TYPES } from "@/lib/validations";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type z from "zod";
+import { ArrowRight } from "lucide-react";
+import type { DefaultValues } from "react-hook-form";
+
+const categoryOptions = STORE_CATEGORY_TYPES.map((category) => ({
+  id: category,
+  name: category.charAt(0).toUpperCase() + category.slice(1),
+}));
+
+const step1Schema = createStoreSchema.pick({
+  businessName: true,
+  category: true,
+  address: true,
+});
+
+type Step1FormData = z.infer<typeof step1Schema>;
+
+type Step1Props = {
+  defaultValues?: DefaultValues<Step1FormData>;
+  onSubmit: (data: Step1FormData) => void;
+};
+
+export default function Step1({ defaultValues, onSubmit }: Step1Props) {
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<Step1FormData>({
+    resolver: zodResolver(step1Schema),
+    mode: "onChange",
+    defaultValues,
+  });
+
+  return (
+    <>
+      <h1 className="text-[40px] lg:text-[54px] leading-16.25 font-bold w-full max-w-125">
+        Tell us about your business
+      </h1>
+      <p className="text-base lg:text-lg text-softGray font-medium">
+        This appears on every invoice you send. Type below and watch it
+        update{" "}
+      </p>
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        className="mt-8 space-y-4"
+        noValidate
+      >
+        <FormBox
+          label="Business name"
+          type="text"
+          placeholder="Your business name"
+          id="businessName"
+          register={register}
+          errors={errors.businessName}
+          name="businessName"
+        />
+        <FormBox
+          label="What do you sell?"
+          type="multibox"
+          placeholder="Select a category"
+          id="category"
+          register={register}
+          errors={errors.category}
+          name="category"
+          inputType="multibox"
+          control={control}
+          options={categoryOptions}
+        />
+        <FormBox
+          label="Business location"
+          type="text"
+          placeholder="Street address"
+          id="address"
+          register={register}
+          errors={errors.address}
+          name="address"
+        />
+        <div className="flex justify-end">
+          <Button
+            className="h-12 w-full md:w-43.75 rounded-full bg-mainGreen text-base hover:bg-mainGreen/90"
+            type="submit"
+          >
+            Continue <ArrowRight />
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}

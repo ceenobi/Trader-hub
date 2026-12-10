@@ -1,0 +1,68 @@
+import type {
+  ProductStockStatus,
+  StockTransferCarrier,
+  StockTransferEventType,
+  StockTransferStatus,
+} from "@/types";
+
+/**
+ * Shared status styling for stock health and stock transfers.
+ * The colour pairs come from the tokens documented in DESIGN.md so every
+ * screen reports the same state with the same colour.
+ */
+
+export const STOCK_TONE_CLASSES: Record<ProductStockStatus, string> = {
+  healthy: "bg-status-healthy-bg text-status-healthy",
+  low: "bg-status-low-bg text-status-low",
+  out: "bg-status-out-bg text-status-out",
+};
+
+export const STOCK_TONE_TEXT: Record<ProductStockStatus, string> = {
+  healthy: "text-status-healthy",
+  low: "text-status-low",
+  out: "text-status-out",
+};
+
+export const STOCK_TONE_PANEL: Record<ProductStockStatus, string> = {
+  healthy: "bg-status-healthy-bg",
+  low: "bg-status-low-bg",
+  out: "bg-status-out-bg",
+};
+
+export const STOCK_TONE_BAR: Record<ProductStockStatus, string> = {
+  healthy: "bg-status-healthy",
+  low: "bg-status-low",
+  out: "bg-status-out",
+};
+
+export const STOCK_STATUS_LABELS: Record<ProductStockStatus, string> = {
+  healthy: "Stock is healthy",
+  low: "Running low",
+  out: "Out of stock",
+};
+
+export const TRANSFER_STATUS_LABELS: Record<StockTransferStatus, string> = {
+  requested: "Requested",
+  in_transit: "On the way",
+  received: "Received",
+  cancelled: "Cancelled",
+};
+
+export const TRANSFER_STATUS_CLASSES: Record<StockTransferStatus, string> = {
+  requested: "bg-surface-subtle text-softGray",
+  in_transit: "bg-status-low-bg text-status-low",
+  received: "bg-status-healthy-bg text-status-healthy",
+  cancelled: "bg-surface-subtle text-softGray",
+};
+
+export const TRANSFER_EVENT_LABELS: Record<StockTransferEventType, string> = {
+  requested: "Transfer requested",
+  dispatched: "Sent on the way",
+  received: "Received at destination",
+  cancelled: "Transfer cancelled",
+};
+
+export const TRANSFER_CARRIER_LABELS: Record<StockTransferCarrier, string> = {
+  own_staff: "Own staff",
+  dispatch_rider: "Dispatch rider",
+};

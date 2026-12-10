@@ -1,0 +1,734 @@
+export type ApiSuccessResponse<Tbody = undefined> = {
+  success: true;
+  message: string;
+} & (Tbody extends undefined ? object : { body: Tbody });
+
+export type TenantRole = "owner" | "manager" | "staff";
+export type TenantMembershipStatus = "active" | "removed";
+
+export type IUser = {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  emailVerified: boolean;
+  role: "user" | "admin" | "super_admin";
+  isSuspended?: boolean;
+  isOnboarded: boolean;
+  tenantId: string;
+  tenantRole: TenantRole;
+  membershipStatus: TenantMembershipStatus;
+  tenantName?: string;
+};
+
+export type AuthResponse = ApiSuccessResponse<{
+  user: {
+    email: string;
+    emailVerified: boolean;
+    isOnboarded: boolean;
+    tenantId?: string;
+    tenantRole?: TenantRole;
+    membershipStatus?: TenantMembershipStatus;
+  };
+}>;
+
+export type RegisterResponse = ApiSuccessResponse<{ message: string }>;
+
+export type AccountExport = {
+  exportedAt: string;
+  account: Record<string, unknown>;
+  business: Record<string, unknown> | null;
+  teamMembers: Array<Record<string, unknown>>;
+  stores: Array<Record<string, unknown>>;
+  products: Array<Record<string, unknown>>;
+  stockTransfers: Array<Record<string, unknown>>;
+  invites: Array<Record<string, unknown>>;
+  subscription: Record<string, unknown> | null;
+  subscriptionPayments: Array<Record<string, unknown>>;
+};
+
+export type AccountExportResponse = ApiSuccessResponse<AccountExport>;
+export type DeleteAccountResponse = ApiSuccessResponse<{ message: string }>;
+
+export type ForgotPasswordResponse = ApiSuccessResponse<{
+  message: string;
+}>;
+
+export type ResetPasswordResponse = ApiSuccessResponse<{
+  message: string;
+}>;
+
+export type VerifyEmailResponse = ApiSuccessResponse<{
+  message: string;
+}>;
+
+export type ResendOtpResponse = ApiSuccessResponse<{
+  message: string;
+}>;
+
+export type LogoutResponse = ApiSuccessResponse<{
+  message: string;
+}>;
+
+export type GetSessionResponse = ApiSuccessResponse<IUser>;
+
+export type StoreCategory = "fabrics" | "electronics" | "phones" | "provision";
+
+export type StoreLocationType = "shop" | "warehouse";
+
+export type Store = {
+  _id: string;
+  tenantId: string;
+  owner: string;
+  businessName: string;
+  category: StoreCategory[];
+  address: string;
+  store: {
+    shop: StoreLocationType;
+    location: string;
+    landmark: string;
+  };
+  lowStockThreshold: number;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateStoreResponse = ApiSuccessResponse<Store>;
+
+export type ProductSellingUnit =
+  | "piece"
+  | "bundle"
+  | "carton"
+  | "pack"
+  | "yard"
+  | "bag";
+
+export type ProductImage = {
+  url: string;
+  publicId: string;
+  position: number;
+  srcSet?: string;
+  thumbnailUrl?: string;
+};
+
+export type ProductPrices = {
+  retailPriceKobo: number;
+  semiWholesalePriceKobo: number;
+  bulkImporterPriceKobo: number;
+};
+
+export type ProductPriceBreak = {
+  minimumQuantity: number;
+  unitPriceKobo: number;
+};
+
+export type ProductStockCondition = "new" | "damaged";
+
+export type ProductLocationStock = {
+  storeId: string;
+  quantity: number;
+  condition?: ProductStockCondition;
+};
+
+export type Product = {
+  _id: string;
+  tenantId: string;
+  // Legacy primary-location and summary fields are retained for existing consumers.
+  storeId: string;
+  name: string;
+  category: string;
+  sellingUnit: ProductSellingUnit;
+  prices: ProductPrices;
+  priceBreaks: ProductPriceBreak[];
+  stockByLocation: ProductLocationStock[];
+  reorderPoints?: Array<{ storeId: string; value: number }>;
+  unitPriceKobo: number;
+  currency: "NGN";
+  quantityInStock: number;
+  damagedQuantity: number;
+  archivedAt?: string;
+  images: ProductImage[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateProductRequest = {
+  name: string;
+  category: string;
+  sellingUnit: ProductSellingUnit;
+  prices?: {
+    retailPriceKobo: number;
+    semiWholesalePriceKobo?: number;
+    bulkImporterPriceKobo?: number;
+  };
+  priceBreaks?: ProductPriceBreak[];
+  stockByLocation?: ProductLocationStock[];
+  reorderPoints?: Array<{ storeId: string; value: number }>;
+  images?: ProductImage[];
+  variantAxes?: ProductVariantAxis[];
+  variants?: Array<{
+    key: string;
+    options: Record<string, string>;
+    sku?: string;
+    prices: {
+      retailPriceKobo: number;
+      semiWholesalePriceKobo?: number;
+      bulkImporterPriceKobo?: number;
+    };
+    priceBreaks: ProductPriceBreak[];
+    stockByLocation: ProductLocationStock[];
+    images: ProductImage[];
+  }>;
+};
+
+export type UpdateProductRequest = Partial<CreateProductRequest>;
+
+export type CreateProductResponse = ApiSuccessResponse<Product>;
+export type UpdateProductResponse = ApiSuccessResponse<Product>;
+export type ProductUploadResponse = ApiSuccessResponse<ProductImage[]>;
+
+export type ProductStockStatus = "out" | "low" | "healthy";
+export type ProductStockFilter = "all" | ProductStockStatus;
+export type ProductSortField = "createdAt" | "name" | "price" | "stock";
+
+export type ProductVariantAxis = {
+  name: string;
+  values: string[];
+};
+
+export type ProductVariant = {
+  key: string;
+  options: Record<string, string>;
+  sku?: string;
+  prices: ProductPrices;
+  priceBreaks: ProductPriceBreak[];
+  stockByLocation: ProductLocationStockWithStatus[];
+  stockStatus: ProductStockStatus;
+  images: ProductImage[];
+};
+
+export type ProductLocationStockWithStatus = ProductLocationStock & {
+  damagedQuantity: number;
+  reorderPoint?: number;
+  status: ProductStockStatus;
+};
+
+// The list endpoint omits tenantId/updatedAt and adds computed stock health.
+export type ProductListItem = Omit<
+  Product,
+  "tenantId" | "updatedAt" | "stockByLocation"
+> & {
+  stockByLocation: ProductLocationStockWithStatus[];
+  stockStatus: ProductStockStatus;
+  variantAxes: ProductVariantAxis[];
+  variants: ProductVariant[];
+  hasVariants: boolean;
+};
+
+export type StockTransferStatus =
+  | "requested"
+  | "in_transit"
+  | "received"
+  | "cancelled";
+
+export type StockTransferEventType =
+  | "requested"
+  | "dispatched"
+  | "received"
+  | "cancelled";
+
+export type StockTransferCarrier = "own_staff" | "dispatch_rider";
+
+export type StockTransfer = {
+  _id: string;
+  reference: string;
+  productId: string;
+  variantKey?: string;
+  fromStoreId: string;
+  toStoreId: string;
+  quantity: number;
+  condition: ProductStockCondition;
+  status: StockTransferStatus;
+  expectedArrivalAt?: string;
+  sentAt?: string;
+  receivedAt?: string;
+  receivedQuantity?: number;
+  damagedQuantity?: number;
+  shortfallQuantity?: number;
+  createdAt: string;
+};
+
+export type StockTransferEvent = {
+  type: StockTransferEventType;
+  at: string;
+  byName: string;
+  note?: string;
+};
+
+export type StockTransferDetail = {
+  _id: string;
+  reference: string;
+  productId: string;
+  productName: string;
+  variantKey?: string;
+  sellingUnit: string;
+  fromStore: { _id: string; location: string; shop: string };
+  toStore: { _id: string; location: string; shop: string };
+  quantity: number;
+  condition: ProductStockCondition;
+  status: StockTransferStatus;
+  createdAt: string;
+  sentAt?: string;
+  expectedArrivalAt?: string;
+  carrier?: StockTransferCarrier;
+  courierName?: string;
+  courierPhone?: string;
+  trackingNumber?: string;
+  receivedAt?: string;
+  receivedByName?: string;
+  receivedQuantity?: number;
+  damagedQuantity?: number;
+  shortfallQuantity?: number;
+  receiveNote?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  events: StockTransferEvent[];
+};
+
+export type CreateStockTransferRequest = {
+  productId: string;
+  variantKey?: string;
+  fromStoreId: string;
+  toStoreId: string;
+  quantity: number;
+  condition: ProductStockCondition;
+};
+
+export type DispatchStockTransferRequest = {
+  expectedArrivalAt?: string;
+  carrier?: StockTransferCarrier;
+  courierName?: string;
+  courierPhone?: string;
+  trackingNumber?: string;
+  note?: string;
+};
+
+export type ReceiveStockTransferRequest = {
+  receivedQuantity: number;
+  damagedQuantity: number;
+  note?: string;
+};
+
+export type CancelStockTransferRequest = {
+  reason?: string;
+};
+
+export type StockTransferResponse = ApiSuccessResponse<StockTransfer>;
+export type StockTransferDetailResponse =
+  ApiSuccessResponse<StockTransferDetail>;
+export type StockTransferListResponse = ApiSuccessResponse<StockTransfer[]>;
+
+export type ProductListPagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+};
+
+export type ProductListSummary = {
+  totalProducts: number;
+  outOfStock: number;
+  lowStock: number;
+  healthyStock: number;
+  totalUnits: number;
+};
+
+export type ProductListResponse = ApiSuccessResponse<{
+  items: ProductListItem[];
+  pagination: ProductListPagination;
+  summary: ProductListSummary;
+}>;
+
+export type ProductDetail = Omit<ProductListItem, "createdAt"> & {
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProductDetailResponse = ApiSuccessResponse<ProductDetail>;
+export type ArchiveProductResponse = ApiSuccessResponse<{ archived: boolean }>;
+
+export type BillingPlanId = "monthly" | "six-months" | "annual";
+
+export type SubscriptionCheckoutResponse = ApiSuccessResponse<{
+  authorizationUrl: string;
+  reference: string;
+  planId: BillingPlanId;
+}>;
+
+export type SubscriptionPlansResponse = ApiSuccessResponse<
+  Array<{
+    id: BillingPlanId;
+    name: string;
+    amount: number;
+    currency: "NGN";
+    billingPeriod: string;
+    savings?: string;
+  }>
+>;
+
+export type SubscriptionCheckoutStatusResponse = ApiSuccessResponse<{
+  status: "pending" | "succeeded" | "failed";
+  planId: BillingPlanId;
+  subscriptionStatus?: SubscriptionStatus;
+  currentPeriodEnd?: string;
+}>;
+
+export type SubscriptionStatus =
+  | "none"
+  | "pending"
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "non_renewing"
+  | "expired";
+
+export type CurrentSubscription = {
+  status: SubscriptionStatus;
+  planId?: BillingPlanId;
+  trialStartedAt?: string;
+  trialEndsAt?: string;
+  currentPeriodEnd?: string;
+  willRenew: boolean;
+};
+
+export type CurrentSubscriptionResponse =
+  ApiSuccessResponse<CurrentSubscription>;
+
+export type StartTrialResponse = ApiSuccessResponse<{
+  status: "trialing";
+  planId: BillingPlanId;
+  trialStartedAt: string;
+  trialEndsAt: string;
+}>;
+
+export type StoreSummary = {
+  _id: string;
+  businessName: string;
+  category: StoreCategory[];
+  address: string;
+  store: Store["store"];
+  lowStockThreshold: number;
+  isDefault: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+};
+
+export type StoreListResponse = ApiSuccessResponse<StoreSummary[]>;
+
+export type SetDefaultStoreResponse = ApiSuccessResponse<Store>;
+export type ArchiveStoreResponse = ApiSuccessResponse<Store>;
+
+export type StockAdjustmentReason =
+  | "damaged"
+  | "lost"
+  | "expired"
+  | "correction"
+  | "stocktake";
+
+export type AdjustStockRequest = {
+  productId: string;
+  variantKey?: string;
+  newQuantity: number;
+  reason: StockAdjustmentReason;
+  note?: string;
+};
+
+export type AdjustStockResponse = ApiSuccessResponse<{
+  previousQuantity: number;
+  newQuantity: number;
+  delta: number;
+}>;
+
+export type StocktakeRequest = {
+  items: Array<{
+    productId: string;
+    variantKey?: string;
+    countedQuantity: number;
+  }>;
+};
+
+export type StocktakeResponse = ApiSuccessResponse<{
+  checked: number;
+  changed: number;
+}>;
+
+export type LocationActivityType =
+  | "adjustment"
+  | "stocktake"
+  | "archive"
+  | "restore"
+  | "default"
+  | "threshold"
+  | "location_update"
+  | "transfer_out"
+  | "transfer_in";
+
+export type LocationActivity = {
+  _id: string;
+  type: LocationActivityType;
+  message: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+};
+
+export type LocationActivityResponse = ApiSuccessResponse<LocationActivity[]>;
+
+export type CustomerPriceProfile =
+  | "retail"
+  | "semiWholesale"
+  | "bulkImporter";
+
+export type CustomerSummary = {
+  _id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  notes?: string | null;
+  priceProfile: CustomerPriceProfile;
+  creditLimitKobo: number | null;
+  creditBalanceKobo: number;
+  balanceKobo: number;
+  openInvoices: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type CustomerListResponse = ApiSuccessResponse<{
+  items: CustomerSummary[];
+  summary: {
+    totalCustomers: number;
+    totalOwedKobo: number;
+    openInvoices: number;
+    totalCreditKobo: number;
+    profileCounts: {
+      retail: number;
+      semiWholesale: number;
+      bulkImporter: number;
+    };
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}>;
+
+export type CustomerResponse = ApiSuccessResponse<CustomerSummary>;
+
+export type InvoiceCustomerRef = {
+  _id: string;
+  number: string;
+  status: InvoiceStatus;
+  totalKobo: number;
+  amountPaidKobo: number;
+  balanceKobo: number;
+  dueDate: string | null;
+  sentAt: string | null;
+  createdAt: string;
+};
+
+export type CustomerDetailResponse = ApiSuccessResponse<{
+  customer: CustomerSummary;
+  invoices: InvoiceCustomerRef[];
+}>;
+
+export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "void";
+
+export type InvoiceLine = {
+  productId: string;
+  variantKey: string | null;
+  name: string;
+  sku: string | null;
+  quantity: number;
+  catalogueUnitPriceKobo: number;
+  unitPriceKobo: number;
+  lineTotalKobo: number;
+};
+
+export type InvoiceEvent = {
+  type: "sent" | "payment" | "paid" | "void" | "link_rotated";
+  message: string;
+  amountKobo: number | null;
+  createdAt: string;
+};
+
+export type InvoiceSummary = {
+  _id: string;
+  number: string;
+  customerId: string | null;
+  customer: { name: string; phone: string; email?: string };
+  storeId: string;
+  items: InvoiceLine[];
+  subtotalKobo: number;
+  carriedBalanceKobo: number;
+  discountKobo: number;
+  totalKobo: number;
+  amountPaidKobo: number;
+  balanceKobo: number;
+  status: InvoiceStatus;
+  dueDate: string | null;
+  note: string | null;
+  sentAt: string | null;
+  paidAt: string | null;
+  events: InvoiceEvent[];
+  createdAt: string;
+};
+
+export type InvoiceListResponse = ApiSuccessResponse<{
+  items: InvoiceSummary[];
+  summary: {
+    invoiceCount: number;
+    totalBilledKobo: number;
+    totalCollectedKobo: number;
+    openInvoices: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}>;
+
+export type InvoicePayment = {
+  _id: string;
+  provider: "paystack" | "cash" | "manual";
+  reference: string;
+  amountKobo: number;
+  status: "pending" | "succeeded" | "failed";
+  channel: string | null;
+  paidAt: string | null;
+  createdAt: string;
+};
+
+export type InvoiceDetailResponse = ApiSuccessResponse<{
+  invoice: InvoiceSummary;
+  payments: InvoicePayment[];
+  token: string;
+  payUrl: string;
+}>;
+
+export type CreateInvoiceRequest = {
+  customerId: string;
+  storeId: string;
+  items: Array<{
+    productId: string;
+    variantKey?: string;
+    quantity: number;
+    unitPriceKobo?: number;
+  }>;
+  discountKobo?: number;
+  carryPreviousBalance?: boolean;
+  dueDate?: string;
+  note?: string;
+  overrideCreditLimit?: boolean;
+  overrideReason?: string;
+};
+
+export type CreateInvoiceResponse = ApiSuccessResponse<{
+  invoice: InvoiceSummary;
+  token: string;
+  payUrl: string;
+}>;
+
+export type InvoicePaymentResponse = ApiSuccessResponse<{
+  allocatedKobo: number;
+  surplusKobo: number;
+}>;
+
+export type UpdateStoreRequest = Partial<
+  Pick<
+    Store,
+    "businessName" | "category" | "address" | "store" | "lowStockThreshold"
+  >
+>;
+
+export type UpdateStoreResponse = ApiSuccessResponse<Store>;
+export type DeleteStoreResponse = ApiSuccessResponse<Record<string, never>>;
+
+export type TenantSummary = {
+  _id: string;
+  name: string;
+  owner: string;
+  role: TenantRole;
+  memberCount: number;
+};
+
+export type TenantSummaryResponse = ApiSuccessResponse<TenantSummary>;
+
+export type TenantMember = {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  tenantRole: TenantRole;
+  emailVerified: boolean;
+  lastLoginAt?: string;
+  createdAt?: string;
+  isSelf: boolean;
+};
+
+export type TenantMembersResponse = ApiSuccessResponse<TenantMember[]>;
+
+export type TenantInvite = {
+  _id: string;
+  email: string;
+  role: "manager" | "staff";
+  invitedByName: string;
+  expiresAt: string;
+  createdAt?: string;
+};
+
+export type TenantInvitesResponse = ApiSuccessResponse<TenantInvite[]>;
+
+export type CreateTenantInviteResponse = ApiSuccessResponse<{
+  _id: string;
+  email: string;
+  role: "manager" | "staff";
+  expiresAt: string;
+  resent: boolean;
+}>;
+
+export type TenantInviteDetailsResponse = ApiSuccessResponse<{
+  email: string;
+  role: "manager" | "staff";
+  tenantName: string;
+  inviterName: string;
+  expiresAt: string;
+  accountExists: boolean;
+}>;
+
+export type AcceptedInviteUser = {
+  _id: string;
+  role: IUser["role"];
+  email: string;
+  emailVerified: boolean;
+  isOnboarded: boolean;
+  tenantId: string;
+  tenantRole: TenantRole;
+  membershipStatus: "active";
+};
+
+export type AcceptTenantInviteResponse = ApiSuccessResponse<{
+  requiresLogin: boolean;
+  alreadyMember: boolean;
+  user: AcceptedInviteUser | null;
+}>;

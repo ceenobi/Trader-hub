@@ -1,0 +1,59 @@
+import { Router } from "express";
+import {
+  createSubscriptionCheckoutController,
+  getSubscriptionPlansController,
+  getSubscriptionCheckoutStatusController,
+  getCurrentSubscriptionController,
+  startTrialController,
+} from "../controllers/subscription.controller.js";
+import { subscriptionCheckoutSchema } from "../libs/validations.js";
+import {
+  requireTenant,
+  requireTenantRole,
+  requireVerifiedEmail,
+  verifySession,
+} from "../middlewares/auth.middleware.js";
+import { validateFormData } from "../middlewares/schema.middleware.js";
+
+const router = Router();
+
+router.get("/plans", getSubscriptionPlansController);
+
+router.get(
+  "/current",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  getCurrentSubscriptionController,
+);
+
+router.post(
+  "/trial",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner"),
+  validateFormData(subscriptionCheckoutSchema),
+  startTrialController,
+);
+
+router.post(
+  "/checkout",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner"),
+  validateFormData(subscriptionCheckoutSchema),
+  createSubscriptionCheckoutController,
+);
+
+router.get(
+  "/checkout/:reference",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner"),
+  getSubscriptionCheckoutStatusController,
+);
+
+export default router;

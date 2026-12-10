@@ -1,0 +1,46 @@
+{
+  "skills": {
+    "Frontend Responsive Design Standards": {
+      "commit": "9f954c3b63fda0d1875252009c196bf15072c1ca",
+      "computedHash": "122003df0117da21de6e8b909af99fc4f594d32324f527404c5111c9d860a89f",
+      "skillPath": "skills/frontend-responsive-ui/SKILL.md",
+      "source": "am-will/codex-skills",
+      "sourceType": "github"
+    },
+    "mongodb-mcp-setup": {
+      "computedHash": "6f5f2c6b83fd6d25113c2e506ab63a27748e0d1fb45a0949363bebfa0a88a6da",
+      "skillPath": "skills/mongodb-mcp-setup/SKILL.md",
+      "source": "mongodb/agent-skills",
+      "sourceType": "github"
+    },
+    "security-and-hardening": {
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "computedHash": "208e6266166f4a97792a391487f8df528c6a02ad70a0a86ada699836b2a70730",
+      "skillPath": "skills/security-and-hardening/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "system-design": {
+      "commit": "436074a61568d7805e94607bdedec4a73784a6da",
+      "computedHash": "4f29961f17cc7f5520383d27d66ad32ff5ce86d7f74b92b2a41536d7338b6290",
+      "skillPath": "system-design/SKILL.md",
+      "source": "wondelai/skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+      "computedHash": "4f68ae07187fb0d1fb78c88b503d089da4cf5a9d9625d1f2e425b1590bf96d92",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

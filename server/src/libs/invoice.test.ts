@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  allocatePaymentKobo,
+  computeInvoiceTotals,
+  nextInvoiceStatus,
+  resolveProfilePriceKobo,
+  resolveQuantityPriceKobo,
+} from "./invoice.js";
+
+test("invoice totals use agreed prices, clamp the discount, and add the carried balance", () => {
+  const totals = computeInvoiceTotals({
+    items: [
+      { catalogueUnitPriceKobo: 10_000, unitPriceKobo: 9_000, quantity: 2 },
+      { catalogueUnitPriceKobo: 5_000, unitPriceKobo: 5_000, quantity: 1 },
+    ],
+    discountKobo: 3_000,
+    carriedBalanceKobo: 7_500,
+  });
+
+  assert.equal(totals.subtotalKobo, 23_000);
+  assert.equal(totals.discountKobo, 3_000);
+  assert.equal(totals.totalKobo, 27_500);
+
+  const clamped = computeInvoiceTotals({
+    items: [{ catalogueUnitPriceKobo: 1_000, unitPriceKobo: 1_000, quantity: 1 }],
+    discountKobo: 9_999,
+  });
+  assert.equal(clamped.discountKobo, 1_000);
+  assert.equal(clamped.totalKobo, 0);
+});
+
+test("allocations settle the oldest invoice first and return the surplus", () => {
+  const { allocations, surplusKobo } = allocatePaymentKobo(
+    [
+      { id: "old", balanceKobo: 5_000 },
+      { id: "newer", balanceKobo: 8_000 },
+      { id: "paid", balanceKobo: 0 },
+    ],
+    10_000,
+  );
+
+  assert.deepEqual(allocations, [
+    { id: "old", amountKobo: 5_000 },
+    { id: "newer", amountKobo: 5_000 },
+  ]);
+  assert.equal(surplusKobo, 0);
+
+  const overpaid = allocatePaymentKobo([{ id: "only", balanceKobo: 2_000 }], 3_500);
+  assert.equal(overpaid.surplusKobo, 1_500);
+});
+
+test("quantity breaks pick the highest qualifying minimum", () => {
+  const priceBreaks = [
+    { minimumQuantity: 6, unitPriceKobo: 850 },
+    { minimumQuantity: 2, unitPriceKobo: 950 },
+  ];
+
+  assert.equal(
+    resolveQuantityPriceKobo({ basePriceKobo: 1_000, priceBreaks, quantity: 1 }),
+    1_000,
+  );
+  assert.equal(
+    resolveQuantityPriceKobo({ basePriceKobo: 1_000, priceBreaks, quantity: 5 }),
+    950,
+  );
+  assert.equal(
+    resolveQuantityPriceKobo({ basePriceKobo: 1_000, priceBreaks, quantity: 6 }),
+    850,
+  );
+});
+
+test("customer profiles fall back to retail when a price is missing", () => {
+  assert.equal(
+    resolveProfilePriceKobo({
+      retailPriceKobo: 1_000,
+      semiWholesalePriceKobo: 900,
+      profile: "semiWholesale",
+    }),
+    900,
+  );
+  assert.equal(
+    resolveProfilePriceKobo({
+      retailPriceKobo: 1_000,
+      profile: "bulkImporter",
+    }),
+    1_000,
+  );
+});
+
+test("invoice status reflects what has been paid", () => {
+  assert.equal(nextInvoiceStatus(10_000, 0), "sent");
+  assert.equal(nextInvoiceStatus(10_000, 4_000), "partial");
+  assert.equal(nextInvoiceStatus(10_000, 10_000), "paid");
+});

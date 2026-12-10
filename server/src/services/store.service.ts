@@ -1,0 +1,335 @@
+import { Types } from "mongoose";
+import type { z } from "zod";
+import productModel from "../models/product.model.js";
+import stockTransferModel from "../models/stock-transfer.model.js";
+import storeModel, { type IStore } from "../models/store.model.js";
+import tenantModel from "../models/tenant.model.js";
+import type {
+  createStoreSchema,
+  updateStoreSchema,
+} from "../libs/validations.js";
+import { logLocationActivity } from "./location-activity.service.js";
+
+const isDuplicateKeyError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === 11000;
+
+export const listTenantStoresService = async (
+  tenantId: string,
+  archived = false,
+) => {
+  const stores = await storeModel
+    .find({
+      tenantId: new Types.ObjectId(tenantId),
+      archivedAt: archived ? { $exists: true } : { $exists: false },
+    })
+    .select("_id businessName category address store lowStockThreshold isDefault archivedAt createdAt")
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+
+  // Older tenants predate the flag: the oldest active location is the
+  // effective default until an owner explicitly chooses one.
+  const defaultId = stores.find((store) => store.isDefault)?._id ?? stores[0]?._id;
+
+  return stores
+    .map((store) => ({
+      _id: store._id.toString(),
+      businessName: store.businessName,
+      category: store.category,
+      address: store.address,
+      store: store.store,
+      lowStockThreshold: store.lowStockThreshold,
+      isDefault: !archived && store._id.equals(defaultId ?? store._id),
+      archivedAt: store.archivedAt ?? null,
+      createdAt: store.createdAt,
+    }))
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+};
+
+export const setDefaultStoreService = async (
+  tenantId: string,
+  storeId: string,
+  actorId?: string,
+): Promise<UpdateStoreResult> => {
+  if (!Types.ObjectId.isValid(storeId)) {
+    return { success: false, status: 400, message: "Invalid location." };
+  }
+
+  const objectId = new Types.ObjectId(storeId);
+  const tenantObjectId = new Types.ObjectId(tenantId);
+
+  const store = await storeModel.findOne({
+    _id: objectId,
+    tenantId: tenantObjectId,
+  });
+  if (!store) {
+    return { success: false, status: 404, message: "Location not found." };
+  }
+
+  // Clear the old flag first, then set the new one. The partial unique index on
+  // {tenantId, isDefault:true} guarantees a single winner if two requests
+  // interleave; the loser re-clears and retries once.
+  const clearOtherDefaults = () =>
+    storeModel.updateMany(
+      { tenantId: tenantObjectId, isDefault: true, _id: { $ne: objectId } },
+      { $set: { isDefault: false } },
+    );
+
+  await clearOtherDefaults();
+  store.isDefault = true;
+  try {
+    await store.save();
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    await clearOtherDefaults();
+    await storeModel.updateOne(
+      { _id: objectId, tenantId: tenantObjectId },
+      { $set: { isDefault: true } },
+    );
+  }
+
+  await logLocationActivity({
+    tenantId,
+    storeId,
+    actorId,
+    type: "default",
+    message: `${store.store.location} was set as the default location`,
+  });
+
+  return { success: true, store };
+};
+
+export const setStoreArchivedService = async (
+  tenantId: string,
+  storeId: string,
+  archived: boolean,
+  actorId?: string,
+): Promise<UpdateStoreResult> => {
+  if (!Types.ObjectId.isValid(storeId)) {
+    return { success: false, status: 400, message: "Invalid location." };
+  }
+
+  const objectId = new Types.ObjectId(storeId);
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const store = await storeModel.findOne({
+    _id: objectId,
+    tenantId: tenantObjectId,
+  });
+  if (!store) {
+    return { success: false, status: 404, message: "Location not found." };
+  }
+
+  const alreadyArchived = Boolean(store.archivedAt);
+  if (archived === alreadyArchived) {
+    return { success: true, store };
+  }
+
+  if (archived) {
+    const wasDefault = store.isDefault;
+    store.isDefault = false;
+    store.archivedAt = new Date();
+    await store.save();
+
+    if (wasDefault) {
+      const next = await storeModel
+        .findOne({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+        .sort({ createdAt: 1, _id: 1 });
+      if (next) {
+        next.isDefault = true;
+        try {
+          await next.save();
+        } catch (error) {
+          if (!isDuplicateKeyError(error)) throw error;
+        }
+      }
+    }
+  } else {
+    await storeModel.updateOne(
+      { _id: objectId, tenantId: tenantObjectId },
+      { $unset: { archivedAt: 1 } },
+    );
+    store.archivedAt = undefined;
+
+    const hasDefault = await storeModel.exists({
+      tenantId: tenantObjectId,
+      archivedAt: { $exists: false },
+      isDefault: true,
+    });
+    if (!hasDefault) {
+      store.isDefault = true;
+      try {
+        await store.save();
+      } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+      }
+    }
+  }
+
+  await logLocationActivity({
+    tenantId,
+    storeId,
+    actorId,
+    type: archived ? "archive" : "restore",
+    message: `${store.store.location} was ${archived ? "archived" : "restored"}`,
+  });
+
+  return { success: true, store };
+};
+
+export const createStoreService = async (
+  tenantId: string,
+  ownerId: string,
+  actorRole: "owner" | "manager" | "staff",
+  input: z.infer<typeof createStoreSchema>,
+) => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const store = await storeModel.create({
+    ...input,
+    tenantId: tenantObjectId,
+    owner: new Types.ObjectId(ownerId),
+  });
+
+  const storeCount = await storeModel.countDocuments({
+    tenantId: tenantObjectId,
+    archivedAt: { $exists: false },
+  });
+
+  // The first store an owner creates names the business; managers and later
+  // stores must not rename the tenant.
+  if (storeCount === 1 && actorRole === "owner") {
+    await tenantModel.updateOne(
+      { _id: tenantObjectId, owner: new Types.ObjectId(ownerId) },
+      { $set: { name: input.businessName } },
+    );
+  }
+
+  // Ensure the business has a default even if two first stores race. The
+  // partial unique index makes the loser's save fail cleanly.
+  const hasDefault = await storeModel.exists({
+    tenantId: tenantObjectId,
+    archivedAt: { $exists: false },
+    isDefault: true,
+  });
+  if (!hasDefault) {
+    store.isDefault = true;
+    try {
+      await store.save();
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      store.isDefault = false;
+    }
+  }
+
+  return store;
+};
+
+export type UpdateStoreResult =
+  | { success: true; store: IStore }
+  | { success: false; status: number; message: string };
+
+export type DeleteStoreResult =
+  | { success: true }
+  | { success: false; status: number; message: string };
+
+export const updateStoreService = async (
+  tenantId: string,
+  storeId: string,
+  input: z.infer<typeof updateStoreSchema>,
+  actorId?: string,
+): Promise<UpdateStoreResult> => {
+  if (!Types.ObjectId.isValid(storeId)) {
+    return { success: false, status: 400, message: "Invalid location." };
+  }
+
+  const objectId = new Types.ObjectId(storeId);
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const previous = await storeModel
+    .findOne({ _id: objectId, tenantId: tenantObjectId })
+    .select("lowStockThreshold")
+    .lean();
+
+  const store = await storeModel.findOneAndUpdate(
+    {
+      _id: objectId,
+      tenantId: tenantObjectId,
+    },
+    { $set: input },
+    { returnDocument: "after" },
+  );
+  if (!store) {
+    return { success: false, status: 404, message: "Location not found." };
+  }
+
+  if (
+    previous &&
+    input.lowStockThreshold !== undefined &&
+    input.lowStockThreshold !== previous.lowStockThreshold
+  ) {
+    await logLocationActivity({
+      tenantId,
+      storeId,
+      actorId,
+      type: "threshold",
+      message: `Low-stock threshold for ${store.store.location} changed from ${previous.lowStockThreshold} to ${input.lowStockThreshold}`,
+    });
+  }
+
+  return { success: true, store };
+};
+
+export const deleteStoreService = async (
+  tenantId: string,
+  storeId: string,
+): Promise<DeleteStoreResult> => {
+  if (!Types.ObjectId.isValid(storeId)) {
+    return { success: false, status: 400, message: "Invalid location." };
+  }
+
+  const objectId = new Types.ObjectId(storeId);
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const store = await storeModel
+    .findOne({ _id: objectId, tenantId: tenantObjectId })
+    .select("isDefault");
+  if (!store) {
+    return { success: false, status: 404, message: "Location not found." };
+  }
+
+  const [productStock, variantStock, transfers] = await Promise.all([
+    productModel.exists({ "stockByLocation.storeId": objectId }),
+    productModel.exists({ "variants.stockByLocation.storeId": objectId }),
+    stockTransferModel.exists({
+      $or: [{ fromStoreId: objectId }, { toStoreId: objectId }],
+    }),
+  ]);
+  if (productStock || variantStock || transfers) {
+    return {
+      success: false,
+      status: 409,
+      message:
+        "This location is used by product stock or transfers. Move or remove that data before deleting it.",
+    };
+  }
+
+  await storeModel.deleteOne({ _id: objectId, tenantId: tenantObjectId });
+
+  // Never leave the business without a default: promote the oldest remaining
+  // location if the deleted one held the flag.
+  if (store.isDefault) {
+    const next = await storeModel
+      .findOne({ tenantId: tenantObjectId })
+      .sort({ createdAt: 1, _id: 1 });
+    if (next) {
+      next.isDefault = true;
+      try {
+        await next.save();
+      } catch (error) {
+        // A concurrent set-default already promoted another location.
+        if (!isDuplicateKeyError(error)) throw error;
+      }
+    }
+  }
+
+  return { success: true };
+};

@@ -1,0 +1,216 @@
+# Lessons
+
+Canonical lessons and rules so the same mistakes do not recur. Append new
+entries at the top with a date. See `.agents/memory/index.md`.
+
+## Filters and strict schemas (2026-12-10)
+
+- **Strip UI sentinels before they reach the API.** Sending `profile=all` to a
+  strict enum (`retail`/`semiWholesale`/`bulkImporter`) produces a 400 that
+  looks like a server error. Map "all" to `undefined` at the call site (or in
+  the path builder) and keep the server schema strict.
+
+## Customer flow (2026-12-09)
+
+- **Money math belongs on the server.** The client preview is advisory; the
+  server recomputes subtotal, discount, carried balance, and total from line
+  prices and never trusts a posted total.
+- **A public link is authentication.** Derive the token deterministically
+  (HMAC with a version), store only its hash, and make rotation bump the
+  version so a leaked link dies.
+- **Settling a bill that carries old debt needs an allocation rule.** Apply
+  money to the oldest open invoice first and keep any surplus as credit, or
+  the same naira gets counted against two bills.
+
+## UI composition (2026-12-09)
+
+- **Prefer the shadcn/Base UI primitives over raw elements.** Style forms with
+  `Label`, `Input`, `Textarea`, `Select` (`SelectTrigger`/`SelectContent`/
+  `SelectItem`) and the `Field*` helpers from `src/components/ui/` instead of
+  hand-rolled `<label>`/`<select>` plus class strings. The primitives already
+  carry focus rings, invalid/disabled states, and dark-mode variants; add only
+  the layout/size classes (for example `h-11 w-full rounded-xl`). Use
+  `Controller` to wire Base UI `Select` into react-hook-form.
+
+## Stock transfers (2026-12-09)
+
+- **Array filters are not a guard.** Mongoose can drop operator conditions from
+  `arrayFilters` (a `$gte` quantity guard was silently ignored), and automatic
+  `updatedAt` timestamps make `modifiedCount` nonzero even when the `$inc`
+  matched no element. Put the guard in the document query (`$elemMatch`), pass
+  `timestamps: false` for balance updates, and only trust `modifiedCount` when
+  the query itself proves a matching element exists.
+- **A no-op update still returns the document.** `findOneAndUpdate` with a
+  non-matching array filter returns the unchanged doc, so `if (!updated)` never
+  fires. Use the `updateOne` result counts for stock/balance math.
+- **Legacy rows miss equality filters.** Old stock rows had no `condition`
+  field, so `condition: "new"` filters matched nothing and transfers silently
+  moved no stock. Backfill the field with a migration (`migrate:stock-conditions`)
+  and also heal missing values at the point of use.
+- **Suspect stale code before suspecting subtle logic.** The dev server had not
+  reloaded the edited TypeScript file; three "impossible" results were just old
+  code. Check that the running process restarted (PID/log) before deep debugging.
+
+## Location flow review (2026-12-09)
+
+- **A positional badge is not a setting.** "Main" was `index === 0` over a
+  creation-date sort, so it could never change and nothing else used it. If a
+  UI attribute implies user intent, persist it and give it one owner.
+- **A first-page query quietly undercounts aggregates.** The location detail
+  page used `limit: 100` for stock value/units/low-stock; use the paginating
+  helper (`getAllProductsForStore`) whenever a number is summed across all rows.
+- **A default must survive deletion.** When removing the row that holds a
+  default flag, promote another row in the same operation path.
+
+## Auth and privacy follow-up (2026-12-09)
+
+- **Registration must not create a session if the response is generic.** A
+  `Set-Cookie` on new accounts but not existing ones is an enumeration oracle.
+  Verify the email first, then create the session in the verification handler.
+- **Revoke sessions in the store, not only in memory.** `req.session.destroy()`
+  clears the current cookie; `sessions.deleteMany({"session.userId": id})`
+  clears every device after a password reset or account deletion.
+- **A shared rate-limit store can be MongoDB.** With an atomic pipeline upsert
+  and a TTL index on `resetAt`, no Redis/Memcached dependency is needed.
+- **Account deletion is a product decision, not just a delete query.** Owners
+  with active members are blocked; unverified accounts expire after 30 days;
+  image cleanup is delegated to the existing orphan sweep.
+- **Middleware is constructed at import time, before `connectToDB()`.** A custom
+  rate-limit store that creates an index in `init()` must wait for the Mongo
+  `connected` event (or create it lazily on first use), or the index silently
+  never exists.
+- **Send conflict mail only to the address already on file.** On a phone-only
+  registration conflict, emailing the newly submitted address reveals that the
+  phone is registered. Notify the existing account's email instead.
+- **Removing a "still valid" response needs a silent cooldown.** Making resend
+  generic also removed the old no-resend window; add a per-account cooldown that
+  still returns the generic success, or the endpoint becomes an email bomb.
+- **Every stored PII category needs an expiry.** Successful emails were deleted,
+  but failed ones kept recipient addresses and bodies forever; include them in
+  the retention sweep.
+- **A data export is a read of everything, so scope it like the source routes.**
+  Guarding the route with `verifySession` is not enough: a removed member can
+  still hold a session, and staff can read a tenant-wide export. Check
+  `membershipStatus` and `tenantRole` inside the service and return only what
+  that role may see in the UI/API.
+- **Retention must cover every terminal status, plus stuck in-flight rows.**
+  Deleting only `pending` invites missed `expired`/`revoked`, and deleting only
+  `failed` emails missed rows a crashed worker left in `sending`. Sweep all
+  non-accepted invite statuses and reclaim stale `sending` claims.
+- **`allowScripts` is advisory, not a sandbox.** npm 10 (Node 22 in CI) ignores
+  it entirely. Enforce the allow-list with `npm ci --ignore-scripts` and an
+  explicit `npm rebuild <allowed packages>`; keep the field only as
+  documentation.
+
+## Security hardening (2026-12-09)
+
+- **Express proxy setting has a space: `app.set("trust proxy", 1)`.** The hyphenated
+  `"trust-proxy"` silently sets an unrelated custom setting, so `req.ip` becomes the
+  proxy address and per-IP rate limits collapse behind a reverse proxy. Trust one hop,
+  not `true`, so clients cannot spoof `X-Forwarded-For`.
+- **A `.env` file is not protected until it is in `.gitignore`.** The root ignore file
+  only had `.env.mcp`; add `**/.env*` with `!.env.example` before the first commit.
+- **Log serializers must sanitize query strings and error configs.** Reset/invite
+  tokens travel in `?token=`, and Axios errors can carry the Paystack `Authorization`
+  header. Mask those values; do not rely on `NODE_ENV` alone.
+- **Authenticate before large body parsers.** A route-level `express.json({limit:"40mb"})`
+  mounted before auth lets anonymous callers force 40 MB parsing. Run session/tenant
+  checks first, then parse.
+- **Prefer `crypto.randomInt` for OTPs and `timingSafeEqual` for secrets.** `Math.random`
+  is not a security boundary, and `!==` on a secret is timing-sensitive.
+
+## Multi-tenant work (2026-11-23)
+
+- **Run the backfill before relying on new required fields.** `User.tenantId` was already
+  `required` but never written on registration, so registration could not succeed. A migration
+  plus the registration rewrite had to land together. Always check schema defaults/required
+  fields against every `create()` call when changing models.
+- **Drop legacy indexes before adding new unique indexes.** `subscriptions.user_1` and the
+  partial `subscriptionpayments.user_1` would have rejected tenant-scoped inserts. Index changes
+  that move ownership need an explicit migration step, not just a schema edit.
+- **Do not trust session roles for tenant authorization.** `requireTenant` re-reads
+  `tenantRole` and `membershipStatus` from MongoDB on every scoped request. Keep that pattern
+  for any future permission field that can change during a session.
+- **Keep invite acceptance atomic.** Claim the invite by unique id + `status: "pending"`, make
+  the membership change, and release the claim on failure. This prevents double-use and leaves
+  no accepted-but-unjoined invite on errors.
+- **Prefer explicit over defaulted privilege.** `tenantRole` must be set by the caller; giving
+  it a default of `"owner"` would silently promote any user created without it.
+- **Check the client auth middleware when adding public flows.** `guestMiddleware` had to allow
+  `redirectTo` so an invited user already signed in as another account can reach login.
+- **Verify docs match code after behavior changes.** `Guide.md` and `Progress.md` documented the
+  old per-user subscription model and `admin` default; they were updated in the same pass.
+- **Lint can be made clean with minimal impact.** The pre-existing `react-refresh` error came
+  from exporting `badgeVariants`, which no other file imported. Removing that unused export
+  fixed lint without moving files or changing behavior.
+- **Keep `buttonVariants` out of `button.tsx`.** Exporting it from the component file reintroduces
+  the `react-refresh/only-export-components` lint error. `button-variants.ts` is the single source;
+  re-check that export if lint suddenly fails after unrelated edits.
+- **Never read `event.currentTarget.value` inside a state updater.** React clears `currentTarget`
+  after the handler returns, but functional updaters can run later during render, causing
+  "Cannot read properties of null (reading 'value')". Capture the value in a local const first,
+  then use that const inside `setState((current) => ...)`.
+- **Keep Mongoose options current.** With Mongoose 9, `findOneAndUpdate(..., { new: true })` logs
+  a deprecation warning; use `{ returnDocument: "after" }` instead. Check every call site after
+  a dependency major upgrade — `emailcron.ts` already used the new form, but the subscription
+  and invite services still had five old ones.
+- **Don't lose a trial when an upgrade checkout is abandoned.** Starting Paystack checkout used
+  to overwrite `trialing` with `pending`. Preserve the trial status until a payment is actually
+  confirmed, and restore it when verification reports a failed/abandoned payment.
+- **React's stricter hooks lint rules are useful, not noise.** Avoid `setState` synchronously in
+  an effect and avoid reading refs or `Date.now()` during render. Derive values from query data
+  and keep timers in query callbacks instead. The onboarding store-ID hydration and payment
+  poll timeout were both rewritten this way and got simpler.
+- **Seeded UI state must survive re-entry.** `sessionStorage` alone broke step 4 after a failed
+  payment and from the dashboard's "Manage plan" link. A small tenant store-list endpoint made
+  re-entry deterministic without trusting client-only state.
+- **Do not trust saved progress without its prerequisites.** Onboarding derives a reachable step
+  from the saved step plus the draft/store data instead of setting state from an effect. A stale
+  `step=4` with no store now resolves to step 1, and the URL remains the source of truth.
+- **Refs are not render state.** The React lint rules rejected reading a ref during render;
+  `useState(() => readOnboardingProgress())` expresses "read once on mount" without hiding state
+  in a ref.
+- **Preserve query parameters through auth redirects.** `redirectTo` previously kept only the
+  pathname, so a Paystack callback reference was lost if the session expired. Use
+  `pathname + search` and validate the result before navigating.
+- **Verify on the first status check, not on a timer.** Waiting three minutes for a webhook made
+  successful callbacks look pending. An atomic, throttled verification claim on the payment
+  record makes the callback path self-sufficient and keeps webhook double-processing harmless.
+- **Check unused imports when touching route files.** `upload.routes.ts` already imported
+  `requireRole` but never used it; the real fix was adding session/verified-email/tenant
+  middleware, not importing more helpers.
+- **Keep auth links aligned with client routes.** Reset emails pointed at a nonexistent
+  `/auth/reset-password` page and the reset screen jumped to `/admin/login`. Both were corrected
+  together so the whole recovery path works.
+- **Lazy expiry plus a cron sweep covers both read and write patterns.** Marking stale
+  subscriptions expired on `GET /subscriptions/current` keeps the UI honest immediately, while a
+  protected `/cron-subscriptions` endpoint handles records nobody reads.
+
+## Uploads (2026-12-05)
+
+- **Cloudinary errors are plain objects, not always `Error` instances.** The SDK rejected with
+  `{ message: "cloud_name is disabled", name: "Error", http_code: 401 }`; an extractor that only
+  accepted `Error.message` or nested `error.message` turned that into "Unknown error". Handle
+  top-level `message`, nested `error.message`, `error` strings, and `http_code`, and log the raw
+  error once so the next failure is diagnosable.
+- **Validate optional credentials at the point of use.** Empty `CLOUDINARY_*` values passed
+  startup validation but produced a generic 502. A `isCloudinaryConfigured()` guard now returns
+  503 with an actionable message from `/v1/upload`. Keep this pattern for other optional
+  provider credentials.
+- **Never print secret values while debugging.** Check env keys for presence/length only; define
+  an explicit setup message for missing configuration instead of echoing raw env contents.
+- **The upload response's `secure_url` is not an optimized delivery URL.** It has no
+  `f_auto/q_auto` or width transformations, and responsive-breakpoint URLs come back in a
+  separate array. Build delivery URLs from `public_id` with `cloudinary.url()` and store the
+  base, `srcSet`, and thumbnail variants instead of relying on `secure_url`.
+
+## Product variants (2026-12-08)
+
+- **Hidden fields are still validated.** The product form's resolver always required the flat
+  `retailPrice`, but that input is unmounted when variants are enabled, so `handleSubmit` failed
+  silently before the variant branch ran. When a field is conditionally hidden, make its schema
+  requirement conditional too (or validate it in the branch that actually uses it).
+- **Client mirror schemas drift from the server contract.** The client's `variantRequestSchema`
+  stock rows rejected `condition` while the server accepted `new | damaged`, so damaged stock
+  failed client validation first. When adding a field to a server payload schema, update the
+  client's strict-object mirror in the same change.

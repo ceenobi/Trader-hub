@@ -1,0 +1,51 @@
+# Privacy and data retention
+
+This document states how OjaHub handles personal data and how long it is kept.
+It is a product policy, not legal advice; have a lawyer review it before launch.
+
+## What we collect
+
+- **Account data:** name, email address, phone number, hashed password, email
+  verification status, last login time, and team role.
+- **Business data:** business name, locations, products, prices, stock, stock
+  transfers, team membership, invitations, and subscription status.
+- **Operational data:** session records, rate-limit counters, queued email
+  records, and product image assets.
+
+We do not store card details. Payments are processed by Paystack.
+
+## How long we keep it
+
+| Data | Retention |
+| --- | --- |
+| Active account and business records | Kept while the account is open. |
+| Unverified accounts | Deleted **30 days** after registration if the email is never verified. |
+| Expired team invitations | Deleted after their 7-day expiry if they were never accepted. |
+| Queued email records | Deleted after a successful send; failed or stuck records are deleted **30 days** after their last attempt. |
+| Sessions | Deleted on logout, password reset, and account deletion; otherwise they expire with the cookie lifetime. |
+| Rate-limit counters | Expire automatically shortly after the rate-limit window ends. |
+| Deleted accounts | Personal and business records are deleted immediately. Product image assets are removed by the upload cleanup job within about 24 hours. |
+
+Retention cleanup runs from the existing scheduled job (`GET /cron-email`), so
+no additional scheduler is required.
+
+## Your choices
+
+- **Export:** `GET /v1/auth/account/export` returns a JSON copy of your account,
+  business, products, stock, team, invitations, and subscription records. The
+  dashboard page at **Account → Download my data** does this for you.
+- **Delete:** `DELETE /v1/auth/account` permanently deletes your account after
+  password confirmation. A business owner must remove other active team members
+  first; deleting the owner then removes the whole business.
+- **Correct:** update your details from the account page or ask an owner to
+  change your team role.
+
+## Security
+
+Passwords are hashed with bcrypt. Sessions are HTTP-only cookies, regenerated on
+sign-in, and revoked when a password is reset or an account is deleted. Access
+to business data is always scoped to the signed-in user's business.
+
+## Contact
+
+For privacy requests, contact the address published on the OjaHub website.

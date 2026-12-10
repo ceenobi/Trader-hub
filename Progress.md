@@ -1,0 +1,231 @@
+# OjaHub Progress
+
+Updated: 2026-12-09
+
+OjaHub is a business platform for wholesale traders. The product requirements are
+described in [PRD.md](./PRD.md).
+
+## Implemented
+
+### Server
+
+- Express 5 API with request logging, centralized error handling, JSON and form
+  parsing, CORS allowlisting, Helmet, compression, and `/health`.
+- MongoDB connection configuration, retry handling, and graceful shutdown.
+- MongoDB-backed sessions with secure cookie settings.
+- Session-based authentication and Zod-validated endpoints under `/v1/auth`:
+  registration, login, account verification, OTP resend, password recovery and
+  reset, current-user lookup, admin user listing, and logout.
+- Login failure tracking and temporary lockout; password reset tokens are
+  hashed and expire after 15 minutes.
+- Security hardening: bcrypt cost 12 with transparent rehash-on-login, session
+  revocation after password reset or account deletion, MongoDB-backed shared
+  rate limits, generic registration/OTP/verification/lockout responses, and
+  account export/deletion at `/v1/auth/account*`. The `/cron-email` schedule also
+  runs a 30-day retention sweep for unverified accounts, expired invitations, and
+  failed email records; see `PRIVACY.md`.
+- Email queue model and service, immediate delivery attempts, and a
+  `CRON_SECRET`-protected retry endpoint at `/cron-email`. A second protected
+  endpoint, `/cron-subscriptions`, sweeps stale trials and expired paid periods;
+  subscription reads also expire stale records lazily.
+- Cloudinary upload/delete endpoints require a signed-in, email-verified tenant
+  member. `POST /v1/upload` takes a `draftId` and up to five JPEG/PNG/WebP images;
+  the folder and public IDs are derived from the tenant, and deletion only accepts
+  assets in that tenant's folder. Password-reset emails now link to the client's
+  `/reset-password` route and a successful reset redirects to `/auth/login`.
+- Memcached client/cache utilities and GET-response cache middleware. The
+  middleware is available for route-level use; no current API route applies it.
+- User and email-queue models.
+- Store profile model and `POST /v1/stores` endpoint. A store is linked to its
+  owner with a non-unique owner index, so one user can create multiple stores.
+  Store creation requires a signed-in, email-verified account. Server and client
+  validate business name, category, address, location type, location, and
+  landmark.
+- Products store up to five images as ordered `{ url, publicId, position, srcSet?, thumbnailUrl? }`
+  records. `url`, `srcSet`, and `thumbnailUrl` are optimized Cloudinary delivery URLs with
+  `f_auto/q_auto`; the list uses the 112px thumbnail and the detail hero uses responsive widths.
+  Existing images can be backfilled with `npm run migrate:product-images` (idempotent, with a
+  `--dry-run` option). Images are uploaded in parallel through `/v1/upload` before product
+  creation; the create endpoint accepts only image references, rejects
+  cross-tenant or already-claimed assets, and removes uploads if the database
+  write fails. A `CRON_SECRET`-protected `/cron-uploads` sweep deletes unclaimed
+  assets older than 24 hours.
+- Product creation collects a free-text category, retail/semi-wholesale/bulk-importer
+  prices, optional global quantity breaks, and opening stock at each tenant location.
+  Prices are stored as integer kobo with `currency: "NGN"`; missing buyer-profile
+  prices fall back to retail. `unitPriceKobo` and `quantityInStock` remain as legacy
+  retail/total summaries for existing consumers.
+- `GET /v1/products` is a validated, paginated list with search (name/category),
+  category/selling-unit/store/price filters, stock-status filtering, and sorting.
+  Each store has a `lowStockThreshold` (default 10) used to classify every location as
+  out/low/healthy; the response includes the rolled-up product status and a stock summary
+  computed over all filter matches while the page is streamed.
+- `GET /v1/products/:productId` returns a single tenant-scoped product with the same computed
+  stock health plus `updatedAt`. The client exposes `useProduct`/`getProductQuery` alongside
+  the list hooks in `features/products/api.ts`.
+- `PATCH /v1/products/:productId` is a validated partial update for product details, prices,
+  price breaks, per-location stock, and images. Stock edits require every tenant location;
+  image edits claim new assets and delete the ones removed from the product.
+- Products can define option axes (up to 3, 10 values each) and up to 50 variants. Each variant
+  owns prices, quantity breaks, per-store stock, and images; product-level price/stock fields are
+  derived summaries so list/search/stock-health behavior still works. Variant-less products read
+  back as one implicit Default variant; no migration was needed.
+- Stock rows are labeled `new` or `damaged` per location. Damaged units are tracked in a separate
+  `damagedQuantity` summary and excluded from sellable `quantityInStock` and low/out stock health;
+  read responses collapse stock to one row per store with both quantities and a status based on new
+  units only. Existing rows without a condition are treated as new. The detail page surfaces these
+  fields in the stock header/rows and in a Variants summary section. The product form edits new and
+  damaged quantities separately for each location/variant and submits both conditions.
+- Products can be soft-archived or permanently purged with their images. Stock transfers run through
+  requested → on the way → received (or cancelled before dispatch), with stock deducted at send and
+  added at receipt, and `/dashboard/transfers` replaces the placeholder Move stock UI. Each
+  transfer gets a `TRF-####` reference, an event timeline with actor and notes, a manual ETA, and
+  optional courier details at dispatch. Receipt records arrived/damaged/missing counts: damaged
+  units credit the destination's damaged stock and missing units stay on the transfer record.
+  The transfer detail page is `/dashboard/transfers/:transferId`; the list filters by status in
+  the URL. Archived products can be listed with `?archived=true` and restored with
+  `POST /v1/products/:productId/restore`.
+- Product/transfer writes require an active subscription; reads stay open. Threshold-based
+  low-stock emails are queued once per product per day by `/cron-low-stock`; per-product reorder
+  points override the store threshold, and velocity-based forecasting still needs sales data.
+- Customers are tenant-scoped records (name, phone, email, pricing profile, optional credit
+  limit) with soft deletion blocked while they owe money. Invoices are issued to a customer from
+  a location: prices resolve from the customer profile and quantity breaks, negotiated prices
+  are audited, stock is deducted once at issue, an optional previous balance can be carried, and
+  credit limits block (owners can override with a reason). Invoices have a derived public link
+  (only its hash is stored), can take cash/manual payments or Paystack checkout, allocate
+  payments to the oldest open bills first, and restore stock when voided. The public no-login
+  bill page is served by the API at `/pay/:token`.
+- Stock balance updates report failure honestly: Mongoose array filters cannot guard a
+  quantity, so the guard lives in the document query and the update checks `modifiedCount`
+  with timestamps disabled. Legacy stock rows without a `condition` are healed on write;
+  existing databases should run `npm run migrate:stock-conditions` once.
+- The product form can define option axes and generate variants, with per-variant prices, SKU,
+  location stock, price breaks, and photos; upload is batched across variants and submitted with
+  the variant payload.
+- Multi-tenant data model: `Tenant`, `TenantInvite`, and `User.tenantId` /
+  `tenantRole` / `membershipStatus`. Registration creates a tenant owned by the
+  new user; subscriptions and payments belong to the tenant, and stores/products
+  are tenant-scoped.
+- Tenant middleware that re-reads membership from MongoDB on each scoped
+  request, so role changes and removals apply immediately. Tenant roles are
+  `owner` / `manager` / `staff`, separate from the platform role (now `user` by
+  default).
+- Team endpoints under `/v1/tenant` for the business summary, members, role
+  changes, removal, and invitations; public `/v1/invites` endpoints for invite
+  inspection and acceptance. Invite tokens are hashed at rest, single-use, and
+  expire after 7 days. Existing accounts must be signed in as the invited email;
+  new accounts are created and auto-logged-in.
+- Idempotent `npm run migrate:tenants` backfill for users, stores, products,
+  subscriptions, and payments, including dropping legacy per-user unique indexes.
+- Subscription checkout for tenant-level NGN plans through Paystack, with
+  server-configured plan codes, persisted payment/subscription state, and
+  signed-webhook processing. Pending payments are now verified with Paystack on
+  the first checkout-status lookup; attempts are throttled and atomically
+  claimed so the browser callback and webhook cannot double-verify. A successful
+  callback is confirmed before the success page is shown.
+- A 7-day no-card free trial: `POST /v1/subscriptions/trial` creates a trialing
+  subscription and marks the user onboarded without contacting Paystack or
+  storing a card. One trial per tenant; a later payment activates the paid plan
+  while keeping trial dates as history. `GET /v1/subscriptions/current` exposes
+  trial/subscription state and lazily marks expired trials. Expiry is a soft
+  prompt, not a write block.
+- `GET /v1/stores` lets onboarding restore its store ID after a failed payment
+  or when returning from the dashboard, instead of restarting at step 1.
+- `PATCH /v1/stores/:storeId/default` is owner-only and marks one location as
+  the business default; deleting it promotes the oldest remaining location.
+
+### Client
+
+- React/Vite SPA with a home page, login and registration pages, account
+  verification, forgot-password, and reset-password flows.
+- Dashboard **Account** page (`/dashboard/account`) shows the signed-in profile,
+  downloads a JSON data export, and deletes the account after password plus
+  typed `DELETE` confirmation.
+- Router middleware for guest and authenticated route handling, using the
+  session query.
+- A mobile dashboard switcher sticks under the dashboard navbar and shows only
+  the section the current page belongs to (e.g. Products / Locations /
+  Transfers while under Stock), highlighting the current path; the full
+  sidebar remains the desktop navigation.
+- Location management at `/dashboard/locations` supports adding the first
+  location with validated business details, plus editing and guarded deletion.
+  The responsive location cards show per-location item counts, retail stock
+  value, and low-stock counts, incoming transfers, and archive state. Owners can
+  mark any location as the business default with a star action; it is shown as
+  Main, sorted first, used as the transfer form's starting location, and ordered
+  first in product stock inputs. Search, shop/warehouse filters, and an archived
+  view are kept in the URL. Each location opens a detail
+  page with its stock summary, product stock, incoming transfers, a needs-
+  attention filter, directions and WhatsApp share actions, stock adjustment and
+  stock count dialogs, and an activity feed. Move-stock
+  and add-stock actions link to the existing transfer and filtered product
+  flows. Run-out estimates remain unavailable until sales velocity data exists.
+- Dashboard product detail and edit flows use the tenant-scoped product APIs.
+  The shared validated form loads existing details, prices, quantity breaks,
+  location stock, and photos; edits can add or remove photos and update stock
+  across locations.
+- Reset-password page displays live feedback for each password rule.
+- Protected onboarding form for creating stores. After a successful creation,
+  the flow continues through product setup and a recurring subscription plan
+  choice. Unverified users are redirected to account verification. Once
+  payment is confirmed, the user is routed to a success page that shows the
+  selected plan, amount paid, billing cadence, subscription status, next
+  billing date, and payment reference, with links to the dashboard or home.
+- Team management page with invite form, members, role changes, and pending
+  invitations; public invite acceptance page for new and existing accounts;
+  an access-removed page for ex-members; and a dashboard shell that shows the
+  business name, tenant role, team link, and sign out. Login honours
+  `redirectTo` so invited users can log into the right account.
+- Step 4 now offers a primary "Start 7-day free trial" action and a secondary
+  "Pay now" action, with an active-trial notice, a 3-minute cap on payment
+  polling, and honest copy about trial conversion. A trial-specific success
+  page shows the plan, price after trial, status, and trial end date. The
+  dashboard shows a soft trial/expiry banner with an upgrade action.
+- Onboarding progress (step, form draft, store ID, and checkout reference) is
+  saved in `localStorage` and restored on the next visit. Missing prerequisites
+  fall back safely, and Paystack redirect parameters survive login/verification
+  redirects. Progress is cleared after confirmed success and on registration; the onboarding
+  Logout button keeps it so the user can resume after signing back in.
+- Dashboard visual pass: duplicated hex values were replaced with `DESIGN.md`
+  tokens across the dashboard home, products list/detail/form, locations
+  list/detail, transfers, and shared table/pagination components. Stock and
+  transfer status colours now come from `client/src/lib/status.ts`, and native
+  form controls share `FIELD_CLASSES` from `client/src/lib/form-styles.ts`.
+  Custom inputs gained visible `focus-visible` rings, icon-only controls meet
+  44px targets with accessible names, decorative icons are `aria-hidden`, and
+  loading copy uses `…`. The sidebar active state uses the documented
+  `brand-soft`/`brand-forest` pair, and its plan card no longer overlaps links.
+  Non-existent links in the products empty state (`/dashboard/products/new`) and
+  sidebar plan card (`/billing`) were pointed at real routes.
+- Fixed creating a product with variants from the dashboard: the form resolver
+  no longer requires the flat retail price while variants are enabled (the
+  price is validated in the non-variant submit branch), and the client stock
+  schemas now accept the optional `condition` field (`new`/`damaged`) that the
+  server already supports. The products empty state also got a distinct
+  archived-view message and the shared empty-panel styling.
+
+## Not yet implemented
+
+- Product inventory, multi-location transfers, customer records/balances, invoices with a
+  public no-login payment page, and threshold-based low-stock email alerts exist. Offline
+  synchronization is still absent.
+- Subscription gates writes for stores, products, and transfers; reads stay open. A
+  self-service subscription cancellation/management screen is still absent.
+- Automatic trial conversion (Paystack card authorization + delayed first debit)
+  and dunning for failed renewal charges.
+- Broader automated test coverage. Focused server tests currently cover
+  subscription plans, billing period calculation, webhook signatures, payment
+  initialization and verification retries, product image validation, and trial
+  date calculation. CI now runs typecheck/tests and lint/build on every push and
+  PR. Live database/Paystack checks are listed in `tasks/smoke-test.md` and still
+  need to be run on staging.
+
+## Verification
+
+- Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes.
+- Server tests: `npm test` — 55/55 pass.
+- Client build/type-check: `npm run build` — passes.
+- Client lint: `npm run lint` — passes.
+- Before deploying to an existing database, run `npm run migrate:tenants` and
+  `npm run migrate:stock-conditions` once from `server/`.
