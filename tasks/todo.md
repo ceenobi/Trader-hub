@@ -448,6 +448,11 @@
 
 Keep this list current when a gap is closed.
 
+- [ ] **Require PRs with green checks on `main`.** Branch protection already requires the CI
+  status checks (`Server (typecheck + tests)`, `Client (lint + build)`) and blocks force
+  pushes/deletions, but direct pushes are still allowed. Enable "Require a pull request before
+  merging" when we want every change gated on a green PR. Paused for now (2026-12-10).
+
 - [ ] **Smart low-stock alerts.** Current `/cron-low-stock` alerts use the fixed per-store
   `lowStockThreshold` with daily dedupe. The PRD wants sales-velocity/lead-time forecasting and
   email alerts. Blocked on a sales model (`Sale` collection and sales history) being implemented.
