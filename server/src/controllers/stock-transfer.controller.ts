@@ -9,6 +9,7 @@ import {
   createTransferService,
   dispatchTransferService,
   getTransferService,
+  listTransferSuggestionsService,
   listTransfersService,
   receiveTransferService,
 } from "../services/stock-transfer.service.js";
@@ -33,6 +34,20 @@ export const listTransfersController = tryCatchFn(
       success: true,
       message: "Transfers retrieved.",
       body: transfers,
+    });
+  },
+);
+
+export const listTransferSuggestionsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = requireActor(req, res);
+    if (!context) return;
+
+    const result = await listTransferSuggestionsService(context.tenantId);
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Transfer suggestions retrieved.",
+      body: result.suggestions,
     });
   },
 );

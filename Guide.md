@@ -5,8 +5,8 @@
 > subscriptions/Paystack, and the email queue/cron. It also records the matching client flows
 > and known gaps.
 > Product inventory, multi-location stock transfers, customer records, invoices with a public
-> no-login payment page, and threshold-based low-stock alerts are implemented. Offline sync and
-> velocity-based alerts are not implemented and are listed at the end.
+> no-login payment page, and sales-velocity low-stock alerts are implemented. Offline sync is
+> not implemented and is listed at the end.
 
 **Server:** Express 5 + TypeScript ESM. All relative imports use the `.js` extension.
 **Client:** React 19 + Vite, served on port `3900` by default. `client/vite.config.ts` proxies
@@ -24,14 +24,18 @@ From `server/src/app.ts`:
 | `/cron-email` | `routes/email.routes.ts` | Mounted before body parsers and session. |
 | `/cron-subscriptions` | `routes/cron.routes.ts` | Subscription expiry sweep; mounted before body parsers and session. |
 | `/cron-uploads` | `routes/upload-cron.routes.ts` | Abandoned-image sweep; mounted before body parsers and session. |
-| `/cron-low-stock` | `routes/lowstock-cron.routes.ts` | Threshold-based low-stock email alerts with daily dedupe. |
+| `/cron-low-stock` | `routes/lowstock-cron.routes.ts` | Low-stock email alerts: threshold, or velocity run-out within the location's lead time; daily dedupe. |
+| `/cron-notifications` | `routes/notification-cron.routes.ts` | Writes inbox history for overdue invoices and weekly low-stock rows (deduplicated). |
 | `/v1/auth` | `routes/auth.routes.ts` | Auth and user endpoints. |
 | `/v1/stores` | `routes/store.routes.ts` | Location list/create/edit/delete (stores are locations). |
 | `/v1/products` | `routes/product.routes.ts` | Paginated list/search (incl. archived), create, update, archive/delete/restore. |
 | `/v1/transfers` | `routes/stock-transfer.routes.ts` | Three-stage stock transfers between locations. |
 | `/v1/customers` | `routes/customer.routes.ts` | Customer records, balances, and credit. |
 | `/v1/invoices` | `routes/invoice.routes.ts` | Invoices, payments, void, and customer links. |
+| `/v1/payments` | `routes/payment.routes.ts` | Payment list with metrics, payment detail, and a PDF receipt. |
+| `/v1/notifications` | `routes/notification.routes.ts` | State-derived notifications for badges and the bell. |
 | `/pay` | `routes/public-invoice.routes.ts` | Public no-login invoice page and checkout start. |
+| `/workflows` | `workflows/routes.ts` | Upstash Workflow endpoints (QStash). Returns `503` when not configured. |
 | `/v1/upload` | `routes/upload.routes.ts` | Cloudinary upload/delete; session, verified email, and tenant required. |
 | `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status. |
 | `/v1/tenant` | `routes/tenant.routes.ts` | Business summary, members, and invitations. |
@@ -65,238 +69,115 @@ session → `globalLimiter` on `/v1` → body parsers → compression → routes
 
 ## Auth module
 
-Mounted at `/v1/auth`.
+Identity runs on **Better Auth 1.7** (`server/src/config/auth.ts`). Its native handler is mounted
+at `/api/auth` (before `express.json`, since it reads the raw request). The app's own
+`/v1/auth` routes are still the contract the client uses; their controllers call Better Auth
+server APIs, so the client did not have to change.
+
+### Collections
+
+| Collection | Written by | Purpose |
+| --- | --- | --- |
+| `user` | Better Auth | Identity plus additional fields: `phone`, platform `role`, `isOnboarded`, `isSuspended`, `lastLoginAt`. |
+| `account` | Better Auth | One `credential` row per user holding the bcrypt password hash. |
+| `session` | Better Auth | Active sessions; `activeOrganizationId` scopes the request to a business. |
+| `verification` | Better Auth | Email-verification OTPs and password-reset tokens. |
+| `organization` | Better Auth | The business workspace. `_id` equals the `Tenant` `_id`. |
+| `member` | Better Auth | User ↔ business membership with `role` (`owner`/`manager`/`staff`) and `status` (`active`/`removed`). |
+| `invitation` | Better Auth | Team invitations. `tokenHash` is our extra field for the emailed link. |
+| `tenants` | App | Business profile: name, payout account, invoice/transfer sequences. |
+
+`_id`s are preserved from the legacy tables, so every existing foreign key
+(`Store.tenantId`, `Subscription.tenant`, invoice and payment references) still points at the
+same business. Reference fields inside Better Auth collections are stored as ObjectIds, as its
+Mongo adapter expects.
+
+### Sessions and cookies
+
+- Better Auth's session cookie (`ojahub.session_token`), HTTP-only, `SameSite=Lax`, secure in
+  production, 24 hours with hourly refresh. The old `_ojahub` express-session cookie and the
+  `sessions` collection are no longer used.
+- `verifySession` reads the cookie through `auth.api.getSession` and fills `req.auth` plus the
+  compatibility `req.session` fields (`userId`, `role`).
+- `requireTenant` re-reads the `member` row on every request, so role changes and removals take
+  effect immediately. A `removed` member gets `403` with the "ask an owner to invite you" message.
+- Sessions are revoked on logout, password reset, member removal, and account deletion.
+- Login accepts an email or a phone number (the phone is resolved to its account email first).
+  There is no per-account lockout any more: `strictLimiter` (per IP) and Better Auth's own rate
+  limiting cover brute force. A suspended account still gets the `403` only after a correct
+  password.
 
 ### POST `/v1/auth/register`
 
-**Controller:** `registerUserController` · **Middleware:** `strictLimiter` →
-`validateFormData(signUpSchema)`
+`strictLimiter` → `validateFormData(signUpSchema)`. Creates the Better Auth user (bcrypt cost 12
+through the configured hash), an `organization` and `member` row with role `owner`, a `Tenant`
+with the same `_id`, and sends a 6-digit OTP. It responds `201` with the same generic message for
+new and existing accounts (an existing address gets a verification code or an "account exists"
+email instead), so it cannot be used for enumeration. No session is created.
 
-```json
-{
-  "name": "Ada Obi",
-  "email": "ada@example.com",
-  "phone": "+2348012345678",
-  "password": "SecurePass123!"
-}
-```
-
-Steps:
-
-1. Hash the password with bcrypt cost 12 (`src/libs/password.ts`) before the lookup, so new and
-   existing addresses take similar time.
-2. Look up a user by `email` **or** `phone`. If one exists, send the appropriate email to the
-   address already on file — a fresh verification code for an unverified account, otherwise an
-   "account already exists" email — and return the same generic response as a new registration.
-   A duplicate-key race during creation is handled the same way. "Account already exists" notices
-   are capped at one per hour per account.
-3. Generate a 6-digit OTP and a 15-minute expiry. A repeat verification email within 60 seconds is
-   silently skipped to prevent email flooding.
-4. Pre-generate a tenant ObjectId, create the user linked to it with `tenantRole: "owner"` and
-   `membershipStatus: "active"`, then create the `Tenant` with that same `_id`. The platform
-   role now defaults to `"user"`. If tenant creation fails, the user is deleted again (there is
-   no transaction).
-5. Queue the verification email first, then trigger a background delivery attempt. The link is
-   `${CLIENT_URL}/verify-account?email=<encoded email>`.
-6. Respond `201` with a generic message and `body: { message: "Check your email to continue." }`.
-   **No session is created here.** The response is identical for new and existing accounts, so it
-   cannot be used to discover whether an email or phone is registered.
-
-`signUpSchema` requirements: name ≥ 3 chars; valid email; password ≥ 8 chars with uppercase,
-lowercase, digit, and special character; phone matching `^\+\d{10,15}$`.
+`signUpSchema`: name ≥ 3 chars; valid email; password ≥ 8 chars with uppercase, lowercase, digit,
+and special character; phone `^\+\d{10,15}$`.
 
 ### POST `/v1/auth/login`
 
-**Controller:** `loginUserController` · **Middleware:** `strictLimiter` →
-`validateFormData(loginSchema)`
+`strictLimiter` → `validateFormData(loginSchema)`. Calls Better Auth `signInEmail`, forwards its
+session cookie, and returns the same `AuthResponse` shape as before (`email`, `emailVerified`,
+`isOnboarded`, `tenantId`, `tenantRole`, `membershipStatus`).
 
-```json
-{
-  "identifier": "ada@example.com",
-  "password": "SecurePass123!"
-}
-```
+### POST `/v1/auth/verify-account?email=...`
 
-`identifier` accepts an email or a phone in `+` plus 10–15 digits. A legacy `email` field is
-preprocessed into `identifier` for compatibility.
-
-Steps:
-
-1. Search by `phone` when the identifier matches the phone format; otherwise search by `email`.
-   The password field is selected explicitly (`select: false` on the model).
-2. Not found → perform a dummy bcrypt comparison and return `401 "Invalid email, phone, or password"`
-   so timing matches a wrong password.
-3. Active lockout (`lockoutUntil > now`) → the same generic `401`; the response does not disclose
-   that the account exists.
-4. Wrong password: increment `failedLoginAttempts`. On the fifth failure, set a 30-minute lockout;
-   every failure returns the same `401`.
-5. Correct password: a suspended account → `403 "This account cannot sign in. Please contact support."`.
-   Otherwise, transparently re-hash legacy cost-10 hashes at cost 12, reset failed attempts and
-   lockout, set `lastLoginAt`, save.
-6. Regenerate/save the session with `userId`, `role`, `tenantId`, and `tenantRole`.
-7. Respond `200` with
-   `{ success: true, message: "Logged in successfully", body: { user: { email, emailVerified, isOnboarded, tenantId, tenantRole, membershipStatus } } }`.
-
-Login does **not** require a verified email. Unverified users can log in and are redirected by
-the client to verification.
-
-### POST `/v1/auth/verify-account`
-
-**Controller:** `verifyEmailController` · **Middleware:** `strictLimiter` →
-`validateFormData(verifyEmailSchema)`
-
-Email is a query parameter; OTP is in the body:
-
-```
-POST /v1/auth/verify-account?email=ada@example.com
-```
-
-```json
-{ "otp": "123456" }
-```
-
-Behaviour:
-
-1. Look up the user by the trimmed email.
-2. Unknown email, already verified, missing/expired OTP, five failed attempts, or a wrong code all
-   return the same `400 "Invalid or expired verification code."` so the endpoint does not reveal
-   account state.
-3. A wrong code increments `otp.attempts` and saves.
-4. Correct code → set `emailVerified = true`, clear `otp` and `otpLastSentAt`.
-5. Regenerate/save the session with `userId`, `role`, `tenantId`, and `tenantRole` — verifying the
-   code proves control of the inbox, so the user is signed in here (not at registration).
-6. Respond `200` with `{ message: "Email verified successfully.", body: { message: "You can now continue." } }`.
-
-`verifyEmailSchema` only enforces a minimum length of 6; it does not enforce exactly six digits.
+Verifies the 6-digit OTP through the emailOTP plugin. Confirming the code marks the email verified
+and signs the user in (`autoSignInAfterVerification`), and the controller forwards the cookie.
 
 ### POST `/v1/auth/resend-otp`
 
-**Controller:** `resendOtpController` · **Middleware:** `strictLimiter` →
-`validateFormData(resendOtpSchema)`
+Sends a fresh email-verification OTP when the account is unverified. Always returns the same
+generic message, whether or not the address exists.
 
-Body: `{ "email": "ada@example.com" }`
+### POST `/v1/auth/forgot-password` and `/v1/auth/reset-password?token=...`
 
-- Always returns the same generic success message, whether the address is unknown, already
-  verified, or cooling down.
-- For an unverified account outside the 60-second cooldown, generate a new OTP, reset attempts,
-  save, and queue the same verification email.
-- Repeats within the cooldown are silently skipped to prevent email flooding.
+`requestPasswordReset` stores a 1-hour token and emails
+`${CLIENT_URL}/reset-password?token=...`. The reset endpoint calls Better Auth
+`resetPassword`, which revokes existing sessions. Both return generic messages.
 
-### POST `/v1/auth/forgot-password`
+### GET `/v1/auth/me`, `/users`, `/account/export`, `DELETE /account`, `/logout`
 
-**Controller:** `forgotPasswordController` · **Middleware:** `strictLimiter` →
-`validateFormData(forgotPasswordSchema)`
+- `me`: the authenticated user's profile joined with their `member` row and business name.
+- `users`: platform-admin only (`requireAdmin`).
+- `account/export`: downloads the user's business records as JSON (no-store).
+- `DELETE /account`: requires the password plus `confirmation: "DELETE"`. Owners must remove
+  active team members first. It deletes the business records, Better Auth rows, and sessions.
+- `logout`: Better Auth `signOut`, forwarding the clearing cookie.
 
-Body: `{ "email": "ada@example.com" }`
+### Google sign-in
 
-The response is identical whether or not the account exists (prevents email enumeration). For
-an existing account:
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google Cloud Console → OAuth
+client → Web application). Register `<API origin>/api/auth/callback/google` as an
+authorized redirect URI (`http://localhost:3800/api/auth/callback/google` in dev).
+The provider is only registered when both values exist.
 
-1. Generate a 32-byte hex reset token.
-2. Store only its SHA-256 hash plus a 15-minute expiry.
-3. Queue a reset email whose link is
-   `${CLIENT_URL}/reset-password?token=<raw token>`, matching the client route. A successful
-   reset redirects to `/auth/login`.
+- `GET /v1/auth/providers` returns `{ google: boolean }`; the login and register
+  screens show "Continue with Google" only when it is true.
+- The client starts the flow with `authClient.signIn.social` from
+  `client/src/lib/auth-client.ts`; Better Auth handles the callback and redirects
+  back to `/dashboard` (new users are routed to onboarding by the auth middleware).
+- A first Google sign-in has no registration step, so an `account.create.after`
+  hook creates the organization, owner `member` row, and `Tenant` if the user
+  has no membership yet. Invited or returning users are left alone.
+- Same-email linking follows Better Auth's defaults: a Google account only links
+  to an existing OjaHub account when both emails are verified. Otherwise the
+  sign-in fails with "account not linked" instead of merging silently.
+- In development the Vite proxy forwards `/api/auth` to the API without
+  stripping the prefix; production must expose `/api/auth` the same way.
 
-### POST `/v1/auth/reset-password`
+### Migrating legacy data
 
-**Controller:** `resetPasswordController` · **Middleware:** `strictLimiter` →
-`validateFormData(resetPasswordSchema)`
-
-Token is a query parameter; the new password is in the body:
-
-```
-POST /v1/auth/reset-password?token=<token_from_email>
-```
-
-```json
-{ "password": "NewSecurePass123!" }
-```
-
-- Missing/blank token → `400 "No token provided."`.
-- Hash the incoming token and find a user whose stored hash matches and whose expiry is in the
-  future. Otherwise → `400 "Invalid account or expired reset token."`.
-- Hash the new password at bcrypt cost 12, clear reset-token fields, reset failed attempts and
-  lockout, set `passwordChangedAt`, save.
-- Delete every stored session for the user (`destroyUserSessions`), so a stolen cookie cannot
-  outlive the credential change.
-- Respond `200 "Password reset successful. You can now log in with your new password."`.
-
-### GET `/v1/auth/account/export`
-
-**Controller:** `exportAccountController` · **Middleware:** `strictLimiter` → `verifySession` →
-`requireVerifiedEmail`
-
-Returns a JSON snapshot of the account, business, team members, stores, products, stock transfers,
-invitations, subscription, and subscription payments. Passwords, OTPs, reset tokens, and lockout
-counters are excluded. The response is sent `Cache-Control: no-store`.
-
-Access follows the caller's role: a removed member receives only their own account record, staff
-never receive team, invitation, or payment data, and managers receive team and invitation data but
-not subscription payments. The dashboard **Account** page downloads it as a file.
-
-### DELETE `/v1/auth/account`
-
-**Controller:** `deleteAccountController` · **Middleware:** `strictLimiter` → `verifySession` →
-`requireVerifiedEmail` → `validateFormData(deleteAccountSchema)`
-
-Body: `{ "password": "...", "confirmation": "DELETE" }`.
-
-- Wrong password → `401 "Password is incorrect."`.
-- An owner with other active members → `409`; remove or transfer the team first.
-- An owner without other active members deletes the whole tenant (stores, products, transfers,
-  invites, subscription, payments, users, and queued mail).
-- A manager/staff member deletes only their user, their pending invites, and queued mail to them.
-- Every stored session for the user is deleted and the current cookie is destroyed.
-
-### GET `/v1/auth/me`
-
-**Controller:** `getUserController` · **Middleware:** `verifySession`
-
-Returns a deliberately selected profile, not the full user document:
-
-```json
-{
-  "success": true,
-  "message": "User found",
-  "body": {
-    "_id": "...",
-    "name": "Ada Obi",
-    "phone": "+2348012345678",
-    "email": "ada@example.com",
-    "emailVerified": true,
-    "role": "user",
-    "isOnboarded": true,
-    "tenantId": "...",
-    "tenantRole": "owner",
-    "membershipStatus": "active",
-    "tenantName": "Ada Fabrics",
-    "isSuspended": false,
-    "lastLoginAt": "...",
-    "createdAt": "...",
-    "updatedAt": "..."
-  }
-}
-```
-
-Removed members still get a profile, but their tenant routes return `403`.
-
-### GET `/v1/auth/users`
-
-**Controller:** `listUsersController` · **Middleware:** `strictLimiter` → `verifySession` →
-`requireAdmin`
-
-Returns an array of users across all tenants with name, email, phone, verification status,
-platform role, tenant fields, suspension, and timestamps. Accessible to both `admin` and
-`super_admin`. Registration now defaults to `user`, so ordinary traders no longer pass this
-check.
-
-### POST `/v1/auth/logout`
-
-**Controller:** `logoutUserController` · **Middleware:** `verifySession`
-
-Destroys the session and responds `200 "Logout successful"`. It does not explicitly clear the
-cookie; session destruction plus the store removal is the current mechanism.
+The one-time migration copied users (keeping `_id`), credential hashes, organizations (from
+tenants), members (from `tenantId`/`tenantRole`/`membershipStatus`), and invitations (from
+`tenantinvites`). It has been completed and retired, together with the legacy `users`,
+`tenantinvites`, and express-session `sessions` collections. The legacy documents were exported
+before being dropped; if a restore is ever needed, restore them and use the copy of the script in
+the migration history.
 
 ## Store module
 
@@ -333,7 +214,8 @@ off), and the service retries once if two requests race.
 
 **Middleware:** session → verified email → tenant → owner/manager role →
 `requireActiveSubscription` → `validateParams`. `PATCH` also uses `validateFormData(updateStoreSchema)`
-and accepts any subset of `businessName`, `category`, `address`, `store`, `lowStockThreshold`.
+and accepts any subset of `businessName`, `category`, `address`, `store`, `lowStockThreshold`,
+`leadTimeDays`.
 `isDefault` is not accepted here; use the `/default` route.
 
 `DELETE` returns `409` while any product stock row or transfer references the location, preventing
@@ -374,6 +256,23 @@ Returns the latest activity entries for the location (adjustments, counts,
 archive/restore, default and threshold changes, transfers in/out). `limit` is
 1–100 (default 30). Entries live in the `location_activities` collection.
 
+### GET `/v1/stores/:storeId/performance`
+
+Read-only (any tenant role). 30-day sales performance for one location, from issued (non-void)
+invoices:
+
+- `totals` (`unitsSold`, `revenueKobo`, `invoiceCount`) and `previous` for the 30 days before,
+  so the client can show a delta.
+- `daily`: one `{ date, unitsSold, revenueKobo }` entry per Lagos day.
+- `products`: every product stocked here with `unitsSold`, `revenueKobo`, `quantity`,
+  `perDay`, `daysOfStockLeft`, and `basis` (see the product sales endpoint for the basis rules).
+  Sorted by units sold.
+- `atRiskCount`: products here that are empty, at/under their threshold, or will run out inside
+  the location's lead time.
+
+The client renders it as the **Sales performance** section on the location page, and its
+run-out column in the stock table.
+
 ### POST `/v1/stores`
 
 **Controller:** `createStoreController` · **Middleware:** `verifySession` →
@@ -397,6 +296,9 @@ archive/restore, default and threshold changes, transfers in/out). `limit` is
 - `store.shop` is `shop` or `warehouse`; location and landmark are 2–120 chars.
 - `lowStockThreshold` is optional (default 10, max 1,000,000). It drives the stock
   health of every product location at this store; clients that omit it keep the default.
+- `leadTimeDays` is optional on update (default 7, max 365): how long a restock takes to arrive.
+  The low-stock cron alerts before a location runs out within that lead time, even when it is
+  above the threshold.
 - The service creates the store with `owner = req.session.userId` and
   `tenantId = req.tenant.id`, and returns it. A tenant can own multiple stores (`owner` is
   indexed but not unique).
@@ -453,6 +355,45 @@ The 24-character hex `productId` must belong to the caller's tenant. Malformed I
 unknown IDs return `404`. The body is the same product shape as a list item, plus `updatedAt`,
 with the same per-store-derived `stockStatus` and per-location `status` fields. It uses the same
 stock-threshold lookup as the list endpoint.
+
+### Cost price and profit
+
+`costPriceKobo` (optional, integer kobo up to 1,000,000,000) records what a product costs to
+stock. Variants may carry their own override; the effective variant cost is the override or the
+product's cost. The client computes profit per profile as the selling price minus cost, and the
+margin as a share of the selling price.
+
+- Cost and margin are **owner/manager only**. For staff, the server omits `costPriceKobo` from
+  product list, detail, create, and update responses (and from variant objects), so it cannot be
+  read from the API, not just hidden in the UI.
+- The product form shows a **Cost and profit** section (and a per-variant cost input) only to
+  those roles; the products table adds a **Profit** column with the retail profit and margin plus
+  the wholesale and bulk profit.
+- This is potential profit at the current cost. Per-sale profit would need the cost snapshotted
+  onto each invoice line when the invoice is issued.
+
+### GET `/v1/products/:productId/sales`
+
+**Controller:** `getProductSalesController` · read-only, all tenant roles.
+
+Returns what the product sold over the last 30 days (`windowDays`), built from invoice line items;
+voided invoices are excluded. `daily` has one entry per day, `totals` cover all time, and `recent`
+lists the five newest sales.
+
+`velocity` turns that history into a run-out estimate, which is what the low-stock alerts use:
+
+- `windowDays` is the history actually available: a product created last week is measured over a
+  week, not 30 days.
+- `basis` is `velocity` (trusted rate), `no_sales` (nothing sold in the window), or
+  `too_few_sales` (under 3 units, or under a week of history — too noisy for a daily rate).
+- `perDay` is units per day; `daysOfStockLeft` is `floor(quantity / perDay)`, `0` when out of stock,
+  and `null` when there is no rate to divide by.
+- `totalQuantity` and `byStore[]` (`storeId`, `quantity`, plus the same fields) let the client show
+  the estimate per location.
+
+The maths lives in `src/libs/sales-velocity.ts` and is unit-tested in `sales-velocity.test.ts`.
+The client shows "about N days of stock left" at the top of the product's sales history, with a
+per-location breakdown when the product is in more than one location.
 
 ### Product variants
 
@@ -593,6 +534,77 @@ editing no longer clears damaged counts.
   stock, and the ordered `images` array. The first image is the cover.
 - No product list/update/delete, stock adjustment, or low-stock logic exists.
 
+## Notifications and badges
+
+`GET /v1/notifications` (session, verified email, tenant; any role) derives the list from the
+business's **current state** instead of storing an event feed:
+
+- **stock** (`products`): products out of stock or at/under a location threshold or reorder point.
+- **transfers**: transfers in `requested` or `in_transit` that need dispatch or receiving.
+- **invoices**: unpaid invoices past their due date (`sent`/`partial`, balance > 0).
+- **settings**: subscription `past_due`/`expired`, or a trial ending within 3 days.
+
+Each item is `{ id, navKey, title, description, href, count, tone }`, where `navKey` is the nav
+destination the badge belongs to. Because it is derived, it cannot go stale.
+
+### Stored inbox
+
+`Notification` rows (`notifications` collection) add history and unread state on top:
+
+- Tenant-scoped, with `readBy` and `dismissedBy` arrays instead of one row per user (`read` is
+  computed for the caller). `audience` is `all` or `owner`, so billing items never reach staff or
+  managers. `dedupeKey` has a partial unique index: a replayed event cannot create a second row.
+  Retention is 90 days, and rows are removed with the business.
+- Producers are best-effort: invoice payments (manual and Paystack webhook), accepted team
+  invitations, transfer dispatch/receipt/cancellation, and subscription payment success or
+  failure. A notification failure never fails the action.
+- `GET /v1/notifications/inbox` (`page`, `limit`, `unread`) returns items plus `unreadCount`,
+  filtered by audience, dismissal, and the caller's muted categories.
+- `PATCH /v1/notifications/:notificationId/read` and `PATCH /v1/notifications/read-all` mark
+  them read. `DELETE /v1/notifications/:notificationId` and `POST /v1/notifications/dismiss-all`
+  hide them for the caller only.
+- `GET`/`PATCH /v1/notifications/preferences` store the caller's muted categories (`payments`,
+  `transfers`, `team`, `stock`, `invoices`). Muting hides history and unread counts, never the
+  attention badge.
+
+`GET /cron-notifications` (cron secret) turns continuous states into history: one row per overdue
+invoice and one per low-stock product per ISO week, both deduplicated.
+
+### Live updates (SSE)
+
+`GET /v1/notifications/stream` (session, verified email, tenant) is a server-sent events stream:
+
+- Frames are content-free: `event: notifications` with `data: {}` when a notification row is
+  inserted, and `event: revoked` when the membership or session disappears. The client
+  refetches through the filtered endpoints, so audience, dismissal, and mute rules can never
+  leak through the stream.
+- One MongoDB change stream per server process fans out to local connections
+  (`libs/notification-stream.ts`); it starts lazily on the first subscriber, resumes from its
+  token, and reconnects after errors. Atlas is a replica set, which change streams require.
+- Heartbeat comment every 25s; the session and membership are re-checked every 5 minutes and
+  the stream is closed if either is gone.
+- The client hook (`features/notifications/use-notification-stream.ts`) lives in the dashboard
+  layout and invalidates the notification queries on each event. Polling every 60s stays as the
+  fallback when the stream is down.
+- SSE needs a long-running server (Render/Railway/Fly). It cannot run on serverless functions
+  with short timeouts.
+
+On the client:
+
+- `features/notifications/api.ts` caches the derived list for 60 seconds and the inbox for 30,
+  polling each minute and refetching on focus. Product, stock, transfer, invoice, and subscription
+  mutations invalidate them.
+- `lib/notifications.ts` maps a path to a `navKey` and sums the outstanding count.
+- `components/ui/nav-badge.tsx` renders the count in the sidebar and drawer (a dot when the
+  sidebar is collapsed).
+- `features/notifications/notifications-dialog.tsx` is the bell: "Needs attention" (derived) and
+  "Recent" (stored, paginated with Load more), mark-all-read, clear-all, per-item dismiss, and
+  mute settings.
+
+Notifications and badges are related but not the same: a notification is one item (derived
+attention or a stored event); a badge is the outstanding count shown on a destination. Only the
+derived items feed badges.
+
 ## Stock transfers
 
 `GET /v1/transfers` lists transfers for the tenant. `POST /v1/transfers` creates one with
@@ -606,6 +618,13 @@ editing no longer clears damaged counts.
 - Both transitions are conditional on the current status, so a transfer cannot be sent or received
   twice. Product-level `quantityInStock`/`damagedQuantity` summaries are recalculated after each.
 - All write routes require an active subscription; reads do not.
+- `GET /v1/transfers/suggestions` is a read-only rebalance hint. For each product it estimates
+  stock per location from the last 30 days of issued invoices, and pairs a location that will run
+  out inside its lead time with a location holding spare stock above its threshold. Each suggestion
+  has the product, `from`/`to` (location name, current quantity; the destination's days left and
+  lead time), and `suggestedQuantity`. Suggestions for one source never promise the same units
+  twice, and are capped at 6, most urgent first. The client shows them as **Rebalance stock** on the
+  transfers page, linking to a prefilled move-stock form.
 - Client page: `/dashboard/transfers`. The detail page's "Move stock" button and the sidebar link
   route there.
 
@@ -648,28 +667,99 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
   It settles the customer's oldest open invoices first; any surplus becomes customer credit.
   A successful payment (webhook or manual) queues a receipt email to the customer when they
   have an email address.
+- Each invoice line snapshots `costUnitPriceKobo` when the invoice is issued (variant override or
+  product cost). Later cost changes do not rewrite issued invoices. `serializeInvoice` includes
+  the line cost and profit, plus the invoice's `profitKobo`, only when the caller is an owner or
+  manager; the default is to omit them, so staff, customer, and email responses never carry cost.
+  The invoice detail page shows the line profit and "Profit on this bill".
 - `POST /:invoiceId/void` cancels an unpaid invoice and restores its stock.
 - `POST /:invoiceId/rotate-token` invalidates the old customer link and returns a new one.
 - Client pages: `/dashboard/invoices`, `/dashboard/invoices/new`,
   `/dashboard/invoices/:invoiceId`.
 
 ### Public invoice page
-
-`GET /pay/:token` (no session) serves a small server-rendered HTML bill: business name and
-location, items, totals, previous balance, balance, the trader's WhatsApp contact, and a pay
-button. After a payment it also shows the last payment (amount, date, reference) as a printable
-receipt. `POST /pay/:token/pay` creates a pending payment and redirects (303) to Paystack checkout
-(card or bank transfer). The page is rate-limited (120 requests / 15 minutes per key) and is not
-part of the React client.
+`GET /pay/:token` (no session) serves a small server-rendered HTML bill: business logo and
+name, location, items, totals, previous balance, balance, the trader's WhatsApp contact, and a
+pay button. After a payment it also shows the last payment (amount, date, reference) as a printable
+receipt. `POST /pay/:token/pay` creates a pending payment and returns a small "Continue to
+payment" page that opens Paystack checkout (card or bank transfer) via a link/meta refresh - a
+redirect from the form POST would be blocked by `form-action` CSP. The page is rate-limited (120
+requests / 15 minutes per key) and is not part of the React client.
 
 `PUBLIC_API_URL` is the origin used in shared links (defaults to `http://localhost:PORT`).
 Paystack `charge.success` webhooks for invoice references are applied by
-`processInvoicePaymentEvent` after the subscription handler; the Payment reference is unique and
-its status makes repeats idempotent. Amount and currency must match the checkout.
+`processInvoicePaymentEvent` after the subscription handler. Amount and currency must match the
+checkout. Repeats are idempotent through a claim lease: a delivery can only take a pending payment
+if no live claim exists (`claimToken`/`claimExpiresAt`, 2 minutes), it credits the invoice, then
+marks the payment `succeeded` and clears the lease. Overlapping or repeated deliveries find a
+non-pending payment and do nothing, so an invoice can never be credited twice. If the process dies
+mid-allocation the lease expires and a later delivery retries rather than leaving the payment
+stuck.
 
+
+## Payment module
+
+Mounted at `/v1/payments`. Session, verified email, and tenant required; reads only.
+
+- `GET /` lists payments (newest first) with `search` (reference, invoice number,
+  customer name/phone/email), `status` (`pending`/`succeeded`/`failed`), `provider`
+  (`paystack`/`cash`/`manual`), `from`/`to` (created date), and pagination. Each row includes the
+  invoice number/status/balance and customer name/phone plus who recorded it.
+- The same response carries `summary`: `todayKobo`/`todayCount` (succeeded payments since Lagos
+  midnight), `monthKobo`, `totalKobo`, `succeededCount`, `pendingCount`, and `failedCount`.
+  These cover the whole tenant, not the filtered page.
+- `GET /summary?range=today|week|month` (default `today`) powers the dashboard period switch. It
+  returns the selected window plus its comparable previous window:
+  - `rangeKobo`/`rangeCount` and `previousKobo` (same elapsed length as the current window, so
+    "today" compares with yesterday up to the same clock time).
+  - `byProvider` (`paystack`/`cash`/`manual`) for the window.
+  - `series`: `{ key, label, amountKobo }` buckets - eight 3-hour slots for today, Monday-Sunday
+    for a week, and calendar weeks (`1–7` … `29–31`) for a month. `currentKey` marks the bucket
+    holding "now" so the client can highlight it.
+  - Buckets follow the Lagos calendar (fixed `Africa/Lagos` offset, no DST) rather than UTC, and
+    the week starts on Monday.
+- `GET /:paymentId` returns the payment plus its business, invoice, and receipt actions:
+  `receipt.pdfUrl`, `receipt.publicInvoiceUrl`, `receipt.shareText`, and `receipt.whatsappUrl`.
+- `GET /:paymentId/receipt.pdf` streams an A5 PDF receipt (pdfkit) with the business header,
+  amount, reference, invoice, customer, method, date, and remaining invoice balance. Amounts use
+  `NGN` because the built-in PDF fonts have no naira glyph.
+- Client pages: `/dashboard/payments` (metric cards, search/status/method/date filters, table on
+  wider screens, cards on phones, URL-backed pagination) and `/dashboard/payments/:paymentId`
+  (all payment facts plus copy link, WhatsApp share, and PDF download).
+- The dashboard (`/dashboard`) keeps the selected period in the URL as `?range=today|week|month`
+  (default `today`, omitted from the URL) and renders the greeting switch with `SegmentedControl`
+  (Base UI toggle group). Sales hero, trend chart, and the payment-method split all read
+  `/v1/payments/summary`; balances such as "Money owed to you" and "Paid so far" stay
+  period-independent.
+
+## Workflow module
+
+Durable, multi-day sequences run on Upstash Workflow (QStash). They orchestrate; email delivery
+still goes through the existing email queue and templates.
+
+Mounted at `/workflows` (`workflows/routes.ts`), served with `@upstash/workflow/express`:
+
+| Endpoint | Started by | What it does |
+| --- | --- | --- |
+| `POST /workflows/trial-lifecycle` | `startTenantTrial` | Reminds the owner 2 days before the trial ends, then closes the trial at the end date. |
+| `POST /workflows/payment-dunning` | `subscription.payment_failed` webhook | Reminds on days 1, 3, and 5 while the plan is `past_due`. |
+| `POST /workflows/invoice-reminders` | Invoice issue | Reminds the customer on days 3 and 7 while the bill is open. |
+
+- Runs are singletons named per entity (`trial-<tenantId>`, `dunning-<subscriptionId>`,
+  `invoice-reminder-<invoiceId>`). The returned run ids are stored on `Subscription`/`Invoice`, so a
+  successful payment cancels the matching run.
+- Every step re-reads the database, so a payment or a manual change always wins over a queued
+  email. A step that finds nothing to do returns `skipped`.
+- The routes are only usable when configured; otherwise `/workflows` responds `503` and triggers
+  are skipped with a debug log. Configure `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`,
+  `QSTASH_NEXT_SIGNING_KEY`, and `PUBLIC_API_URL` (the origin QStash calls back to).
+- Local development: set `QSTASH_DEV=true`; the SDK starts the QStash dev server and verifies
+  signatures with its dev keys, so no credentials are needed. `PUBLIC_API_URL` should still point
+  at the local server.
+- The cron endpoints (`/cron-email`, `/cron-subscriptions`, `/cron-uploads`, `/cron-low-stock`,
+  `/cron-notifications`) are unchanged and can be scheduled externally.
 
 ## Upload module
-
 Mounted at `/v1/upload`. Routes use `customRateLimiter(5)` (5 requests per 15 minutes) and a
 40 MB JSON/form limit (five 5 MB images become roughly 35 MB as base64).
 
@@ -742,6 +832,18 @@ dates as history. Abandoning a checkout started during a trial does not cancel t
 tenant, where `status` can be `none`, `pending`, `trialing`, `active`, `past_due`,
 `non_renewing`, or `expired`. A trial past its end date is lazily marked `expired` on read.
 Expiry is currently a **soft prompt only** — writes are not blocked.
+
+### GET `/v1/subscriptions/payments`
+
+**Middleware:** session → verified email → tenant
+
+Returns up to 50 subscription payments for the business (plan, reference, amount in kobo, currency, status, paid date, period end) for the billing-history list.
+
+### POST `/v1/subscriptions/cancel`
+
+**Middleware:** session → verified email → tenant → owner
+
+Stops the renewal. For a paid Paystack subscription it disables the provider subscription first; if the provider call fails nothing changes locally and it returns `502`, so a cancel is never promised while Paystack could still charge. On success `willRenew` becomes false and the status becomes `non_renewing` (or `expired` if the paid period already ended). Access continues until `currentPeriodEnd`. Trials only stop their reminder workflow and run to their end date. No refund is issued. Choosing a plan again is how a business resumes.
 
 ### POST `/v1/subscriptions/checkout`
 
@@ -848,6 +950,9 @@ All `/v1/tenant` endpoints use `verifySession` → `requireVerifiedEmail` → `r
 | Endpoint | Tenant role | Purpose |
 | --- | --- | --- |
 | `GET /v1/tenant` | any active member | `{ _id, name, owner, role, memberCount }`. |
+| `PATCH /v1/tenant/profile` | owner | Business profile: any of `businessName`, `category`, `address`, `logo` (`{ url, publicId }` or `null`). Cascades to every store and the tenant name; a replaced logo asset is deleted; each change is recorded in every location's activity feed. |
+| `PATCH /v1/tenant/payout-account` | owner | Body `{ bankName, bankCode?, accountNumber (10 digits), accountName }`. The account customers transfer to; shown on the public bill and in the invoice email. |
+| `DELETE /v1/tenant/payout-account` | owner | Removes the transfer account. |
 | `GET /v1/tenant/members` | owner, manager | Active members, sorted by rank then join date. |
 | `PATCH /v1/tenant/members/:userId` | owner | Body `{ "role": "manager" \| "staff" }`. |
 | `DELETE /v1/tenant/members/:userId` | owner, manager | Owner cannot be removed; managers can only remove staff. |
@@ -880,12 +985,9 @@ The invite email is queued through `EmailService.sendTenantInviteEmail` with the
 
 ## Migration
 
-`npm run migrate:tenants` (`server/src/scripts/migrate-tenants.ts`) is an idempotent backfill to
-run **before** deploying this schema. It creates a tenant for every existing user, sets
-`tenantRole`/`membershipStatus`, links stores → tenant, products → their store's tenant, and
-subscriptions/payments → their owner's tenant, then drops the legacy unique
-`subscriptions.user_1` and partial `subscriptionpayments.user_1` indexes and syncs the new
-indexes. Run it once per environment.
+The multi-tenant backfill has been completed in every environment. Its one-time script and the
+legacy collections it read have been removed; a new account gets its tenant at registration, and
+membership now lives in Better Auth's `member` collection.
 
 `npm run migrate:product-images` (`server/src/scripts/migrate-product-images.ts`) is an idempotent
 one-time backfill that rebuilds `url`, `srcSet`, and `thumbnailUrl` for existing product images
@@ -945,14 +1047,21 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 
 | Model | Key fields |
 | --- | --- |
-| `User` | name, unique email, unique phone, password (`select: false`), emailVerified, platform role (`user`/`admin`/`super_admin`, default `user`), isSuspended, isOnboarded, `tenantId`, `tenantRole`, `membershipStatus`, login/lockout fields, OTP, reset-token fields. |
-| `Tenant` | name, unique owner (User ref), isActive. |
-| `TenantInvite` | tenant, email, role, hashed token, invitedBy, status, expiresAt, acceptedBy/acceptedAt; partial unique `(tenant, email)` for pending invites. |
-| `Store` | tenantId, owner (indexed, non-unique), businessName, category[], address, store `{ shop, location, landmark }`, lowStockThreshold (default 10), isDefault (one per tenant via a partial unique index), archivedAt. |
+| `user` (Better Auth) | name, unique email, emailVerified, phone, platform role (`user`/`admin`/`super_admin`), isSuspended, isOnboarded, lastLoginAt, image?. |
+| `account` (Better Auth) | userId, providerId `credential`, bcrypt password hash. |
+| `session` (Better Auth) | userId, token, expiresAt, activeOrganizationId. |
+| `verification` (Better Auth) | identifier, value (OTP plus attempts, or a reset token), expiresAt. |
+| `organization` (Better Auth) | name, slug, logo?; `_id` equals the Tenant id. |
+| `member` (Better Auth) | organizationId, userId, role (`owner`/`manager`/`staff`), status (`active`/`removed`), removedAt?. |
+| `invitation` (Better Auth) | organizationId, email, role, status, expiresAt, inviterId, `tokenHash` (our field for the emailed link). |
+| `Tenant` | name, unique owner (User ref), isActive, payoutAccount, invoice/transfer sequences. |
+| `Store` | tenantId, owner (indexed, non-unique), businessName, category[], address, store `{ shop, location, landmark }`, lowStockThreshold (default 10), leadTimeDays (default 7), isDefault (one per tenant via a partial unique index), logo `{ url, publicId }`, archivedAt. |
 | `Product` | tenantId, legacy storeId (indexed), name, category, sellingUnit, profile `prices` (integer kobo), global `priceBreaks`, `stockByLocation[]` (`condition: new|damaged`), `reorderPoints[]` (`storeId`, `value`), legacy unitPriceKobo/quantityInStock summaries plus damagedQuantity, currency (`NGN`), images[] (`{ url, publicId, position, srcSet?, thumbnailUrl? }`, max 5), variantAxes[], variants[]. |
 | `Customer` | tenantId, name, phone, email?, notes?, priceProfile (`retail`/`semiWholesale`/`bulkImporter`), creditLimitKobo?, creditBalanceKobo, isActive (soft delete), createdBy. |
 | `Invoice` | tenantId, customerId?, customerSnapshot, storeId, number (tenant sequence), tokenHash + tokenVersion (links are derived, only the hash is stored), items[] with catalogue and agreed prices, subtotal/carriedBalance/discount/total/amountPaid/balance kobo, status (`draft`/`sent`/`partial`/`paid`/`void`), stockAppliedAt, dueDate?, note?, priceOverriddenBy?, createdBy, sentAt/paidAt, events[] (`sent`/`payment`/`paid`/`void`/`link_rotated` with message, amount, actor, date). |
 | `Payment` | tenantId, invoiceId, customerId?, provider (`paystack`/`cash`/`manual`), reference (unique), amountKobo, status (`pending`/`succeeded`/`failed`), channel, paidAt?, recordedBy?. |
+| `Notification` | tenantId, type, audience (`all`/`owner`), title, message?, href?, dedupeKey? (partial unique), readBy[], dismissedBy[], createdAt; 90-day retention. |
+| `NotificationPreference` | userId (unique), mutedCategories[]; collection `notification_preferences`. |
 | `Subscription` | unique tenant, provider, planId, status (`pending`/`trialing`/`active`/`past_due`/`non_renewing`/`expired`), provider codes, currentPeriodEnd, trialStartedAt/trialEndsAt, willRenew, lastPaymentReference. |
 | `SubscriptionPayment` | tenant, optional user (payer), planId, provider, unique reference, amount, currency, status, authorizationUrl, initializationAttemptAt/verificationAttemptAt, paidAt, periodEnd; one pending payment per tenant. |
 | `EmailQueue` | to, subject, html, priority, status, retryCount/maxRetries, error fields, nextRetryAt, timestamps; stored in the `email_queue` collection. |
@@ -961,27 +1070,65 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 
 ## Sessions, rate limits, and configuration
 
-- Cookie: `_ojahub`, HTTP-only, `sameSite: "lax"`, secure in production, rolling, default 24h
-  (`SESSION_MAX_AGE` in ms). Store: MongoDB `sessions` collection via `connect-mongo`.
-- `globalLimiter`: 100 requests / 15 min for `/v1`, keyed by session user or IP.
-- `strictLimiter`: 10 requests / 15 min on public auth routes, account export/delete, and `/auth/users`.
-- `customRateLimiter(n, minutes)`: used by uploads with `n = 5`, 15-minute window.
-- Rate-limit counters live in the MongoDB `ratelimits` collection (`src/libs/rate-limit-store.ts`)
-  with an atomic upsert and a TTL index on `resetAt`, so limits are shared across instances. The
-  index is created after the Mongo connection opens, because middleware is constructed at import
-  time.
+- Cookie: Better Auth's `ojahub.session_token`, HTTP-only, `sameSite: "lax"`, secure in
+  production, 24h with hourly refresh (`server/src/config/auth.ts`). Sessions live in the
+  `session` collection; the legacy `_ojahub` cookie and `sessions` collection have been removed.
+- `globalLimiter`: 600 requests / 15 min for `/v1` in production (10,000 in development).
+  `attachAuthSession` resolves the session first, so authenticated requests are keyed by user
+  and anonymous ones by client IP.
+- `strictLimiter`: 20 requests / 15 min on public auth routes, account export/delete, and
+  `/auth/users` in production (1,000 in development).
+- `customRateLimiter(n, minutes)`: used by uploads with `n = 5`, 15-minute window (n × 20 in
+  development).
+- Rate-limit counters are shared across instances. When `UPSTASH_REDIS_REST_URL` and
+  `UPSTASH_REDIS_REST_TOKEN` are set they live in Upstash Redis
+  (`src/libs/upstash-rate-limit-store.ts`): one Lua round trip does `INCR`, sets the window
+  expiry on the first hit, and returns the TTL. Otherwise they fall back to the MongoDB
+  `ratelimits` collection (`src/libs/rate-limit-store.ts`) with an atomic upsert and a TTL index
+  on `resetAt`; that index is created after the Mongo connection opens because middleware is
+  constructed at import time.
 - Password resets and account deletion call `destroyUserSessions` to delete every stored session
-  for that user from the `sessions` collection.
-- Required env keys (`src/config/keys.ts`): `MONGO_URI`, `NODE_ENV`, `DB_NAME`, `SESSION_SECRET`,
-  `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`, `PAYSTACK_SECRET_KEY`,
+  for that user from Better Auth's `session` collection.
+- Required env keys (`src/config/keys.ts`): `MONGO_URI`, `NODE_ENV`, `DB_NAME`, `INVOICE_TOKEN_SECRET`,
+  `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`, `PAYSTACK_SECRET_KEY`,
   `PAYSTACK_PLAN_MONTHLY`, `PAYSTACK_PLAN_SIX_MONTHS`, `PAYSTACK_PLAN_ANNUAL`.
-- Optional: `SESSION_MAX_AGE`, `EMAIL_OWNER`, `MEMCACHIER_SERVERS`,
-  `MEMCACHIER_USERNAME`, `MEMCACHIER_PASSWORD`, `CLOUDINARY_CLOUD_NAME`,
+- Optional: `BETTER_AUTH_URL` (defaults to the local server origin),
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (both needed for Google sign-in),
+  `EMAIL_OWNER`, `UPSTASH_REDIS_REST_URL`,
+  `UPSTASH_REDIS_REST_TOKEN`, `PUBLIC_API_URL`, `QSTASH_TOKEN`,
+  `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `CLOUDINARY_CLOUD_NAME`,
   `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET_KEY`. Cloudinary uploads require all three
   Cloudinary values at runtime; when any is empty, `/v1/upload` responds `503` with a
   configuration message instead of attempting an upload.
 - `server/.env.example` documents all required and optional keys, including `BREVO_API_KEY` and the
-  optional `MEMCACHIER_*` and `CLOUDINARY_*` values. Copy it to `.env` and fill in real values.
+  optional `UPSTASH_REDIS_*` and `CLOUDINARY_*` values. Copy it to `.env` and fill in real values.
+
+## Analytics and error tracking
+
+Both are optional and off unless configured; local development never sends data.
+
+**Client** (`client/src/lib/analytics.ts`, `client/src/lib/sentry.ts`):
+
+- `VITE_POSTHOG_KEY` (and optional `VITE_POSTHOG_HOST`) enables PostHog in a
+  production build only. Pageviews come from the router (one per navigation),
+  autocapture and session recording are disabled, and only named events are
+  sent: `registered`, `email_verified`, `onboarding_step_completed`,
+  `product_created`, `invoice_issued`, `payment_recorded`, `invite_sent`.
+  Users are identified by internal id and role.
+- `VITE_SENTRY_DSN` enables Sentry; the root ErrorBoundary reports caught route
+  errors with cookies and headers stripped.
+
+**Server** (`server/src/config/analytics.ts`, `server/src/config/sentry.ts`):
+
+- `POSTHOG_KEY` (production only) sends server-side `invoice_issued`,
+  `payment_received`, and `subscription_started` events, so the funnel survives
+  ad-blockers. Events carry ids and amounts, never customer names or contact
+  details. The client is flushed on graceful shutdown.
+- `SENTRY_DSN` reports 5xx errors from `appErrorHandler` with request cookies,
+  headers, and bodies removed.
+
+Privacy: see `PRIVACY.md`. Retention and deletion of analytics data is governed
+by the PostHog and Sentry projects, not the app database.
 
 ## Client scope
 
@@ -1013,6 +1160,25 @@ Route middleware:
   destination — removed → `/access-removed`, unverified → `/verify-account`, not onboarded →
   `/onboarding`, otherwise → `/dashboard`. `redirectTo` is still honoured (so an invited user can
   log into the right account), as is visiting `/verify-account` while unverified.
+
+Routing performance:
+
+- Every dashboard page is a `lazy` route. The framework is split into `react`, `router`, and
+  `query` chunks (`client/vite.config.ts`) so an app deploy doesn't invalidate them for returning
+  visitors.
+- Sidebar links use `prefetch="intent"`; the mobile drawer uses `prefetch="viewport"`.
+- Detail routes (product, product form, invoice, payment, customer, transfer, location) declare
+  loaders in `client/src/routes/loaders.ts` that `ensureQueryData` their page query. A static
+  loader runs in parallel with the lazy chunk download, so the page waits `max(chunk, request)`
+  instead of both in sequence. Failures are swallowed so each page keeps its own error state.
+- List routes deliberately have no loaders: a skeleton renders immediately instead of the
+  navigation blocking on the API.
+- A pathless route inside `/dashboard` carries `DashboardErrorBoundary`, so a page error renders
+  inside the shell (sidebar and header stay usable).
+- Unknown URLs hit `*` catch-all routes at the root and inside `/dashboard`, rendering a 404 page
+  with `noindex` (an SPA answers 200 for every path). Thrown errors still use the boundaries; the
+  two mechanisms have separate jobs.
+- Query defaults (`client/src/lib/utils.ts`): 30s `staleTime`, window-focus refetch, one retry.
 
 Onboarding:
 
@@ -1096,9 +1262,8 @@ These are current implementation facts, not planned features:
 5. **Operational gaps.** No stale-`sending` email recovery and no server build/typecheck npm
    script (typecheck is run directly with `npx tsc`). CI and a protected subscription-expiry
    sweep now exist.
-6. **Migration must be run once per environment.** Existing databases need
-   `npm run migrate:tenants` before the new required `tenantId` and tenant-scoped indexes are
-   safe; without it legacy records cannot satisfy the updated schemas.
+6. **Migration has been completed and retired.** Existing databases were backfilled once; the
+   one-time tenants script no longer exists.
 
 ## Not yet implemented from `PRD.md`
 
@@ -1109,7 +1274,5 @@ These are current implementation facts, not planned features:
 - Automated WhatsApp/SMS messages (the client opens a pre-filled WhatsApp message; receipts are
   emailed when the customer has an email).
 - Offline sale capture and later synchronization.
-- Demand-based low-stock forecasting using sales velocity and lead time. Threshold-based email
-  alerts exist via `/cron-low-stock`, and per-product reorder points override the store threshold.
 - Subscription cancellation/management UI and paid-access enforcement outside product/transfer
   writes.

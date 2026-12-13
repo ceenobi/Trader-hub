@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
-  BarChart3,
   Building2,
   ChevronLeft,
   Pencil,
@@ -18,6 +17,7 @@ import { usePageSeo } from "@/components/provider/seo-context";
 import Modal from "@/components/ui/modal";
 import { useDeleteProduct, useProduct } from "@/features/products/api";
 import ProductPageSkeleton from "@/features/products/product-page-skeleton";
+import ProductSalesHistory from "@/features/products/product-sales-history";
 import { api } from "@/lib/api";
 import { formatKobo } from "@/lib/utils";
 import {
@@ -56,7 +56,7 @@ export default function ViewProduct() {
   if (!id) {
     return (
       <p
-        className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+        className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-body text-destructive"
         role="alert"
       >
         A product ID is required to view this page.
@@ -80,7 +80,7 @@ export default function ViewProduct() {
           <ChevronLeft aria-hidden="true" />
         </ButtonLink>
         <p
-          className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+          className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-body text-destructive"
           role="alert"
         >
           Could not load this product. It may have been removed, or you may no
@@ -124,17 +124,17 @@ export default function ViewProduct() {
     {
       label: "Retail",
       price: product.prices.retailPriceKobo,
-      className: "bg-surface-subtle text-mainBlack",
+      className: "border border-border-soft bg-card text-mainBlack",
     },
     {
       label: "Semi-wholesale",
       price: product.prices.semiWholesalePriceKobo,
-      className: "bg-brand-soft text-status-healthy",
+      className: "border border-border-soft bg-card text-mainBlack",
     },
     {
       label: "Bulk importer",
       price: product.prices.bulkImporterPriceKobo,
-      className: "bg-surface-warm text-warm-ink",
+      className: "border border-border-soft bg-card text-mainBlack",
     },
   ];
 
@@ -152,13 +152,13 @@ export default function ViewProduct() {
           </ButtonLink>
           <div className="min-w-0">
             <ButtonLink
-              className="h-auto p-0 text-sm font-medium text-softGray hover:text-mainGreen"
+              className="h-auto p-0 text-body font-medium text-softGray hover:text-mainGreen"
               to="/dashboard/products"
               variant="link"
             >
               Products
             </ButtonLink>
-            <h1 className="truncate text-xl font-semibold text-mainBlack lg:text-2xl">
+            <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
               {product.name}
             </h1>
           </div>
@@ -197,7 +197,7 @@ export default function ViewProduct() {
       {product.hasVariants && product.variants.length > 0 && (
         <section
           aria-labelledby="product-variants-title"
-          className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6"
+          className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6"
         >
           <div>
             <h2
@@ -206,7 +206,7 @@ export default function ViewProduct() {
             >
               Variants
             </h2>
-            <p className="mt-1 text-sm text-softGray">
+            <p className="mt-1 text-body text-softGray">
               {product.variants.length} options for this product.
             </p>
           </div>
@@ -215,7 +215,7 @@ export default function ViewProduct() {
             <div className="flex flex-wrap gap-2">
               {product.variantAxes.map((axis) => (
                 <span
-                  className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-mainBlack"
+                  className="rounded-full bg-brand-soft px-3 py-1 text-micro font-medium text-mainBlack"
                   key={axis.name}
                 >
                   {axis.name}: {axis.values.join(", ")}
@@ -252,21 +252,21 @@ export default function ViewProduct() {
                       />
                     )}
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-mainBlack">
+                      <p className="truncate text-body font-semibold text-mainBlack">
                         {Object.values(variant.options).join(" / ") ||
                           variant.key}
                       </p>
                       {variant.sku && (
-                        <p className="truncate text-xs text-softGray">
+                        <p className="truncate text-micro text-softGray">
                           SKU {variant.sku}
                         </p>
                       )}
-                      <p className="mt-1 text-sm font-medium text-mainBlack">
+                      <p className="mt-1 text-body font-medium text-mainBlack">
                         {formatKobo(variant.prices.retailPriceKobo)}
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-micro">
                     <span
                       className={`rounded-full px-2 py-1 font-medium ${STOCK_TONE_CLASSES[variant.stockStatus]}`}
                     >
@@ -292,7 +292,7 @@ export default function ViewProduct() {
         <div className="space-y-4">
           <section
             aria-label={`${product.name} product photo`}
-            className="relative isolate aspect-2/1 overflow-hidden rounded-3xl border border-border-soft bg-surface-subtle sm:aspect-[2.4/1] lg:aspect-[2.9/1]"
+            className="relative isolate aspect-2/1 overflow-hidden rounded-2xl border border-border-soft bg-surface-subtle sm:aspect-[2.4/1] lg:aspect-[2.9/1]"
           >
             {product.images[0] ? (
               <img
@@ -309,7 +309,7 @@ export default function ViewProduct() {
                 <span className="sr-only">No product photo available</span>
               </div>
             )}
-            <div className="absolute bottom-4 left-4 max-w-[calc(100%-2rem)] truncate rounded-full border border-border-soft bg-white/95 px-3 py-2 text-xs font-medium text-mainBlack shadow-sm">
+            <div className="absolute bottom-4 left-4 max-w-[calc(100%-2rem)] truncate rounded-full border border-border-soft bg-card/95 px-3 py-2 text-micro font-medium text-card-foreground shadow-sm backdrop-blur-sm">
               {product.category} · sold by {product.sellingUnit}
               {product.hasVariants && ` · ${product.variants.length} variants`}
             </div>
@@ -317,7 +317,7 @@ export default function ViewProduct() {
 
           <section
             aria-labelledby="product-prices-title"
-            className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6"
+            className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -327,13 +327,13 @@ export default function ViewProduct() {
                 >
                   Prices
                 </h2>
-                <p className="mt-1 text-sm capitalize text-softGray">
+                <p className="mt-1 text-body capitalize text-softGray">
                   per {product.sellingUnit}
                   {product.hasVariants && " · first variant"}
                 </p>
               </div>
               <Button
-                className="h-10 shrink-0 rounded-full px-3 text-xs text-mainGreen"
+                className="h-11 shrink-0 rounded-full px-3 text-micro text-mainGreen"
                 onClick={() => toast.info("Price profiles are coming soon.")}
                 type="button"
                 variant="ghost"
@@ -348,10 +348,10 @@ export default function ViewProduct() {
                   key={profile.label}
                   className={`min-h-20 rounded-2xl p-4 ${profile.className}`}
                 >
-                  <p className="text-xs font-medium opacity-75">
+                  <p className="text-micro font-medium opacity-75">
                     {profile.label}
                   </p>
-                  <p className="mt-1 text-base font-semibold">
+                  <p className="mt-1 text-body-lg font-semibold">
                     {formatKobo(profile.price)}
                   </p>
                 </div>
@@ -360,14 +360,14 @@ export default function ViewProduct() {
 
             {product.priceBreaks.length > 0 && (
               <div className="space-y-2 border-t border-border-soft pt-3">
-                <p className="text-xs font-medium text-softGray">
+                <p className="text-micro font-medium text-softGray">
                   Quantity price breaks
                 </p>
                 <ul className="flex flex-wrap gap-2">
                   {product.priceBreaks.map((priceBreak) => (
                     <li
                       key={`${priceBreak.minimumQuantity}-${priceBreak.unitPriceKobo}`}
-                      className="rounded-full bg-brand-soft px-3 py-2 text-xs font-medium text-status-healthy"
+                      className="rounded-full bg-brand-soft px-3 py-2 text-micro font-medium text-status-healthy"
                     >
                       {formatQuantity(priceBreak.minimumQuantity)}+ at{" "}
                       {formatKobo(priceBreak.unitPriceKobo)}
@@ -382,7 +382,7 @@ export default function ViewProduct() {
         <div className="space-y-4">
           <section
             aria-labelledby="stock-by-location-title"
-            className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6"
+            className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -392,7 +392,7 @@ export default function ViewProduct() {
                 >
                   Stock by location
                 </h2>
-                <p className="mt-1 text-sm text-softGray">
+                <p className="mt-1 text-body text-softGray">
                   {formatQuantity(product.quantityInStock)} new
                   {product.quantityInStock === 1 ? "" : "s"}
                   {totalDamaged > 0 &&
@@ -401,7 +401,7 @@ export default function ViewProduct() {
                 </p>
               </div>
               <ButtonLink
-                className="h-10 shrink-0 rounded-full px-3"
+                className="h-11 shrink-0 rounded-full px-3"
                 to={`/dashboard/transfers/move-stock?productId=${encodeURIComponent(product._id)}`}
                 variant="outline"
               >
@@ -411,13 +411,13 @@ export default function ViewProduct() {
             </div>
 
             {storesQuery.isError && (
-              <p className="text-sm text-destructive" role="alert">
+              <p className="text-body text-destructive" role="alert">
                 Could not load location names. Stock quantities are still shown.
               </p>
             )}
 
             {stockByLocation.length === 0 ? (
-              <p className="rounded-2xl bg-surface-subtle p-4 text-sm text-softGray">
+              <p className="rounded-2xl bg-surface-subtle p-4 text-body text-softGray">
                 No stock is assigned to a location yet.
               </p>
             ) : (
@@ -445,7 +445,7 @@ export default function ViewProduct() {
                       className={`space-y-2 rounded-2xl p-3 ${statusClass.panel}`}
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-mainBlack">
+                        <span className="flex min-w-0 items-center gap-2 text-body font-medium text-mainBlack">
                           <Building2
                             aria-hidden="true"
                             className={`size-4 shrink-0 ${statusClass.text}`}
@@ -453,11 +453,11 @@ export default function ViewProduct() {
                           <span className="truncate">{locationName}</span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
-                          <span className="text-sm font-semibold tabular-nums text-mainBlack">
+                          <span className="text-body font-semibold tabular-nums text-mainBlack">
                             {formatQuantity(stock.quantity)}
                           </span>
                           {(stock.damagedQuantity ?? 0) > 0 && (
-                            <span className="rounded-full bg-status-low-bg px-2 py-0.5 text-xs font-medium text-status-low">
+                            <span className="rounded-full bg-status-low-bg px-2 py-0.5 text-micro font-medium text-status-low">
                               {formatQuantity(stock.damagedQuantity)} damaged
                             </span>
                           )}
@@ -476,7 +476,7 @@ export default function ViewProduct() {
                           style={{ width: `${stockPercent}%` }}
                         />
                       </div>
-                      <p className={`text-xs ${statusClass.text}`}>
+                      <p className={`text-micro ${statusClass.text}`}>
                         {statusLabel}
                       </p>
                     </li>
@@ -487,29 +487,21 @@ export default function ViewProduct() {
           </section>
 
           <section
-            aria-labelledby="sold-this-week-title"
-            className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6"
+            aria-labelledby="sales-history-title"
+            className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6"
           >
             <div>
               <h2
                 className="font-semibold text-mainBlack"
-                id="sold-this-week-title"
+                id="sales-history-title"
               >
-                Sold this week
+                Sales history
               </h2>
-              <p className="mt-1 text-sm text-softGray">
-                Sales history isn’t available yet.
+              <p className="mt-1 text-body text-softGray">
+                Every time this product is sold on an invoice.
               </p>
             </div>
-            <div className="flex min-h-36 flex-col items-center justify-center rounded-2xl bg-surface-subtle px-4 py-6 text-center">
-              <BarChart3 aria-hidden="true" className="size-7 text-softGray" />
-              <p className="mt-2 text-sm font-medium text-mainBlack">
-                No sales data to display
-              </p>
-              <p className="mt-1 max-w-sm text-xs leading-5 text-softGray">
-                Product sales will appear here when sales tracking is available.
-              </p>
-            </div>
+            <ProductSalesHistory locationNames={locations} productId={id} />
           </section>
         </div>
       </main>

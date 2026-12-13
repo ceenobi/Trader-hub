@@ -1,21 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Coins, Plus, Search, Users } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import DataTable, {
   type DataTableColumn,
 } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCustomers } from "@/features/customers/api";
+import StatBlock from "@/components/ui/stat-block";
+import { useCustomers, useReceivablesAging } from "@/features/customers/api";
 import type { CustomerListParams } from "@/features/customers/api";
 import { formatKobo } from "@/lib/utils";
 import type { CustomerSummary } from "@/types";
@@ -46,13 +40,13 @@ const PROFILE_FILTERS = [
 
 function CustomerCard({ customer }: { customer: CustomerSummary }) {
   return (
-    <div className="flex h-full w-full flex-col items-stretch justify-start rounded-2xl border border-border-soft bg-white p-4 text-left">
+    <div className="flex h-full w-full flex-col items-stretch justify-start rounded-2xl border border-border-soft bg-card p-4 text-left">
       <span className="flex items-start justify-between gap-3">
         <span className="min-w-0">
-          <span className="block truncate text-base font-semibold text-mainBlack">
+          <span className="block truncate text-body-lg font-semibold text-mainBlack">
             {customer.name}
           </span>
-          <span className="mt-0.5 block truncate text-xs text-softGray">
+          <span className="mt-0.5 block truncate text-caption text-ink-500">
             {customer.phone}
             {customer.email ? ` · ${customer.email}` : ""}
           </span>
@@ -64,15 +58,15 @@ function CustomerCard({ customer }: { customer: CustomerSummary }) {
       <span className="mt-4 flex items-end justify-between gap-3 border-t border-border-soft pt-3">
         <span>
           <span
-            className={`block text-base font-semibold ${
+            className={`block text-body-lg font-semibold tabular-nums ${
               customer.balanceKobo > 0 ? "text-status-low" : "text-mainBlack"
             }`}
           >
             {formatKobo(customer.balanceKobo)}
           </span>
-          <span className="text-[0.7rem] text-softGray">owed</span>
+          <span className="text-micro text-ink-500">owed</span>
         </span>
-        <span className="text-right text-xs text-softGray">
+        <span className="text-right text-caption text-ink-500">
           {customer.openInvoices} open{" "}
           {customer.openInvoices === 1 ? "invoice" : "invoices"}
         </span>
@@ -85,7 +79,7 @@ function CustomerListSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="overflow-hidden rounded-3xl border border-border-soft bg-white"
+      className="overflow-hidden rounded-2xl border border-border-soft bg-card"
     >
       {/* Table on wider screens, matching DataTable's md breakpoint */}
       <div className="hidden md:block">
@@ -179,6 +173,8 @@ export default function Customers() {
   const customers = customersQuery.data?.body.items ?? [];
   const summary = customersQuery.data?.body.summary;
   const pagination = customersQuery.data?.body.pagination;
+  const agingQuery = useReceivablesAging();
+  const aging = agingQuery.data?.body;
   const profileCounts = summary?.profileCounts;
   const maxProfile = Math.max(
     1,
@@ -254,11 +250,13 @@ export default function Customers() {
   );
 
   return (
-    <div className="container mx-auto space-y-8 px-4 pb-8">
-      <header className="hidden lg:flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-softGray">Clients</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Clients
+          </p>
+          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
             Customers
           </h1>
         </div>
@@ -271,68 +269,110 @@ export default function Customers() {
         </ButtonLink>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <Card className="border-0 bg-brand-forest text-white" size="sm">
-          <CardHeader>
-            <CardTitle className="text-xs font-medium text-white/70">
-              Owed to you
-            </CardTitle>
-            <CardAction>
-              <span className="grid size-8 place-items-center rounded-full bg-white/15 text-white">
-                <Coins aria-hidden="true" className="size-4" />
-              </span>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold text-status-low-bg">
-              {formatKobo(summary?.totalOwedKobo ?? 0)}
+      {aging && aging.totals.totalKobo > 0 && (
+        <section
+          aria-labelledby="receivables-aging-title"
+          className="space-y-3 rounded-3xl border border-border-soft bg-card p-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2
+              className="font-semibold text-mainBlack"
+              id="receivables-aging-title"
+            >
+              Who owes you, and how old
+            </h2>
+            <p className="text-sm text-softGray">
+              {aging.totals.customersOwing}{" "}
+              {aging.totals.customersOwing === 1 ? "customer" : "customers"} ·{" "}
+              {formatKobo(aging.totals.totalKobo)} outstanding
             </p>
-            <p className="mt-1 text-xs text-white/70">
-              {summary?.openInvoices ?? 0} open invoice
-              {(summary?.openInvoices ?? 0) === 1 ? "" : "s"}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-0 bg-surface-warm" size="sm">
-          <CardHeader>
-            <CardTitle className="text-xs font-medium text-softGray">
-              Customers
-            </CardTitle>
-            <CardAction>
-              <span className="grid size-8 place-items-center rounded-full bg-white text-mainGreen">
-                <Users aria-hidden="true" className="size-4" />
-              </span>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold text-mainBlack">
-              {(summary?.totalCustomers ?? customers.length).toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-softGray">on your books</p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { key: "currentKobo", label: "Not due yet", tone: "bg-surface-subtle text-mainBlack" },
+              { key: "days1to30Kobo", label: "1–30 days", tone: "bg-amberLight text-warm-ink" },
+              { key: "days31to60Kobo", label: "31–60 days", tone: "bg-status-low-bg text-status-low" },
+              { key: "days61PlusKobo", label: "60+ days", tone: "bg-status-out-bg text-status-out" },
+            ].map((bucket) => (
+              <div
+                className={`rounded-2xl p-3 ${bucket.tone}`}
+                key={bucket.key}
+              >
+                <p className="text-xs font-medium">{bucket.label}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums">
+                  {formatKobo(
+                    aging.totals[
+                      bucket.key as keyof typeof aging.totals
+                    ] as number,
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+          {aging.customers.some(
+            (customer) =>
+              customer.days31to60Kobo > 0 || customer.days61PlusKobo > 0,
+          ) && (
+            <ul className="divide-y divide-border-soft text-sm">
+              {aging.customers
+                .filter(
+                  (customer) =>
+                    customer.days31to60Kobo > 0 || customer.days61PlusKobo > 0,
+                )
+                .slice(0, 5)
+                .map((customer) => (
+                  <li
+                    className="flex items-center justify-between gap-3 py-2"
+                    key={customer.customerId}
+                  >
+                    <span className="min-w-0 truncate text-mainBlack">
+                      {customer.name}
+                    </span>
+                    <span className="shrink-0 text-xs text-status-low">
+                      {formatKobo(
+                        customer.days31to60Kobo + customer.days61PlusKobo,
+                      )}{" "}
+                      overdue 31+ days
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+      )}
 
-        <Card className="border-0 bg-brand-soft" size="sm">
-          <CardHeader>
-            <CardTitle className="text-xs font-medium text-warm-ink/70">
-              Customer mix
-            </CardTitle>
-            <CardAction>
-              <span className="grid size-8 place-items-center rounded-full bg-white/70 text-warm-ink">
-                <Users aria-hidden="true" className="size-4" />
-              </span>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
+      <section aria-label="Customer summary" className="grid gap-3 sm:grid-cols-3">
+        <StatBlock
+          hint={`${summary?.openInvoices ?? 0} open ${
+            (summary?.openInvoices ?? 0) === 1 ? "invoice" : "invoices"
+          }`}
+          label="Owed to you"
+          tone="warm"
+          value={formatKobo(summary?.totalOwedKobo ?? 0)}
+        />
+        <StatBlock
+          hint="on your books"
+          label="Customers"
+          tone="brand"
+          value={(summary?.totalCustomers ?? customers.length).toLocaleString()}
+        />
+        <section
+          aria-label="Customer mix"
+          className="rounded-2xl border border-border-soft bg-card p-5"
+        >
+          <p className="text-caption font-medium text-ink-500">Customer mix</p>
+          <div className="mt-3 space-y-2.5">
             {PROFILE_BARS.map((bar) => {
               const count = summary?.profileCounts?.[bar.key] ?? 0;
               return (
                 <div key={bar.key}>
-                  <div className="flex items-center justify-between gap-2 text-xs text-warm-ink">
+                  <div className="flex items-center justify-between gap-2 text-micro text-ink-500">
                     <span className="truncate">{bar.label}</span>
-                    <span className="font-semibold tabular-nums">{count}</span>
+                    <span className="font-semibold tabular-nums text-mainBlack">
+                      {count}
+                    </span>
                   </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/70">
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
                     <div
                       className={`h-full rounded-full ${bar.color}`}
                       style={{ width: `${(count / maxProfile) * 100}%` }}
@@ -341,12 +381,12 @@ export default function Customers() {
                 </div>
               );
             })}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       </section>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative block min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           <span className="sr-only">Search customers</span>
           <Search
             aria-hidden="true"
@@ -354,18 +394,28 @@ export default function Customers() {
           />
           <Input
             aria-label="Search customers"
-            className="h-11 rounded-xl border-border-soft bg-white pl-9"
+            className="h-11 rounded-xl border-border-soft bg-card pl-9 pr-10"
             onChange={(event) => setSearchInput(event.currentTarget.value)}
             placeholder="Search by name, phone, or email"
             type="search"
             value={searchInput}
           />
+          {searchInput && (
+            <button
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-softGray hover:bg-surface-subtle hover:text-mainBlack focus-visible:ring-2 focus-visible:ring-mainGreen"
+              onClick={() => setSearchInput("")}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter customers">
           {FILTER_OPTIONS.map((option) => (
             <Button
               aria-pressed={balanceFilter === option.value}
-              className="h-11 rounded-full px-4"
+              className="h-11 rounded-xl px-4"
               key={option.value}
               onClick={() => setParam("filter", option.value)}
               type="button"
@@ -378,7 +428,7 @@ export default function Customers() {
           {PROFILE_FILTERS.map((option) => (
             <Button
               aria-pressed={profileFilter === option.value}
-              className="h-11 rounded-full px-4"
+              className="h-11 rounded-xl px-4"
               key={option.value}
               onClick={() =>
                 setParam("profile", profileFilter === option.value ? "all" : option.value)
@@ -401,12 +451,12 @@ export default function Customers() {
       ) : customers.length === 0 ? (
         <section className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle px-5 py-20 text-center">
           <img src="/no-client.svg" alt="No customers" />
-          <h2 className="mt-5 text-lg font-semibold text-mainBlack">
+          <h2 className="mt-5 text-title font-semibold text-mainBlack">
             {search || balanceFilter !== "all" || profileFilter !== "all"
               ? "No customers match"
               : "No customers yet"}
           </h2>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-softGray">
+          <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
             Add a customer with just a name and phone number, then send them a
             bill on WhatsApp.
           </p>

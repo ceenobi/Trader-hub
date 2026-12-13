@@ -18,7 +18,7 @@ import stockTransferModel, {
   type IStockTransferEvent,
 } from "../models/stock-transfer.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
+import authUserModel from "../models/auth-user.model.js";
 import type {
   ProductStockCondition,
   StockTransferCarrier,
@@ -26,6 +26,14 @@ import type {
   StockTransferStatus,
 } from "../types/product.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import { bumpListGeneration } from "../libs/cache.js";
+import { createNotification } from "./notification-feed.service.js";
+import { velocityWindowStart, planRebalance } from "../libs/sales-velocity.js";
+import { estimateProductLocations, getSoldIndex } from "./sales-velocity.service.js";
+import {
+  DEFAULT_LEAD_TIME_DAYS,
+  DEFAULT_LOW_STOCK_THRESHOLD,
+} from "../types/store.js";
 
 type CreateTransferInput = z.infer<typeof createTransferSchema>;
 type DispatchTransferInput = z.infer<typeof dispatchTransferSchema>;
@@ -414,7 +422,7 @@ export const getTransferService = async (
       .find({ _id: { $in: [transfer.fromStoreId, transfer.toStoreId] } })
       .select("_id store.location store.shop")
       .lean(),
-    userModel
+    authUserModel
       .find({
         _id: {
           $in: transfer.events.map(
@@ -425,7 +433,7 @@ export const getTransferService = async (
       .select("name")
       .lean(),
     transfer.receivedBy
-      ? userModel.findById(transfer.receivedBy).select("name").lean()
+      ? authUserModel.findById(transfer.receivedBy).select("name").lean()
       : null,
   ]);
 
@@ -587,6 +595,7 @@ export const dispatchTransferService = async (
   });
   await transfer.save();
   await refreshProductSummary(tenantObjectId, transfer.productId);
+  await bumpListGeneration("products");
 
   const [product, fromStore, toStore] = await Promise.all([
     productModel.findById(transfer.productId).select("name").lean(),
@@ -603,6 +612,14 @@ export const dispatchTransferService = async (
       transferId: transfer._id.toString(),
       toStoreId: transfer.toStoreId.toString(),
     },
+  });
+  await createNotification({
+    tenantId,
+    type: "transfer_dispatched",
+    title: `${transfer.quantity} × ${product?.name ?? "stock"} on the way`,
+    message: `${fromStore?.store.location ?? "A location"} → ${toStore?.store.location ?? "another location"}`,
+    href: `/dashboard/transfers/${transfer._id.toString()}`,
+    dedupeKey: `transfer_dispatched:${transfer._id.toString()}`,
   });
 
   return { success: true, transfer };
@@ -687,6 +704,7 @@ export const receiveTransferService = async (
   });
   await transfer.save();
   await refreshProductSummary(tenantObjectId, transfer.productId);
+  await bumpListGeneration("products");
 
   if (receipt.receivedQuantity > 0) {
     const [product, fromStore] = await Promise.all([
@@ -706,6 +724,20 @@ export const receiveTransferService = async (
         transferId: transfer._id.toString(),
         fromStoreId: transfer.fromStoreId.toString(),
       },
+    });
+    await createNotification({
+      tenantId,
+      type: "transfer_received",
+      title: `${receipt.receivedQuantity} × ${product?.name ?? "stock"} received`,
+      message: [
+        `from ${fromStore?.store.location ?? "another location"}`,
+        receipt.damagedQuantity > 0 && `${receipt.damagedQuantity} damaged`,
+        receipt.shortfallQuantity > 0 && `${receipt.shortfallQuantity} missing`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/dashboard/transfers/${transfer._id.toString()}`,
+      dedupeKey: `transfer_received:${transfer._id.toString()}`,
     });
   }
 
@@ -736,6 +768,128 @@ export const cancelTransferService = async (
     ...(input.reason && { note: input.reason }),
   });
   await transfer.save();
+  await createNotification({
+    tenantId,
+    type: "transfer_cancelled",
+    title: "Transfer cancelled",
+    message: `${transfer.reference}${input.reason ? ` · ${input.reason}` : ""}`,
+    href: `/dashboard/transfers/${transfer._id.toString()}`,
+    dedupeKey: `transfer_cancelled:${transfer._id.toString()}`,
+  });
 
   return { success: true, transfer };
+};
+
+export type TransferSuggestion = {
+  productId: string;
+  productName: string;
+  sellingUnit: string;
+  from: {
+    storeId: string;
+    location: string;
+    quantity: number;
+    surplus: number;
+  };
+  to: {
+    storeId: string;
+    location: string;
+    quantity: number;
+    daysOfStockLeft: number;
+    leadTimeDays: number;
+    perDay: number;
+  };
+  suggestedQuantity: number;
+};
+
+const SUGGESTION_LIMIT = 6;
+
+/**
+ * Cross-location rebalance hints: a location that will run out inside its
+ * lead time, paired with the location holding the most spare stock of the
+ * same product. Read-only; the owner still reviews each move.
+ */
+export const listTransferSuggestionsService = async (
+  tenantId: string,
+): Promise<{ success: true; suggestions: TransferSuggestion[] }> => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const [stores, products, soldIndex] = await Promise.all([
+    storeModel
+      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .select("_id store.location lowStockThreshold leadTimeDays")
+      .lean(),
+    productModel
+      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .select(
+        "_id name sellingUnit stockByLocation reorderPoints createdAt",
+      )
+      .lean(),
+    getSoldIndex({ since: velocityWindowStart(), tenantId: tenantObjectId }),
+  ]);
+
+  const locations = new Map(stores.map((store) => [store._id.toString(), store]));
+  const thresholds = new Map(
+    stores.map((store) => [
+      store._id.toString(),
+      store.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD,
+    ]),
+  );
+  const leadTimes = new Map(
+    stores.map((store) => [
+      store._id.toString(),
+      store.leadTimeDays ?? DEFAULT_LEAD_TIME_DAYS,
+    ]),
+  );
+
+  const suggestions: TransferSuggestion[] = [];
+  for (const product of products) {
+    const reorderPoints = new Map(
+      (
+        product as unknown as {
+          reorderPoints?: Array<{ storeId: { toString(): string }; value: number }>;
+        }
+      ).reorderPoints?.map((point) => [point.storeId.toString(), point.value]) ??
+        [],
+    );
+    const estimates = estimateProductLocations({
+      product,
+      soldIndex,
+      thresholds: new Map([...thresholds, ...reorderPoints]),
+      leadTimes,
+    }).filter((entry) => locations.has(entry.storeId));
+
+    for (const move of planRebalance(estimates)) {
+      const destinationStore = locations.get(move.to.storeId);
+      const sourceStore = locations.get(move.from.storeId);
+      if (!destinationStore || !sourceStore) continue;
+
+      suggestions.push({
+        productId: product._id.toString(),
+        productName: product.name,
+        sellingUnit: product.sellingUnit,
+        from: {
+          storeId: move.from.storeId,
+          location: sourceStore.store.location,
+          quantity: move.from.quantity,
+          surplus: move.from.quantity - move.from.threshold,
+        },
+        to: {
+          storeId: move.to.storeId,
+          location: destinationStore.store.location,
+          quantity: move.to.quantity,
+          daysOfStockLeft: move.to.estimate.daysOfStockLeft ?? 0,
+          leadTimeDays: move.to.leadTimeDays,
+          perDay: move.to.estimate.perDay,
+        },
+        suggestedQuantity: move.quantity,
+      });
+    }
+  }
+
+  suggestions.sort(
+    (a, b) =>
+      a.to.daysOfStockLeft - b.to.daysOfStockLeft ||
+      b.suggestedQuantity - a.suggestedQuantity,
+  );
+
+  return { success: true, suggestions: suggestions.slice(0, SUGGESTION_LIMIT) };
 };

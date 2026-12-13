@@ -37,7 +37,7 @@ export default function LocationActivityLog({ storeId }: { storeId: string }) {
       </div>
 
       {activityQuery.isPending ? (
-        <div aria-hidden="true" className="space-y-2 rounded-3xl border border-border-soft bg-white p-4">
+        <div aria-hidden="true" className="space-y-2 rounded-3xl border border-border-soft bg-card p-4">
           {[72, 56, 64].map((width) => (
             <div className="flex items-center gap-3" key={width}>
               <div className="size-9 shrink-0 rounded-full bg-surface-subtle" />
@@ -50,12 +50,12 @@ export default function LocationActivityLog({ storeId }: { storeId: string }) {
           Could not load this location’s activity.
         </p>
       ) : items.length === 0 ? (
-        <p className="rounded-3xl border border-dashed border-softGray/40 bg-white p-6 text-sm text-softGray">
+        <p className="rounded-3xl border border-dashed border-softGray/40 bg-card p-6 text-sm text-softGray">
           No activity yet. Stock adjustments, counts, and transfers will appear
           here.
         </p>
       ) : (
-        <ol className="overflow-hidden rounded-3xl border border-border-soft bg-white">
+        <ol className="overflow-hidden rounded-3xl border border-border-soft bg-card">
           {items.map((item) => {
             const Icon = ICONS[item.type];
             return (

@@ -12,7 +12,7 @@ export const createInvoiceToken = (
   version = 0,
 ): string =>
   crypto
-    .createHmac("sha256", env.SESSION_SECRET)
+    .createHmac("sha256", env.INVOICE_TOKEN_SECRET)
     .update(`invoice:${invoiceId}:${version}`)
     .digest("base64url");
 

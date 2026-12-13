@@ -52,6 +52,7 @@ export const listInvoicesController = tryCatchFn(
     const result = await listInvoicesService(
       tenant.id,
       req.query as unknown as Parameters<typeof listInvoicesService>[1],
+      tenant.role !== "staff",
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -71,6 +72,7 @@ export const getInvoiceController = tryCatchFn(
     const result = await getInvoiceService(
       tenant.id,
       req.params.invoiceId as string,
+      tenant.role !== "staff",
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

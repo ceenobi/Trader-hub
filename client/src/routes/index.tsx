@@ -3,26 +3,22 @@ import Root from "./root/layout";
 import Home from "@/routes/home";
 import AuthLayout from "@/routes/auth/layout";
 import ErrorBoundary from "@/components/provider/error-boundary";
+import DashboardErrorBoundary from "@/components/provider/dashboard-error-boundary";
 import Suspense from "@/components/ui/suspense";
 import VerifyLayout from "@/routes/account/layout";
 import OnboardingLayout from "@/routes/onboarding/layout";
 import { guestMiddleware, requireAuth } from "@/middlewares/auth";
-import { getStoresQuery } from "@/features/stores/api";
-import { queryClient } from "@/lib/utils";
+import {
+  loadCustomer,
+  loadInvoice,
+  loadLocation,
+  loadPayment,
+  loadProduct,
+  loadProductForm,
+  loadTransfer,
+} from "./loaders";
 
-// Product forms need the location list before they paint their stock section.
-// Resolving it in the loader removes the skeleton-to-content height change;
-// failures are ignored so the form can show its own error state.
-const loadStores = async () => {
-  try {
-    await queryClient.ensureQueryData(getStoresQuery());
-  } catch {
-    // ProductForm renders the location error message.
-  }
-  return null;
-};
-
-const routes = [
+const routes: RouteObject[] = [
   {
     path: "/",
     Component: Root,
@@ -166,6 +162,11 @@ const routes = [
         },
         children: [
           {
+            // A pathless boundary: page errors render inside the dashboard
+            // shell instead of replacing the whole app.
+            ErrorBoundary: DashboardErrorBoundary,
+            children: [
+          {
             index: true,
             handle: {
               seo: {
@@ -203,7 +204,7 @@ const routes = [
                       "Create a product, set prices, and assign opening stock to your locations.",
                   },
                 },
-                loader: loadStores,
+                loader: loadProductForm,
                 lazy: async () => {
                   const { default: Component } =
                     await import("./dashboard/products/add");
@@ -219,6 +220,7 @@ const routes = [
                       "View a product's prices, variants, and stock by location.",
                   },
                 },
+                loader: loadProduct,
                 lazy: async () => {
                   const { default: Component } =
                     await import("./dashboard/products/view");
@@ -234,7 +236,7 @@ const routes = [
                       "Update a product's details, prices, and stock.",
                   },
                 },
-                loader: loadStores,
+                loader: loadProductForm,
                 lazy: async () => {
                   const { default: Component } =
                     await import("./dashboard/products/edit");
@@ -275,11 +277,11 @@ const routes = [
           },
           {
             path: "customers/:customerId",
+            loader: loadCustomer,
             handle: {
               seo: {
                 title: "Customer",
-                description:
-                  "View a customer's balance, credit, and invoices.",
+                description: "View a customer's balance, credit, and invoices.",
               },
             },
             lazy: async () => {
@@ -320,6 +322,7 @@ const routes = [
           },
           {
             path: "invoices/:invoiceId",
+            loader: loadInvoice,
             handle: {
               seo: {
                 title: "Invoice",
@@ -330,6 +333,37 @@ const routes = [
             lazy: async () => {
               const { default: Component } =
                 await import("./dashboard/invoices/detail");
+              return { Component: Component };
+            },
+          },
+          {
+            path: "payments",
+            handle: {
+              seo: {
+                title: "Payments",
+                description:
+                  "See every payment received, today's totals, and the payment history.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/payments");
+              return { Component: Component };
+            },
+          },
+          {
+            path: "payments/:paymentId",
+            loader: loadPayment,
+            handle: {
+              seo: {
+                title: "Payment",
+                description:
+                  "View a payment, share its receipt, or download the PDF.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/payments/detail");
               return { Component: Component };
             },
           },
@@ -365,6 +399,7 @@ const routes = [
           },
           {
             path: "transfers/:transferId",
+            loader: loadTransfer,
             handle: {
               seo: {
                 title: "Transfer details",
@@ -394,6 +429,7 @@ const routes = [
           },
           {
             path: "locations/:locationId",
+            loader: loadLocation,
             handle: {
               seo: {
                 title: "Location",
@@ -408,19 +444,126 @@ const routes = [
             },
           },
           {
-            path: "account",
+            path: "settings",
             handle: {
               seo: {
-                title: "Account",
+                title: "Settings",
                 description:
-                  "Manage your profile, download your data, or delete your account.",
+                  "Manage your business profile, billing, payment methods, and account security.",
               },
             },
             lazy: async () => {
               const { default: Component } =
-                await import("./dashboard/account");
+                await import("./dashboard/settings/layout");
               return { Component: Component };
             },
+            children: [
+              {
+                index: true,
+                handle: {
+                  seo: {
+                    title: "Business profile",
+                    description:
+                      "Your business details as they appear on invoices and receipts.",
+                  },
+                },
+                lazy: async () => {
+                  const { default: Component } =
+                    await import("./dashboard/settings");
+                  return { Component: Component };
+                },
+              },
+              {
+                path: "billing",
+                handle: {
+                  seo: {
+                    title: "Billing plans",
+                    description:
+                      "Manage your billing, pay and subscribe your account.",
+                  },
+                },
+                lazy: async () => {
+                  const { default: Component } =
+                    await import("./dashboard/settings/billing");
+                  return { Component: Component };
+                },
+              },
+              {
+                path: "payment-methods",
+                handle: {
+                  seo: {
+                    title: "Payment methods",
+                    description:
+                      "How customers pay you and where the money settles.",
+                  },
+                },
+                lazy: async () => {
+                  const { default: Component } =
+                    await import("./dashboard/settings/payment-methods");
+                  return { Component: Component };
+                },
+              },
+              {
+                path: "account",
+                handle: {
+                  seo: {
+                    title: "Account and security",
+                    description:
+                      "Your account details, password reset, and team access.",
+                  },
+                },
+                lazy: async () => {
+                  const { default: Component } =
+                    await import("./dashboard/settings/account");
+                  return { Component: Component };
+                },
+              },
+            ],
+          },
+          {
+            path: "reports",
+            handle: {
+              seo: {
+                title: "Profit report",
+                description:
+                  "Profit per sale, by product and customer, for the selected period.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/reports");
+              return { Component };
+            },
+          },
+          {
+            path: "help",
+            handle: {
+              seo: {
+                title: "Help and support",
+                description:
+                  "Answers about invoices, payments, stock, transfers, billing, and your account.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } = await import("./dashboard/help");
+              return { Component };
+            },
+          },
+          {
+            path: "*",
+            handle: {
+              seo: {
+                title: "Page not found",
+                description: "This page does not exist in your dashboard.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } = await import("./not-found");
+              return { Component };
+            },
+          },
+            ],
           },
         ],
       },
@@ -467,10 +610,38 @@ const routes = [
           return { Component };
         },
       },
+      {
+        path: "privacy",
+        handle: {
+          seo: {
+            title: "Privacy policy",
+            description:
+              "What OjaHub collects, how long it is kept, and how to export or delete your data.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("@/routes/privacy");
+          return { Component };
+        },
+      },
+      {
+        path: "*",
+        handle: {
+          seo: {
+            title: "Page not found",
+            description: "This page does not exist on OjaHub.",
+            noindex: true,
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("./not-found");
+          return { Component };
+        },
+      },
     ],
   },
 ];
 
-const router = createBrowserRouter(routes as RouteObject[]);
+const router = createBrowserRouter(routes);
 
 export default router;

@@ -1,37 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Coins, Plus, ReceiptText, Search, Wallet } from "lucide-react";
+import { Plus, ReceiptText, Search } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import DataTable, {
-  type DataTableColumn,
-} from "@/components/ui/data-table";
+import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
+import StatBlock from "@/components/ui/stat-block";
 import { useInvoices } from "@/features/invoices/api";
+import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
 import type { InvoiceStatus, InvoiceSummary } from "@/types";
-
-const STATUS_CLASSES: Record<InvoiceStatus, string> = {
-  draft: "bg-surface-subtle text-softGray",
-  sent: "bg-status-low-bg text-status-low",
-  partial: "bg-status-low-bg text-status-low",
-  paid: "bg-status-healthy-bg text-status-healthy",
-  void: "bg-surface-subtle text-softGray",
-};
-
-const STATUS_LABELS: Record<InvoiceStatus, string> = {
-  draft: "Draft",
-  sent: "Awaiting payment",
-  partial: "Part paid",
-  paid: "Paid",
-  void: "Cancelled",
-};
 
 const STATUS_OPTIONS: Array<{ value: "" | InvoiceStatus; label: string }> = [
   { value: "", label: "All invoices" },
@@ -48,32 +25,32 @@ const STATUS_FILTER_OPTIONS = STATUS_OPTIONS.map((option) => ({
 
 function InvoiceCard({ invoice }: { invoice: InvoiceSummary }) {
   return (
-    <div className="space-y-3 rounded-2xl border border-border-soft bg-white p-4">
+    <div className="space-y-3 rounded-2xl border border-border-soft bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-semibold text-mainBlack">
+          <p className="truncate text-body font-semibold text-mainBlack">
             {invoice.number}
           </p>
-          <p className="truncate text-xs text-softGray">
+          <p className="truncate text-caption text-ink-500">
             {invoice.customer.name} · {formatDate(invoice.createdAt)}
           </p>
         </div>
         <span
-          className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_CLASSES[invoice.status]}`}
+          className={`shrink-0 rounded-full px-2.5 py-1 text-micro font-medium ${INVOICE_STATUS_CLASSES[invoice.status]}`}
         >
-          {STATUS_LABELS[invoice.status]}
+          {INVOICE_STATUS_LABELS[invoice.status]}
         </span>
       </div>
-      <div className="flex items-end justify-between border-t border-border-soft pt-2 text-sm">
+      <div className="flex items-end justify-between border-t border-border-soft pt-3 text-body">
         <span>
-          <span className="block font-semibold text-mainBlack">
+          <span className="block font-semibold tabular-nums text-mainBlack">
             {formatKobo(invoice.totalKobo)}
           </span>
-          <span className="text-[0.7rem] text-softGray">total</span>
+          <span className="text-micro text-ink-500">total</span>
         </span>
         <span className="text-right">
           <span
-            className={`block font-semibold ${
+            className={`block font-semibold tabular-nums ${
               invoice.balanceKobo > 0
                 ? "text-status-low"
                 : "text-status-healthy"
@@ -81,7 +58,7 @@ function InvoiceCard({ invoice }: { invoice: InvoiceSummary }) {
           >
             {formatKobo(invoice.balanceKobo)}
           </span>
-          <span className="text-[0.7rem] text-softGray">left</span>
+          <span className="text-micro text-ink-500">left</span>
         </span>
       </div>
     </div>
@@ -120,10 +97,10 @@ export default function Invoices() {
         header: "Invoice",
         cell: ({ row }) => (
           <div className="flex min-w-40 flex-col">
-            <span className="truncate font-semibold text-mainBlack">
+            <span className="truncate text-body font-semibold text-mainBlack">
               {row.original.number}
             </span>
-            <span className="truncate text-xs text-softGray">
+            <span className="truncate text-caption text-ink-500">
               {row.original.customer.name}
             </span>
           </div>
@@ -133,7 +110,7 @@ export default function Invoices() {
         id: "date",
         header: "Date",
         cell: ({ row }) => (
-          <span className="text-sm text-mainBlack">
+          <span className="text-body text-mainBlack">
             {formatDate(row.original.createdAt)}
           </span>
         ),
@@ -142,7 +119,7 @@ export default function Invoices() {
         id: "total",
         header: () => <span className="block text-right">Total</span>,
         cell: ({ row }) => (
-          <span className="block text-right font-medium tabular-nums text-mainBlack">
+          <span className="block text-right text-body font-medium tabular-nums text-mainBlack">
             {formatKobo(row.original.totalKobo)}
           </span>
         ),
@@ -152,7 +129,7 @@ export default function Invoices() {
         header: () => <span className="block text-right">Balance</span>,
         cell: ({ row }) => (
           <span
-            className={`block text-right font-semibold tabular-nums ${
+            className={`block text-right text-body font-semibold tabular-nums ${
               row.original.balanceKobo > 0
                 ? "text-status-low"
                 : "text-status-healthy"
@@ -167,9 +144,9 @@ export default function Invoices() {
         header: "Status",
         cell: ({ row }) => (
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_CLASSES[row.original.status]}`}
+            className={`rounded-full px-2.5 py-1 text-micro font-medium ${INVOICE_STATUS_CLASSES[row.original.status]}`}
           >
-            {STATUS_LABELS[row.original.status]}
+            {INVOICE_STATUS_LABELS[row.original.status]}
           </span>
         ),
       },
@@ -178,11 +155,13 @@ export default function Invoices() {
   );
 
   return (
-    <div className="container mx-auto space-y-8 px-4 pb-8">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-softGray">Sell</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Sell
+          </p>
+          <h1 className="text-title font-semibold text-mainBlack lg:text-heading">
             Invoices
           </h1>
         </div>
@@ -195,75 +174,36 @@ export default function Invoices() {
         </ButtonLink>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <Card className="border-0 bg-brand-soft" size="sm">
-          <CardHeader>
-            <CardTitle className="text-xs font-medium text-softGray">
-              Invoices
-            </CardTitle>
-            <CardAction>
-              <span className="grid size-8 place-items-center rounded-full bg-white text-mainGreen">
-                <ReceiptText aria-hidden="true" className="size-4" />
-              </span>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold text-mainBlack">
-              {(summary?.invoiceCount ?? 0).toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-softGray">
-              {summary?.openInvoices ?? 0} awaiting payment
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-0 bg-brand-forest text-white" size="sm">
-          <CardHeader>
-            <CardTitle className="text-xs font-medium text-white/70">
-              Billed
-            </CardTitle>
-            <CardAction>
-              <span className="grid size-8 place-items-center rounded-full bg-white/15 text-white">
-                <Coins aria-hidden="true" className="size-4" />
-              </span>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold text-status-low-bg">
-              {formatKobo(summary?.totalBilledKobo ?? 0)}
-            </p>
-            <p className="mt-1 text-xs text-white/70">across all invoices</p>
-          </CardContent>
-        </Card>
-        <Card className="border-0 bg-surface-warm" size="sm">
-          <CardHeader>
-            <CardTitle className="text-xs font-medium text-warm-ink/70">
-              Collected
-            </CardTitle>
-            <CardAction>
-              <span className="grid size-8 place-items-center rounded-full bg-white/70 text-warm-ink">
-                <Wallet aria-hidden="true" className="size-4" />
-              </span>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold text-warm-ink">
-              {formatKobo(summary?.totalCollectedKobo ?? 0)}
-            </p>
-            <p className="mt-1 text-xs text-warm-ink/70">confirmed payments</p>
-          </CardContent>
-        </Card>
+      <section aria-label="Invoice summary" className="grid gap-3 sm:grid-cols-3">
+        <StatBlock
+          hint={`${summary?.openInvoices ?? 0} awaiting payment`}
+          label="Invoices"
+          tone="brand"
+          value={(summary?.invoiceCount ?? 0).toLocaleString()}
+        />
+        <StatBlock
+          hint="across all invoices"
+          label="Billed"
+          tone="warm"
+          value={formatKobo(summary?.totalBilledKobo ?? 0)}
+        />
+        <StatBlock
+          hint="confirmed payments"
+          label="Collected"
+          tone="healthy"
+          value={formatKobo(summary?.totalCollectedKobo ?? 0)}
+        />
       </section>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <span className="sr-only">Search invoices</span>
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-softGray"
           />
           <Input
             aria-label="Search invoices"
-            className="h-11 rounded-xl border-border-soft bg-white pl-9"
+            className="h-11 rounded-xl border-border-soft bg-card pl-9"
             onChange={(event) => setSearchInput(event.currentTarget.value)}
             placeholder="Search by invoice number, customer, or phone"
             type="search"
@@ -271,7 +211,7 @@ export default function Invoices() {
           />
         </div>
         <FormSelect
-          className="h-11 w-full rounded-xl border-border-soft bg-white py-5 sm:w-56"
+          className="h-11 w-full rounded-xl border-border-soft bg-card py-5 sm:w-56"
           onValueChange={(value) => {
             setStatus(value === "all" ? "" : (value as InvoiceStatus));
             setPage(1);
@@ -292,18 +232,18 @@ export default function Invoices() {
           ))}
         </div>
       ) : invoicesQuery.isError ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="text-body text-destructive" role="alert">
           Could not load your invoices. Refresh and try again.
         </p>
       ) : invoices.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-softGray/40 bg-white px-6 py-14 text-center">
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-card px-6 py-14 text-center">
           <span className="grid size-14 place-items-center rounded-full bg-brand-soft text-mainGreen">
             <ReceiptText aria-hidden="true" className="size-6" />
           </span>
-          <h2 className="mt-5 text-lg font-semibold text-mainBlack">
+          <h2 className="mt-5 text-title font-semibold text-mainBlack">
             {search || status ? "No invoices match" : "No invoices yet"}
           </h2>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-softGray">
+          <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
             Create a bill for a customer and share it on WhatsApp. They pay
             without an account.
           </p>

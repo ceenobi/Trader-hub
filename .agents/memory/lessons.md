@@ -3,6 +3,24 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Ink tokens are not backgrounds (2026-12-13)
+
+- **Never use a text token (`mainBlack`, `softGray`) as a background.** In dark mode those tokens invert, so `bg-mainBlack text-white` became white-on-white in the product preview card. Backgrounds must use surface or panel tokens (`bg-card`, `bg-ink-950`, `bg-brand-forest`, `bg-surface-*`) that keep their role in both themes.
+
+## Clearing query cache during logout (2026-12-12)
+
+- **Do not clear the query cache while authenticated children are still mounted.** `queryClient.clear()` in the logout handler removed the session query before the redirect committed, so the dashboard re-rendered with `session === undefined` and crashed on `session.name`. Gate route children on the context they require (`{session ? <Outlet context={{ session }} /> : null}`) and guard property access defensively; clearing after navigation is not a guarantee because observer notifications are synchronous.
+
+## Vite public assets (2026-12-10)
+
+- **Never import files from `public/` in client code.** Vite serves `public/`
+  at the site root and rejects module imports of those files ("Assets in the
+  public directory cannot be imported from JavaScript"). Either reference the
+  root URL as a string (`const logo = "/whitelogo.png"`) or move the file into
+  `src/assets/` and import it from there. This broke
+  `client/src/routes/auth/layout.tsx`; the fix was replacing the three
+  `../../../public/*.png` imports with URL constants.
+
 ## Filters and strict schemas (2026-12-10)
 
 - **Strip UI sentinels before they reach the API.** Sending `profile=all` to a
@@ -214,3 +232,112 @@ entries at the top with a date. See `.agents/memory/index.md`.
   stock rows rejected `condition` while the server accepted `new | damaged`, so damaged stock
   failed client validation first. When adding a field to a server payload schema, update the
   client's strict-object mirror in the same change.
+
+## Verifying races against shared Atlas — 2026-12-12
+
+- Atlas users can't `dropDatabase`, so a scratch database is not available. Write the guard test
+  into the app database under throwaway ObjectIds and delete by `tenantId` in a `finally` block.
+- Shell history: don't reach for Python for text edits on this machine (not installed). Use the
+  edit tool with `replaceAll`.
+
+## Store fields live in three places, not two — 2026-12-12
+
+- Adding `leadTimeDays` to the update schema was not enough: create routes use `strictObject`, and
+  the locations page sends the parsed form (including the new field) to `POST /v1/stores`, which
+  would have rejected it as an unknown key. Any new store field must be added to BOTH
+  `createStoreSchema` and `updateStoreSchema`, plus the list select, the `Store`/`StoreSummary`
+  client types, and `UpdateStoreRequest`.
+
+## Backdating timestamps needs the native driver, not Mongoose updateOne
+
+- `Model.updateOne({ $set: { createdAt } })` is silently overridden when the schema uses
+  `timestamps: true`, so a verification script can "backdate" data that is still dated now and
+  produce a misleading pass. Use `Model.collection.updateOne` for test fixtures.
+- Screenshots from the Playwright MCP come out blank in this environment. Use
+  `browser_snapshot` (the accessibility tree) to verify UI, and never claim a screenshot showed
+  something it didn't.
+- `react-refresh/only-export-components` fails when a component file also exports a plain
+  helper. Put shared helpers in `lib/` (for example `lib/run-out.ts`) and run lint after every
+  UI edit.
+
+## `FormBox` carries 12px of trailing space from its legend
+
+- `FormBox` wraps the whole field in `FieldLegend`, which has `mb-3`. In a stacked
+  form that is invisible padding; in a row with `items-end` it misaligns the
+  neighbouring button by 12px. Scope it away with `sm:[&_legend]:mb-0` on the
+  FormBox (as the team invite form does) rather than changing shared spacing.
+- With `items-end`, an error message under one field re-aligns every column in
+  the row. For inline `FormBox` rows, use `items-start` and pin the button to the
+  input line with a hidden label-height spacer (`flex flex-col gap-3` + hidden
+  `text-sm leading-snug` span), so errors only grow their own column.
+
+## Check every declaration file before saying an API doesn't exist
+
+- I grepped `react-router/dist/development/index.d.ts` for `prefetch`, found nothing, and told the
+  owner it wasn't supported. It is: the `Link`/`NavLink` prop lives in `lib/dom/lib.d.ts`, and the
+  sidebar already used `prefetch="intent"`. Search the whole package (or the docs) before
+  concluding an API is missing, especially in a major version newer than training data.
+
+## Better Auth Mongo reference fields are ObjectIds
+
+- Its adapter converts any field that references another model's `id` to an ObjectId on write and
+  back to a string on read. A migration that writes strings makes its `$lookup` joins silently
+  return nothing (login failed with "Invalid email or password" while bcrypt verified fine).
+- `createOrganization({ userId })` also writes raw ObjectIds for member references, while other
+  paths differ. Prefer one write path, and make Mongoose models on Better Auth collections declare
+  reference fields as `Schema.Types.ObjectId` so query filters cast correctly.
+- Cookies from `auth.api.*` calls only reach the browser if you forward them: use
+  `asResponse: true` and copy `headers.getSetCookie()` onto the Express response.
+- Scripts that import the auth config keep a MongoClient open; end them with `process.exit(0)`
+  or the shell waits forever.
+
+## Vite proxy prefixes match in order
+
+- `/api` with `rewrite: path => path.replace(/^\/api/, "")` turns `/api/auth/...` into
+  `/auth/...`, which misses a handler mounted at `/api/auth`. Add a more specific
+  `/api/auth` proxy entry before it and make the generic rewrite skip that prefix.
+
+## EventSource drops events without data
+
+- `event: notifications\n\n` looks valid over curl but the browser never dispatches it: the SSE
+  spec discards an event whose data buffer is empty. Always write
+  `event: notifications\ndata: {}\n\n`.
+
+## Hand-written writes into Better Auth collections must match its BSON types
+
+- Better Auth's Mongo adapter stores reference fields as ObjectIds (and reads them back as
+  strings). A direct `insertOne` with string ids looks fine in the database but breaks every
+  `$lookup`/member query. Use ObjectIds for `userId`/`organizationId` in anything you write
+  yourself, and cast on read.
+
+## Git Bash /tmp is not Node's /tmp on Windows
+
+- Node resolves `/tmp/...` as `C:\tmp\...`, while Git Bash maps `/tmp` elsewhere. Pass file
+  contents as arguments, or use an explicit Windows path, when shell and Node share a file.
+
+## A scrolling flex child needs a bounded parent and min-h-0
+
+- `min-h-svh` lets the sidebar grow past the viewport, so `flex-1 overflow-y-auto` never
+  activates and the pinned footer card is pushed off-screen. Use a fixed height (`h-svh`),
+  `overflow-hidden` on the parent, and `min-h-0` on the scrolling child.
+
+## Never call process.exit(0) in a finally block of a verification script
+
+- A script that used `finally { ...; process.exit(0) }` reported success and printed nothing even
+  though the try block threw; the forced exit swallowed the error and truncated stdout. Let the
+  error propagate, and exit after the cleanup only on the success path.
+- Also: when a script creates a document and then looks it up, pass the same `_id` to `create`;
+  Mongoose otherwise generates its own.
+
+## A form with two save paths needs the payload audited twice
+
+- The variant branch of the product form built its own request object, so fields added to the
+  non-variant path (cost price) were silently dropped for variant products, and a separate strict
+  client schema rejected the new variant field before submission. When adding a field to a form,
+  grep for every place the request body is assembled and every strict schema it passes through.
+
+## Aggregation bucket labels must match the TypeScript keys
+
+- `$switch` returned `days31to60` while the JS object used `days31to60Kobo`, so `entry[bucket] += amount`
+  created a `NaN` field and the real bucket stayed 0. Keep the Mongo labels identical to the typed
+  keys, and check a non-zero fixture, not just an empty one (zeros hide the bug).

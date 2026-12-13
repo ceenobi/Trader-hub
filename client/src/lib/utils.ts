@@ -5,7 +5,7 @@ export { cn } from "cn";
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 10,
+      staleTime: 1000 * 30,
       refetchOnWindowFocus: true,
       gcTime: 5 * 60 * 1000,
       // One retry: failed lists shouldn't hammer the API 3x by default.

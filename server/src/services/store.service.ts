@@ -9,6 +9,8 @@ import type {
   updateStoreSchema,
 } from "../libs/validations.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import { bumpListGeneration } from "../libs/cache.js";
+import { DEFAULT_LEAD_TIME_DAYS } from "../types/store.js";
 
 const isDuplicateKeyError = (error: unknown): boolean =>
   typeof error === "object" &&
@@ -25,7 +27,7 @@ export const listTenantStoresService = async (
       tenantId: new Types.ObjectId(tenantId),
       archivedAt: archived ? { $exists: true } : { $exists: false },
     })
-    .select("_id businessName category address store lowStockThreshold isDefault archivedAt createdAt")
+    .select("_id businessName category address store lowStockThreshold leadTimeDays isDefault archivedAt logo createdAt")
     .sort({ createdAt: 1, _id: 1 })
     .lean();
 
@@ -41,6 +43,8 @@ export const listTenantStoresService = async (
       address: store.address,
       store: store.store,
       lowStockThreshold: store.lowStockThreshold,
+      leadTimeDays: store.leadTimeDays ?? DEFAULT_LEAD_TIME_DAYS,
+      logo: store.logo ?? null,
       isDefault: !archived && store._id.equals(defaultId ?? store._id),
       archivedAt: store.archivedAt ?? null,
       createdAt: store.createdAt,
@@ -97,6 +101,7 @@ export const setDefaultStoreService = async (
     type: "default",
     message: `${store.store.location} was set as the default location`,
   });
+  await bumpListGeneration("stores");
 
   return { success: true, store };
 };
@@ -174,6 +179,7 @@ export const setStoreArchivedService = async (
     type: archived ? "archive" : "restore",
     message: `${store.store.location} was ${archived ? "archived" : "restored"}`,
   });
+  await bumpListGeneration("stores");
 
   return { success: true, store };
 };
@@ -222,6 +228,7 @@ export const createStoreService = async (
     }
   }
 
+  await bumpListGeneration("stores");
   return store;
 };
 
@@ -247,7 +254,7 @@ export const updateStoreService = async (
   const tenantObjectId = new Types.ObjectId(tenantId);
   const previous = await storeModel
     .findOne({ _id: objectId, tenantId: tenantObjectId })
-    .select("lowStockThreshold")
+    .select("lowStockThreshold leadTimeDays")
     .lean();
 
   const store = await storeModel.findOneAndUpdate(
@@ -276,6 +283,21 @@ export const updateStoreService = async (
     });
   }
 
+  if (
+    previous &&
+    input.leadTimeDays !== undefined &&
+    input.leadTimeDays !== previous.leadTimeDays
+  ) {
+    await logLocationActivity({
+      tenantId,
+      storeId,
+      actorId,
+      type: "location_update",
+      message: `Restock lead time for ${store.store.location} changed from ${previous.leadTimeDays ?? DEFAULT_LEAD_TIME_DAYS} to ${input.leadTimeDays} day${input.leadTimeDays === 1 ? "" : "s"}`,
+    });
+  }
+
+  await bumpListGeneration("stores");
   return { success: true, store };
 };
 
@@ -313,6 +335,7 @@ export const deleteStoreService = async (
   }
 
   await storeModel.deleteOne({ _id: objectId, tenantId: tenantObjectId });
+  await bumpListGeneration("stores");
 
   // Never leave the business without a default: promote the oldest remaining
   // location if the deleted one held the flag.

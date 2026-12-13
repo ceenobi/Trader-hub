@@ -4,9 +4,15 @@ import { NavLink } from "react-router";
 import Drawer from "./drawer";
 import type { IUser } from "@/types";
 
-export default function Footer({ session }: { session?: IUser }) {
+export default function Footer({
+  session,
+  onLogout,
+}: {
+  session?: IUser;
+  onLogout?: () => void;
+}) {
   return (
-    <div className="fixed bottom-0 left-0 z-50 w-full border-t border-border bg-white px-4 py-4 text-center text-sm text-softGray sm:px-6">
+    <div className="fixed bottom-0 left-0 z-50 w-full border-t border-border bg-card px-4 py-4 text-center text-sm text-softGray sm:px-6">
       <div className="mx-auto max-w-7xl flex items-center justify-between gap-2 sm:flex-row">
         {footerLinks.map((link) => (
           <NavLink
@@ -27,7 +33,7 @@ export default function Footer({ session }: { session?: IUser }) {
             {link.name}
           </NavLink>
         ))}
-        <Drawer session={session} />
+        <Drawer onLogout={onLogout} session={session} />
       </div>
     </div>
   );

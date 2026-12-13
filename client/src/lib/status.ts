@@ -1,4 +1,6 @@
 import type {
+  InvoiceStatus,
+  PaymentStatus,
   ProductStockStatus,
   StockTransferCarrier,
   StockTransferEventType,
@@ -65,4 +67,32 @@ export const TRANSFER_EVENT_LABELS: Record<StockTransferEventType, string> = {
 export const TRANSFER_CARRIER_LABELS: Record<StockTransferCarrier, string> = {
   own_staff: "Own staff",
   dispatch_rider: "Dispatch rider",
+};
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  draft: "Draft",
+  sent: "Awaiting payment",
+  partial: "Part paid",
+  paid: "Paid",
+  void: "Cancelled",
+};
+
+export const INVOICE_STATUS_CLASSES: Record<InvoiceStatus, string> = {
+  draft: "bg-surface-subtle text-softGray",
+  sent: "bg-status-low-bg text-status-low",
+  partial: "bg-surface-warm text-warm-ink",
+  paid: "bg-status-healthy-bg text-status-healthy",
+  void: "bg-surface-subtle text-softGray",
+};
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  succeeded: "Succeeded",
+  pending: "Pending",
+  failed: "Failed",
+};
+
+export const PAYMENT_STATUS_CLASSES: Record<PaymentStatus, string> = {
+  succeeded: "bg-status-healthy-bg text-status-healthy",
+  pending: "bg-status-low-bg text-status-low",
+  failed: "bg-status-out-bg text-status-out",
 };

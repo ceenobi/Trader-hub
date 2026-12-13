@@ -1,9 +1,13 @@
 import {
   accountExistsTemplate,
+  dunningTemplate,
+  invoiceReminderTemplate,
   invoiceTemplate,
   receiptTemplate,
   resetPasswordTemplate,
   tenantInviteTemplate,
+  trialEndedTemplate,
+  trialEndingTemplate,
   verifyAccountTemplate,
 } from "../libs/email-templates.js";
 import { env } from "../config/keys.js";
@@ -111,6 +115,7 @@ export class EmailService {
     balanceKobo,
     dueDate,
     payLink,
+    bankAccount,
   }: {
     to: string;
     businessName: string;
@@ -120,6 +125,11 @@ export class EmailService {
     balanceKobo: number;
     dueDate?: Date;
     payLink: string;
+    bankAccount?: {
+      bankName: string;
+      accountNumber: string;
+      accountName: string;
+    } | null;
   }): Promise<{ success: boolean; queued: boolean }> {
     const htmlBody = invoiceTemplate({
       businessName,
@@ -129,6 +139,7 @@ export class EmailService {
       balanceKobo,
       dueDate,
       payLink,
+      bankAccount,
     });
     await queueEmail(
       to,
@@ -147,6 +158,7 @@ export class EmailService {
     balanceKobo,
     paidAt,
     payLink,
+    logoUrl,
   }: {
     to: string;
     businessName: string;
@@ -156,6 +168,7 @@ export class EmailService {
     balanceKobo: number;
     paidAt: Date;
     payLink: string;
+    logoUrl?: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     const htmlBody = receiptTemplate({
       businessName,
@@ -165,11 +178,94 @@ export class EmailService {
       balanceKobo,
       paidAt,
       payLink,
+      logoUrl,
     });
     await queueEmail(
       to,
       `Receipt for ${invoiceNumber} - ${businessName}`,
       htmlBody,
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendTrialEndingEmail({
+    to,
+    daysLeft,
+    planName,
+  }: {
+    to: string;
+    daysLeft: number;
+    planName: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    const billingLink = `${env.CLIENT_URL}/onboarding?step=4`;
+    await queueEmail(
+      to,
+      "Your OjaHub trial is ending",
+      trialEndingTemplate(daysLeft, planName, billingLink),
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendTrialEndedEmail({
+    to,
+  }: {
+    to: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    await queueEmail(
+      to,
+      "Your OjaHub trial has ended",
+      trialEndedTemplate(`${env.CLIENT_URL}/onboarding?step=4`),
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendDunningEmail({
+    to,
+    attempt,
+    planName,
+  }: {
+    to: string;
+    attempt: number;
+    planName: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    await queueEmail(
+      to,
+      attempt <= 1
+        ? "We couldn't renew your OjaHub plan"
+        : "Your OjaHub payment is still pending",
+      dunningTemplate(attempt, planName, `${env.CLIENT_URL}/onboarding?step=4`),
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendInvoiceReminderEmail({
+    to,
+    businessName,
+    customerName,
+    invoiceNumber,
+    balanceKobo,
+    dueDate,
+    payLink,
+  }: {
+    to: string;
+    businessName: string;
+    customerName: string;
+    invoiceNumber: string;
+    balanceKobo: number;
+    dueDate?: Date | null;
+    payLink: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    await queueEmail(
+      to,
+      `Reminder: invoice ${invoiceNumber} from ${businessName}`,
+      invoiceReminderTemplate({
+        businessName,
+        customerName,
+        invoiceNumber,
+        balanceKobo,
+        dueDate,
+        payLink,
+      }),
     );
     return { success: true, queued: true };
   }

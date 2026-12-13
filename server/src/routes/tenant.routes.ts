@@ -6,9 +6,18 @@ import {
   listTenantMembersController,
   removeTenantMemberController,
   revokeTenantInviteController,
+  clearPayoutAccountController,
+  listBanksController,
+  setPayoutAccountController,
+  updateBusinessProfileController,
   updateTenantMemberRoleController,
 } from "../controllers/tenant.controller.js";
-import { updateTenantMemberSchema, createTenantInviteSchema } from "../libs/validations.js";
+import {
+  updateTenantMemberSchema,
+  createTenantInviteSchema,
+  payoutAccountSchema,
+  updateBusinessProfileSchema,
+} from "../libs/validations.js";
 import {
   requireTenant,
   requireTenantRole,
@@ -22,6 +31,32 @@ const router = Router();
 router.use(verifySession, requireVerifiedEmail, requireTenant);
 
 router.get("/", getTenantController);
+
+router.patch(
+  "/profile",
+  requireTenantRole("owner"),
+  validateFormData(updateBusinessProfileSchema),
+  updateBusinessProfileController,
+);
+
+router.patch(
+  "/payout-account",
+  requireTenantRole("owner"),
+  validateFormData(payoutAccountSchema),
+  setPayoutAccountController,
+);
+
+router.get(
+  "/banks",
+  requireTenantRole("owner"),
+  listBanksController,
+);
+
+router.delete(
+  "/payout-account",
+  requireTenantRole("owner"),
+  clearPayoutAccountController,
+);
 
 router.get(
   "/members",

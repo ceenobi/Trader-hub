@@ -1,4 +1,3 @@
-import { IUser } from "../models/user.model.js";
 import type { TenantMembershipStatus, TenantRole } from "./tenant.js";
 
 export const USER_ROLES = ["user", "admin", "super_admin"] as const;
@@ -42,7 +41,8 @@ export type ApiErrorResponse<TDetails = undefined> = {
 } & (TDetails extends undefined ? {} : { details: TDetails });
 
 export type AuthResponse = ApiSuccessResponse<{
-  user: {
+  twoFactorRequired?: boolean;
+  user?: {
     email: string;
     emailVerified: boolean;
     isOnboarded: boolean;
@@ -71,7 +71,3 @@ export type ResendOtpResponse = ApiSuccessResponse<{
 export type LogoutResponse = ApiSuccessResponse<{
   message: string;
 }>;
-
-export type GetUserResponse = ApiSuccessResponse<IUser>;
-
-export type ListUsersResponse = ApiSuccessResponse<IUser[]>;

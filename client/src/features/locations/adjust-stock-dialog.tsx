@@ -127,7 +127,7 @@ export default function AdjustStockDialog({
             value={productId || null}
           >
             <SelectTrigger
-              className="h-11 w-full rounded-xl border-border-soft bg-white"
+              className="py-5 w-full rounded-xl border-border-soft bg-card"
               id="adjust-product"
             >
               <SelectValue>
@@ -157,7 +157,7 @@ export default function AdjustStockDialog({
               value={activeVariantKey}
             >
               <SelectTrigger
-                className="h-11 w-full rounded-xl border-border-soft bg-white"
+                className="py-5 w-full rounded-xl border-border-soft bg-card"
                 id="adjust-variant"
               >
                 <SelectValue>
@@ -189,7 +189,7 @@ export default function AdjustStockDialog({
               New quantity
             </Label>
             <Input
-              className="h-11 w-full rounded-xl border-border-soft bg-white tabular-nums"
+              className="h-11 w-full rounded-xl border-border-soft bg-card tabular-nums"
               id="adjust-quantity"
               min="0"
               onChange={(event) => setCounted(event.currentTarget.value)}
@@ -210,7 +210,7 @@ export default function AdjustStockDialog({
               value={reason}
             >
               <SelectTrigger
-                className="h-11 w-full rounded-xl border-border-soft bg-white"
+                className="py-5 w-full rounded-xl border-border-soft bg-card"
                 id="adjust-reason"
               >
                 <SelectValue>
@@ -242,7 +242,7 @@ export default function AdjustStockDialog({
             Note (optional)
           </Label>
           <Textarea
-            className="min-h-20 rounded-xl border-border-soft bg-white"
+            className="min-h-20 rounded-xl border-border-soft bg-card"
             id="adjust-note"
             maxLength={280}
             onChange={(event) => setNote(event.currentTarget.value)}

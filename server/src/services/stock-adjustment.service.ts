@@ -5,6 +5,7 @@ import StockAdjustment, {
 } from "../models/stock-adjustment.model.js";
 import storeModel from "../models/store.model.js";
 import { deriveProductSummaries } from "./product.service.js";
+import { bumpListGeneration } from "../libs/cache.js";
 import { logLocationActivity } from "./location-activity.service.js";
 
 type ServiceError = { success: false; status: number; message: string };
@@ -206,6 +207,8 @@ export const adjustStockService = async (
     },
   });
 
+  await bumpListGeneration("products");
+
   return {
     success: true,
     message: "Stock updated.",
@@ -286,6 +289,8 @@ export const stocktakeService = async (
     type: "stocktake",
     message: `Stock count at ${store.store.location}: ${checked} checked, ${records.length} changed`,
   });
+
+  await bumpListGeneration("products");
 
   return {
     success: true,

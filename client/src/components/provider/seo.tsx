@@ -8,6 +8,8 @@ export interface SeoMeta {
   description?: string;
   image?: string;
   url?: string;
+  /** Keep a page out of search results (for example the 404 page). */
+  noindex?: boolean;
 }
 
 export interface SeoHandle {
@@ -18,12 +20,13 @@ type SeoProps = SeoMeta;
 
 const SITE_NAME = "Oja Hub";
 
-export function Seo({ title, description, image, url }: SeoProps) {
+export function Seo({ title, description, image, url, noindex }: SeoProps) {
   const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
 
   return (
     <Helmet>
       <title>{fullTitle}</title>
+      {noindex && <meta name="robots" content="noindex" />}
       {description && <meta name="description" content={description} />}
       <meta property="og:title" content={fullTitle} />
       {description && <meta property="og:description" content={description} />}

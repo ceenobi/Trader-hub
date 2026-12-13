@@ -33,6 +33,9 @@ import tenantModel from "../models/tenant.model.js";
 import { logLocationActivity } from "./location-activity.service.js";
 import { deriveProductSummaries } from "./product.service.js";
 import { EmailService } from "./email.service.js";
+import { bumpListGeneration } from "../libs/cache.js";
+import { captureServerEvent } from "../config/analytics.js";
+import { cancelWorkflow, triggerWorkflow } from "../workflows/client.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -41,7 +44,26 @@ const OPEN_INVOICE_STATUSES = ["sent", "partial"];
 export const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export const serializeInvoice = (invoice: IInvoice) => ({
+/**
+ * Public invoice shape. Cost and profit are only included when the caller may
+ * see them (owner/manager), so a staff or customer response can never carry
+ * them by accident: the default is off.
+ */
+export const serializeInvoice = (
+  invoice: IInvoice,
+  canSeeCost = false,
+) => {
+  const profitKobo = canSeeCost
+    ? invoice.items.reduce(
+        (total, item) =>
+          item.costUnitPriceKobo === undefined
+            ? total
+            : total + (item.unitPriceKobo - item.costUnitPriceKobo) * item.quantity,
+        0,
+      )
+    : undefined;
+
+  return {
   _id: invoice._id.toString(),
   number: invoice.number,
   customerId: invoice.customerId?.toString() ?? null,
@@ -56,6 +78,12 @@ export const serializeInvoice = (invoice: IInvoice) => ({
     catalogueUnitPriceKobo: item.catalogueUnitPriceKobo,
     unitPriceKobo: item.unitPriceKobo,
     lineTotalKobo: item.lineTotalKobo,
+    ...(canSeeCost &&
+      item.costUnitPriceKobo !== undefined && {
+        costUnitPriceKobo: item.costUnitPriceKobo,
+        profitKobo:
+          (item.unitPriceKobo - item.costUnitPriceKobo) * item.quantity,
+      }),
   })),
   subtotalKobo: invoice.subtotalKobo,
   carriedBalanceKobo: invoice.carriedBalanceKobo,
@@ -63,6 +91,7 @@ export const serializeInvoice = (invoice: IInvoice) => ({
   totalKobo: invoice.totalKobo,
   amountPaidKobo: invoice.amountPaidKobo,
   balanceKobo: invoice.balanceKobo,
+  ...(profitKobo !== undefined && { profitKobo }),
   status: invoice.status,
   dueDate: invoice.dueDate ?? null,
   note: invoice.note ?? null,
@@ -75,7 +104,8 @@ export const serializeInvoice = (invoice: IInvoice) => ({
     createdAt: event.createdAt,
   })),
   createdAt: invoice.createdAt,
-});
+  };
+};
 
 const getStoreIds = async (tenantId: Types.ObjectId) => {
   const stores = await storeModel.find({ tenantId }).select("_id").lean();
@@ -335,6 +365,9 @@ const priceItems = async ({
       quantity: item.quantity,
     });
     const unitPriceKobo = item.unitPriceKobo ?? catalogueUnitPriceKobo;
+    // Snapshot what it cost at issue time: later cost edits must not rewrite
+    // the profit of an invoice that was already sent.
+    const costUnitPriceKobo = variant?.costPriceKobo ?? product.costPriceKobo;
 
     priced.push({
       product,
@@ -348,6 +381,7 @@ const priceItems = async ({
         catalogueUnitPriceKobo,
         unitPriceKobo,
         lineTotalKobo: unitPriceKobo * item.quantity,
+        ...(costUnitPriceKobo !== undefined && { costUnitPriceKobo }),
       },
     });
   }
@@ -513,10 +547,27 @@ export const createInvoiceService = async (
     metadata: { invoiceId: invoiceId.toString() },
   });
 
+  // Durable reminders on day 3 and 7; a payment cancels the run.
+  const reminderRunId = await triggerWorkflow({
+    workflowRunId: `invoice-reminder-${invoiceId.toString()}`,
+    path: "invoice-reminders",
+    body: { invoiceId: invoiceId.toString() },
+  });
+  if (reminderRunId) {
+    await invoiceModel.updateOne(
+      { _id: invoiceId },
+      { $set: { reminderWorkflowRunId: reminderRunId } },
+    );
+  }
+
   // Email the bill automatically when the customer has an address. The link is
   // also returned to the trader for WhatsApp, so a failure here is not fatal.
   if (customer.email) {
     try {
+      const tenantProfile = await tenantModel
+        .findById(tenantObjectId)
+        .select("payoutAccount")
+        .lean();
       await EmailService.sendInvoiceEmail({
         to: customer.email,
         businessName: store.businessName,
@@ -526,6 +577,7 @@ export const createInvoiceService = async (
         balanceKobo: invoice.balanceKobo,
         ...(invoice.dueDate && { dueDate: invoice.dueDate }),
         payLink: invoicePayUrl(token),
+        bankAccount: tenantProfile?.payoutAccount ?? null,
       });
     } catch (error) {
       logger.error(
@@ -535,15 +587,27 @@ export const createInvoiceService = async (
     }
   }
 
+  await bumpListGeneration("products");
+
+  // Server-side so ad-blockers can't hide the conversion funnel.
+  captureServerEvent(userId, "invoice_issued", {
+    tenantId: tenantObjectId.toString(),
+    invoiceId: invoiceId.toString(),
+    totalKobo: invoice.totalKobo,
+    itemCount: invoice.items.length,
+    role: actorRole,
+  });
+
   return {
     success: true,
-    invoice: serializeInvoice(invoice),
+    invoice: serializeInvoice(invoice, actorRole !== "staff"),
     token,
     payUrl: invoicePayUrl(token),
   };
 };export const listInvoicesService = async (
   tenantId: string,
   query: z.infer<typeof listInvoicesQuerySchema>,
+  canSeeCost = false,
 ) => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const filter: Record<string, unknown> = { tenantId: tenantObjectId };
@@ -593,7 +657,7 @@ export const createInvoiceService = async (
 
   const totalPages = Math.ceil(total / query.limit);
   return {
-    items: invoices.map(serializeInvoice),
+    items: invoices.map((invoice) => serializeInvoice(invoice, canSeeCost)),
     summary: {
       invoiceCount: summary?.invoiceCount ?? 0,
       totalBilledKobo: summary?.totalBilledKobo ?? 0,
@@ -614,6 +678,7 @@ export const createInvoiceService = async (
 export const getInvoiceService = async (
   tenantId: string,
   invoiceId: string,
+  canSeeCost = false,
 ): Promise<
   | {
       success: true;
@@ -648,7 +713,7 @@ export const getInvoiceService = async (
 
   return {
     success: true,
-    invoice: serializeInvoice(invoice),
+    invoice: serializeInvoice(invoice, canSeeCost),
     payments: payments.map((payment) => ({
       _id: payment._id.toString(),
       provider: payment.provider,
@@ -769,6 +834,7 @@ export const voidInvoiceService = async (
     message: `Invoice ${invoice.number} was voided`,
     metadata: { invoiceId: invoice._id.toString() },
   });
+  await bumpListGeneration("products");
 
   return { success: true, message: "Invoice voided." };
 };
@@ -842,6 +908,7 @@ export const applyPaymentAllocation = async ({
         message: "Invoice fully paid",
         createdAt: eventTime,
       });
+      await cancelWorkflow(target.reminderWorkflowRunId);
     }
     await target.save();
   }

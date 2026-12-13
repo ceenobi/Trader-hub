@@ -1,6 +1,7 @@
 import { FormBox } from "@/components/ui/formbox";
 import { Button } from "@/components/ui/button";
 import { createStoreSchema, STORE_CATEGORY_TYPES } from "@/lib/validations";
+import { STORE_CATEGORY_LABELS } from "@/lib/constants";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type z from "zod";
@@ -9,7 +10,7 @@ import type { DefaultValues } from "react-hook-form";
 
 const categoryOptions = STORE_CATEGORY_TYPES.map((category) => ({
   id: category,
-  name: category.charAt(0).toUpperCase() + category.slice(1),
+  name: STORE_CATEGORY_LABELS[category],
 }));
 
 const step1Schema = createStoreSchema.pick({
@@ -39,7 +40,7 @@ export default function Step1({ defaultValues, onSubmit }: Step1Props) {
 
   return (
     <>
-      <h1 className="text-[40px] lg:text-[54px] leading-16.25 font-bold w-full max-w-125">
+      <h1 className="w-full max-w-125 text-display leading-tight font-semibold lg:text-display-lg">
         Tell us about your business
       </h1>
       <p className="text-base lg:text-lg text-softGray font-medium">

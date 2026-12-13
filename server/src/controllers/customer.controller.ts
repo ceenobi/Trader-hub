@@ -8,6 +8,7 @@ import {
   createCustomerService,
   deleteCustomerService,
   getCustomerService,
+  getReceivablesAgingService,
   listCustomersService,
   updateCustomerService,
 } from "../services/customer.service.js";
@@ -114,6 +115,22 @@ export const deleteCustomerController = tryCatchFn(
       success: true,
       message: result.message,
       body: {},
+    });
+  },
+);
+
+export const getReceivablesAgingController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const aging = await getReceivablesAgingService(tenant.id);
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Receivables aging retrieved.",
+      body: aging,
     });
   },
 );

@@ -12,6 +12,7 @@ import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import {
   clearOnboardingProgress,
   readOnboardingProgress,
@@ -65,6 +66,7 @@ export default function OnboardingLayout() {
 
   const setStep = useCallback(
     (nextStep: OnboardingStep) => {
+      track("onboarding_step_completed", { step: nextStep - 1 });
       setSearchParams((current) => {
         const next = new URLSearchParams(current);
         next.set("step", String(nextStep));
@@ -219,7 +221,7 @@ export default function OnboardingLayout() {
     <div className="container mx-auto p-4 flex flex-col">
       <nav className="flex justify-between items-center">
         <Link to="/">
-          <img src="/logo-green.svg" alt="ojahub logo" />
+          <img src="/logo-green.svg" alt="ojahub logo" className="dark:brightness-0 dark:invert" />
         </Link>
         <Button
           type="button"
@@ -255,13 +257,13 @@ export default function OnboardingLayout() {
                   />
                 ))}
               </div>
-              <p className="text-xs text-softGray text-center">
+              <p className="text-micro text-softGray text-center">
                 Step {effectiveStep} of 4
               </p>
             </div>
             <div className="py-10">
               {isRestoringStore && (
-                <p className="text-center text-sm text-softGray" role="status">
+                <p className="text-center text-body text-softGray" role="status">
                   Restoring your progress…
                 </p>
               )}

@@ -7,8 +7,8 @@ export default function AddProducts() {
   const navigate = useNavigate();
 
   return (
-    <div className="container mx-auto space-y-6 px-4 pb-8">
-      <header className="hidden md:flex items-center gap-4">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
+      <header className="flex items-center gap-4">
         <ButtonLink
           aria-label="Back to products"
           to="/dashboard/products"
@@ -17,9 +17,11 @@ export default function AddProducts() {
         >
           <ChevronLeft aria-hidden="true" />
         </ButtonLink>
-        <div>
-          <p className="text-sm font-medium text-softGray">Product</p>
-          <h1 className="truncate text-xl font-semibold text-mainBlack lg:text-3xl">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Product
+          </p>
+          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
             Add Product
           </h1>
         </div>

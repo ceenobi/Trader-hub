@@ -86,7 +86,7 @@ export default function DataTable<TData extends RowData>({
   const rows = table.getRowModel().rows;
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-border-soft bg-white">
+    <div className="overflow-hidden rounded-2xl border border-border-soft bg-card">
       <div className="hidden overflow-x-auto md:block">
         <Table className="min-w-full">
           <TableHeader className="bg-surface-subtle">

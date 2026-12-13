@@ -247,7 +247,7 @@ export default function NewInvoice() {
 
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
-      <header className="hidden md:flex items-center gap-4">
+      <header className="flex items-center gap-4">
         <ButtonLink
           aria-label="Back to invoices"
           className="flex size-11 shrink-0 items-center justify-center rounded-full p-2"
@@ -256,9 +256,11 @@ export default function NewInvoice() {
         >
           <ArrowLeft aria-hidden="true" />
         </ButtonLink>
-        <div>
-          <p className="text-sm font-medium text-softGray">Sell</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Sell
+          </p>
+          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
             New invoice
           </h1>
         </div>
@@ -291,7 +293,7 @@ export default function NewInvoice() {
                 <span className="mt-2 flex flex-wrap gap-2">
                   {customers.length === 0 && (
                     <ButtonLink
-                      className="h-9 rounded-full border-status-low/30 bg-white px-3 text-xs text-status-low"
+                      className="h-11 rounded-full border-status-low/30 bg-card px-3 text-micro text-status-low"
                       to="/dashboard/customers/add"
                       variant="outline"
                     >
@@ -300,7 +302,7 @@ export default function NewInvoice() {
                   )}
                   {stores.length === 0 && (
                     <ButtonLink
-                      className="h-9 rounded-full border-status-low/30 bg-white px-3 text-xs text-status-low"
+                      className="h-11 rounded-full border-status-low/30 bg-card px-3 text-micro text-status-low"
                       to="/dashboard/locations"
                       variant="outline"
                     >
@@ -309,7 +311,7 @@ export default function NewInvoice() {
                   )}
                   {products.length === 0 && (
                     <ButtonLink
-                      className="h-9 rounded-full border-status-low/30 bg-white px-3 text-xs text-status-low"
+                      className="h-11 rounded-full border-status-low/30 bg-card px-3 text-micro text-status-low"
                       to="/dashboard/products/add"
                       variant="outline"
                     >
@@ -340,7 +342,7 @@ export default function NewInvoice() {
               </AlertDescription>
             </Alert>
           )}
-          <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <h2 className="font-semibold text-mainBlack">Who and where</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <FormBox
@@ -378,7 +380,7 @@ export default function NewInvoice() {
               />
             </div>
             {customer && (
-              <p className="rounded-xl bg-surface-subtle px-3 py-2 text-xs text-softGray">
+              <p className="rounded-xl bg-surface-subtle px-3 py-2 text-micro text-softGray">
                 {customer.name} owes {formatKobo(customer.balanceKobo)} across{" "}
                 {customer.openInvoices} open{" "}
                 {customer.openInvoices === 1 ? "invoice" : "invoices"} ·{" "}
@@ -392,11 +394,11 @@ export default function NewInvoice() {
             )}
           </section>
 
-          <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-semibold text-mainBlack">Items</h2>
               <Button
-                className="h-9 rounded-full px-3 text-xs"
+                className="h-11 rounded-full px-3 text-micro"
                 disabled={fields.length >= 10}
                 onClick={() =>
                   append({
@@ -431,13 +433,13 @@ export default function NewInvoice() {
                   key={field.id}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-softGray">
+                    <p className="text-micro font-semibold text-softGray">
                       Item {index + 1}
                     </p>
                     {fields.length > 1 && (
                       <Button
                         aria-label={`Remove item ${index + 1}`}
-                        className="size-9 rounded-full text-status-out"
+                        className="size-11 rounded-full text-status-out"
                         onClick={() => remove(index)}
                         type="button"
                         variant="ghost"
@@ -448,6 +450,7 @@ export default function NewInvoice() {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <FormBox
+                      className="sm:col-span-2"
                       control={control}
                       errors={errors.items?.[index]?.productId}
                       id={`invoice-product-${index}`}
@@ -508,7 +511,7 @@ export default function NewInvoice() {
                     />
                   </div>
                   {product && (
-                    <p className="text-xs text-softGray">
+                    <p className="text-micro text-softGray">
                       {formatKobo(line?.unitKobo ?? 0)} × {line?.quantity ?? 0}{" "}
                       ={" "}
                       <span className="font-semibold text-mainBlack">
@@ -524,7 +527,7 @@ export default function NewInvoice() {
                     line &&
                     line.quantity > availableHere && (
                       <p
-                        className="flex items-center gap-1.5 text-xs font-medium text-status-low"
+                        className="flex items-center gap-1.5 text-micro font-medium text-status-low"
                         role="alert"
                       >
                         <TriangleAlert
@@ -540,13 +543,13 @@ export default function NewInvoice() {
               );
             })}
             {errors.items?.message && (
-              <p className="text-sm text-destructive" role="alert">
+              <p className="text-body text-destructive" role="alert">
                 {errors.items.message}
               </p>
             )}
           </section>
 
-          <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <h2 className="font-semibold text-mainBlack">Terms</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <FormBox
@@ -567,7 +570,7 @@ export default function NewInvoice() {
                 type="date"
               />
             </div>
-            <label className="flex items-center gap-2 text-sm text-mainBlack">
+            <label className="flex min-h-11 items-center gap-2 text-body text-mainBlack">
               <input
                 className="size-4 accent-mainGreen"
                 disabled={!customer || customer.balanceKobo <= 0}
@@ -580,7 +583,7 @@ export default function NewInvoice() {
             {carryPreviousBalance &&
               customer &&
               customer.balanceKobo > 0 && (
-                <p className="text-xs text-softGray">
+                <p className="text-micro text-softGray">
                   Adds {formatKobo(customer.balanceKobo)} already owed. A
                   payment on this bill settles the oldest open bills first.
                 </p>
@@ -607,7 +610,7 @@ export default function NewInvoice() {
                 </AlertDescription>
               </Alert>
             )}
-            <label className="flex items-center gap-2 text-sm text-mainBlack">
+            <label className="flex min-h-11 items-center gap-2 text-body text-mainBlack">
               <input
                 className="size-4 accent-mainGreen"
                 type="checkbox"
@@ -630,9 +633,9 @@ export default function NewInvoice() {
         </div>
 
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-          <section className="rounded-3xl bg-brand-forest p-5 text-white sm:p-6">
+          <section className="rounded-2xl bg-brand-forest p-5 text-white sm:p-6">
             <h2 className="font-semibold">Invoice summary</h2>
-            <dl className="mt-4 space-y-3 text-sm">
+            <dl className="mt-4 space-y-3 text-body">
               <div className="flex justify-between gap-3">
                 <dt className="text-white/65">Customer</dt>
                 <dd className="max-w-[60%] truncate text-right font-medium">
@@ -661,7 +664,7 @@ export default function NewInvoice() {
                   </dd>
                 </div>
               )}
-              <div className="flex justify-between gap-3 border-t border-white/15 pt-3 text-base">
+              <div className="flex justify-between gap-3 border-t border-white/15 pt-3 text-body-lg">
                 <dt className="font-semibold">Total</dt>
                 <dd className="font-semibold tabular-nums">
                   {formatKobo(preview.totalKobo)}
@@ -682,7 +685,7 @@ export default function NewInvoice() {
           </Alert>
 
           <ActionBtn
-            className="h-12 w-full rounded-full bg-mainGreen text-base text-white hover:bg-mainGreen/90"
+            className="h-11 w-full rounded-full bg-mainGreen text-body text-white hover:bg-mainGreen/90"
             disabled={stockShortfalls.length > 0}
             form="new-invoice-form"
             loading={createInvoice.isPending}

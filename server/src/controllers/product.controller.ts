@@ -13,6 +13,7 @@ import {
   updateProductService,
   type ListProductsQuery,
 } from "../services/product.service.js";
+import { getProductSalesService } from "../services/product-sales.service.js";
 
 export const listProductsController = tryCatchFn(
   async (req: Request, res: Response) => {
@@ -24,6 +25,7 @@ export const listProductsController = tryCatchFn(
     const result = await getProductsService(
       tenant.id,
       req.query as unknown as ListProductsQuery,
+      tenant.role !== "staff",
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -43,6 +45,7 @@ export const getProductController = tryCatchFn(
     const result = await getProductService(
       tenant.id,
       req.params.productId as string,
+      tenant.role !== "staff",
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -56,8 +59,30 @@ export const getProductController = tryCatchFn(
   },
 );
 
-export const updateProductController = tryCatchFn(
+export const getProductSalesController = tryCatchFn(
   async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await getProductSalesService(
+      tenant.id,
+      req.params.productId as string,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Product sales retrieved.",
+      body: result.sales,
+    });
+  },
+);
+
+export const updateProductController = tryCatchFn(  async (req: Request, res: Response) => {
     const tenant = req.tenant;
     if (!tenant) {
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
@@ -67,6 +92,7 @@ export const updateProductController = tryCatchFn(
       tenant.id,
       req.params.productId as string,
       req.body,
+      tenant.role !== "staff",
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -135,7 +161,11 @@ export const createProductController = tryCatchFn(
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
 
-    const result = await createProductService(tenant.id, req.body);
+    const result = await createProductService(
+      tenant.id,
+      req.body,
+      tenant.role !== "staff",
+    );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }

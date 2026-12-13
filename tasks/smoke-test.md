@@ -1,7 +1,7 @@
 # Staging smoke test
 
 These steps need a real database and Paystack test keys, so they cannot be run from the
-development machine. Run them on staging after deploying and after `npm run migrate:tenants`.
+development machine. Run them on staging after deploying.
 
 ## 1. Account and teams
 

@@ -15,6 +15,8 @@ import {
   initiateSubscriptionCheckout,
   processProviderPaymentEvent,
   startTenantTrial,
+  cancelTenantSubscriptionService,
+  listSubscriptionPaymentsService,
   SubscriptionServiceError,
 } from "../services/subscription.service.js";
 
@@ -89,12 +91,13 @@ export const createSubscriptionCheckoutController = tryCatchFn(
     }
 
     try {
-      const { planId } = subscriptionCheckoutSchema.parse(req.body);
+      const { planId, returnTo } = subscriptionCheckoutSchema.parse(req.body);
       const result = await initiateSubscriptionCheckout(
         tenant.id,
         userId,
         planId,
         paystackProvider,
+        returnTo,
       );
       return sendSuccessResponse(res, 200, {
         success: true,
@@ -171,6 +174,41 @@ export const paystackWebhookController = tryCatchFn(
       success: true,
       message: "Webhook received.",
       body: { received: true },
+    });
+  },
+);
+
+export const listSubscriptionPaymentsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const payments = await listSubscriptionPaymentsService(tenant.id);
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Billing history retrieved.",
+      body: payments,
+    });
+  },
+);
+
+export const cancelSubscriptionController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await cancelTenantSubscriptionService(tenant.id);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: { accessUntil: result.accessUntil },
     });
   },
 );

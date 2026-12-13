@@ -2,6 +2,7 @@ import ActionBtn from "@/components/ui/actionBtn";
 import { Button } from "@/components/ui/button";
 import { FormBox } from "@/components/ui/formbox";
 import { api } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { resendOtpSchema, verifyEmailSchema } from "@/lib/validations";
 import { queryClient } from "@/lib/utils";
 import type { ResendOtpResponse, VerifyEmailResponse } from "@/types";
@@ -37,6 +38,7 @@ export default function Verify() {
     onSuccess: async (res) => {
       if (res.success) {
         toast.success(res.message || "Email verified successfully");
+        track("email_verified");
         await queryClient.invalidateQueries({ queryKey: ["session"] });
         const redirectTo = searchParams.get("redirectTo");
         const safeRedirect =

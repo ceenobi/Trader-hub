@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import { env } from "../config/keys.js";
-import userModel from "../models/user.model.js";
+import { auth, authDb } from "../config/auth.js";
+import authUserModel from "../models/auth-user.model.js";
+import memberModel from "../models/member.model.js";
 import tenantModel from "../models/tenant.model.js";
 import { UserRole } from "../types/auth.js";
 import logger from "../config/logger.js";
@@ -9,21 +11,9 @@ import type {
   TenantMembershipStatus,
   TenantRole,
 } from "../types/tenant.js";
-import {
-  generateOTP,
-  getOtpExpiry,
-  generateResetToken,
-  hashToken,
-  getTokenExpiry,
-} from "../libs/utils.js";
-import {
-  DUMMY_PASSWORD_HASH,
-  hashPassword,
-  passwordNeedsRehash,
-  verifyPassword,
-} from "../libs/password.js";
-import { destroyUserSessions } from "../libs/session.js";
 import { EmailService } from "./email.service.js";
+import { destroyUserSessions } from "../libs/session.js";
+import { businessSlug } from "../libs/slug.js";
 
 type sessionUser = {
   _id: string;
@@ -41,11 +31,23 @@ type ServiceError = { success: false; status: number; message: string };
 type RegisterUserResult = { success: true; message: string } | ServiceError;
 
 type LoginUserResult =
-  | { success: true; user: sessionUser; message: string }
+  | {
+      success: true;
+      twoFactorRequired?: boolean;
+      twoFactorMethods?: string[];
+      user?: sessionUser;
+      message: string;
+      authResponse: globalThis.Response;
+    }
   | ServiceError;
 
 type VerifyEmailResult =
-  | { success: true; message: string; user: sessionUser }
+  | {
+      success: true;
+      message: string;
+      user: sessionUser;
+      authResponse: globalThis.Response;
+    }
   | ServiceError;
 
 // Deliberately identical for every registration outcome so the response cannot
@@ -56,17 +58,7 @@ const GENERIC_REGISTER_MESSAGE =
 const GENERIC_OTP_MESSAGE =
   "If an account with this email needs verification, we've sent a code. Check your inbox.";
 
-// Keep repeated registration/resend attempts from turning into an email bomb,
-// while still returning the same generic response when the cooldown is active.
-const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
-
-// A verified account only needs one "you already have an account" notice per
-// hour; otherwise repeated registrations flood the owner's inbox.
-const ACCOUNT_NOTICE_COOLDOWN_MS = 60 * 60 * 1000;
-
-const isOtpCoolingDown = (otpLastSentAt?: Date): boolean =>
-  !!otpLastSentAt &&
-  Date.now() - otpLastSentAt.getTime() < OTP_RESEND_COOLDOWN_MS;
+const GENERIC_LOGIN_ERROR = "Invalid email, phone, or password";
 
 type ResendOtpResult = { success: true; message: string } | ServiceError;
 
@@ -90,6 +82,7 @@ type GetUserResult =
         membershipStatus: TenantMembershipStatus;
         tenantName?: string;
         isSuspended?: boolean;
+        twoFactorEnabled?: boolean;
         lastLoginAt?: Date;
         createdAt?: Date;
         updatedAt?: Date;
@@ -118,11 +111,22 @@ type ListUsersResult =
     }
   | ServiceError;
 
-const isDuplicateKeyError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  (error as { code?: unknown }).code === 11000;
+const toSessionUser = async (userId: string): Promise<sessionUser | null> => {
+  const user = await authUserModel.findById(userId).lean();
+  if (!user) return null;
+  const member = await memberModel.findOne({ userId }).lean();
+  return {
+    _id: user._id.toString(),
+    role: (user.role as UserRole) ?? "user",
+    email: user.email,
+    emailVerified: user.emailVerified,
+    isOnboarded: user.isOnboarded ?? false,
+    tenantId: member?.organizationId?.toString() ?? "",
+    tenantRole: member?.role ?? "staff",
+    membershipStatus:
+      member?.status === "removed" ? "removed" : "active",
+  };
+};
 
 /**
  * Send the right email for an address that already exists, without changing
@@ -136,53 +140,27 @@ const notifyExistingAccount = async ({
   email: string;
   name?: string;
 }): Promise<void> => {
-  const user = await userModel.findOne({ email });
+  const user = await authUserModel.findOne({ email: email.toLowerCase() });
 
   if (user && !user.emailVerified) {
-    if (isOtpCoolingDown(user.otpLastSentAt)) return;
-
-    const otp = generateOTP();
-    user.otp = { code: otp, expiresAt: getOtpExpiry(), attempts: 0 };
-    user.otpLastSentAt = new Date();
-    await user.save();
-
-    await EmailService.sendVerifyAccountEmail({
-      user,
-      otp,
-      link: `${env.CLIENT_URL}/verify-account?email=${encodeURIComponent(user.email)}`,
+    await auth.api.sendVerificationOTP({
+      body: { email: user.email, type: "email-verification" },
     });
     return;
   }
 
-  if (user) {
-    if (
-      user.accountNoticeSentAt &&
-      Date.now() - user.accountNoticeSentAt.getTime() <
-        ACCOUNT_NOTICE_COOLDOWN_MS
-    ) {
-      return;
-    }
-    user.accountNoticeSentAt = new Date();
-    await user.save();
-  }
-
-  await EmailService.sendAccountExistsEmail({
-    email: user?.email ?? email,
-    name: user?.name ?? name,
-  });
+  await EmailService.sendAccountExistsEmail({ email, name });
 };
 
 export const registerUserService = async (
   formData: AuthFormDataType,
 ): Promise<RegisterUserResult> => {
-  const { email, password, name, phone } = formData;
+  const { password, name, phone } = formData;
+  const email = formData.email.trim().toLowerCase();
 
-  // Hash before the lookup so existing and new addresses take similar time.
-  const hashedPassword = await hashPassword(password);
-
-  const existingUser = await userModel
+  const existingUser = await authUserModel
     .findOne({ $or: [{ email }, { phone }] })
-    .select("_id email emailVerified")
+    .select("email emailVerified")
     .lean();
 
   if (existingUser) {
@@ -193,119 +171,116 @@ export const registerUserService = async (
     return { success: true, message: GENERIC_REGISTER_MESSAGE };
   }
 
-  const otp = generateOTP();
-  const otpExpiry = getOtpExpiry();
-  const tenantId = new Types.ObjectId();
-
-  let user;
+  const businessName = `${name}'s business`;
+  let createdUserId: string | null = null;
+  let createdOrgId: string | null = null;
   try {
-    user = await userModel.create({
-      email,
-      name,
-      phone,
-      password: hashedPassword,
-      otp: { code: otp, expiresAt: otpExpiry, attempts: 0 },
-      otpLastSentAt: new Date(),
-      tenantId,
-      tenantRole: "owner",
-      membershipStatus: "active",
+    const created = await auth.api.signUpEmail({
+      body: { email, name, phone, password },
+    });
+    createdUserId = created.user.id;
+
+    // Created directly instead of through createOrganization: the server-side
+    // `userId` path stores member ids as ObjectIds, while session flows store
+    // strings. One shape everywhere avoids "member not found" for new owners.
+    const organizationId = new Types.ObjectId();
+    createdOrgId = organizationId.toString();
+    await authDb.collection("organization").insertOne({
+      _id: organizationId,
+      name: businessName,
+      slug: businessSlug(businessName, organizationId.toString()),
+      createdAt: new Date(),
+    });
+    await authDb.collection("member").insertOne({
+      _id: new Types.ObjectId(),
+      organizationId,
+      // Reference fields are ObjectIds on disk, like Better Auth's adapter
+      // writes them; a string here breaks every member lookup.
+      userId: new Types.ObjectId(created.user.id),
+      role: "owner",
+      status: "active",
+      createdAt: new Date(),
+    });
+
+    await tenantModel.create({
+      _id: organizationId,
+      owner: new Types.ObjectId(created.user.id),
+      name: businessName,
+    });
+
+    await auth.api.sendVerificationOTP({
+      body: { email, type: "email-verification" },
     });
   } catch (error) {
-    // A concurrent registration won the unique index race. Treat it exactly
-    // like the pre-check above so the response stays generic.
-    if (isDuplicateKeyError(error)) {
-      const conflict = await userModel
-        .findOne({ $or: [{ email }, { phone }] })
-        .select("email")
-        .lean();
-      await notifyExistingAccount({ email: conflict?.email ?? email, name });
+    // Never leave a half-created account behind, and never reveal why.
+    logger.error({ err: error }, "Registration failed");
+    if (createdOrgId) {
+      await authDb.collection("member").deleteMany({ organizationId: createdOrgId });
+      await authDb
+        .collection("organization")
+        .deleteMany({ _id: new Types.ObjectId(createdOrgId) });
+    }
+    if (createdUserId) {
+      await authDb.collection("account").deleteMany({ userId: createdUserId });
+      await authDb.collection("session").deleteMany({ userId: createdUserId });
+      await authDb
+        .collection("user")
+        .deleteMany({ _id: new Types.ObjectId(createdUserId) });
+    }
+    if (error instanceof Error && /already exists/i.test(error.message)) {
+      await notifyExistingAccount({ email, name });
       return { success: true, message: GENERIC_REGISTER_MESSAGE };
     }
     throw error;
   }
 
-  try {
-    await tenantModel.create({
-      _id: tenantId,
-      owner: user._id,
-      name: `${name}'s business`,
-    });
-  } catch (error) {
-    await userModel.deleteOne({ _id: user._id });
-    throw error;
-  }
-
-  const verificationLink = `${env.CLIENT_URL}/verify-account?email=${encodeURIComponent(user.email)}`;
-  await EmailService.sendVerifyAccountEmail({
-    user,
-    otp,
-    link: verificationLink,
-  });
-  logger.info({ userId: user._id, tenantId }, "New account registered");
-
+  logger.info({ userId: createdUserId }, "New account registered");
   return { success: true, message: GENERIC_REGISTER_MESSAGE };
 };
 
 export const loginUserService = async (
   formData: LoginFormDataType,
+  headers: Headers,
 ): Promise<LoginUserResult> => {
   const identifier = formData.identifier.trim();
-  const isPhone = /^\+\d{10,15}$/.test(identifier);
-  const user = await userModel
-    .findOne(isPhone ? { phone: identifier } : { email: identifier })
-    .select("+password");
+  const user = identifier.includes("@")
+    ? await authUserModel.findOne({ email: identifier.toLowerCase() }).lean()
+    : await authUserModel.findOne({ phone: identifier }).lean();
 
-  const now = new Date();
-  if (!user) {
-    // Equalise timing with the "wrong password" branch.
-    await verifyPassword(formData.password, DUMMY_PASSWORD_HASH);
-    return {
-      success: false,
-      status: 401,
-      message: "Invalid email, phone, or password",
-    };
+  // Unknown accounts still pay for one hash so timing doesn't reveal them.
+  const email = user?.email ?? "missing-account@example.invalid";
+  const authResponse = await auth.api.signInEmail({
+    body: { email, password: formData.password },
+    headers,
+    asResponse: true,
+  });
+
+  if (!user || !authResponse.ok) {
+    return { success: false, status: 401, message: GENERIC_LOGIN_ERROR };
   }
 
-  if (user.lockoutUntil && user.lockoutUntil > now) {
-    // Do not disclose that the account exists or is locked.
-    await verifyPassword(formData.password, DUMMY_PASSWORD_HASH);
+  const signInBody = (await authResponse
+    .clone()
+    .json()
+    .catch(() => ({}))) as {
+    twoFactorRedirect?: boolean;
+    twoFactorMethods?: string[];
+  };
+  if (signInBody.twoFactorRedirect) {
+    // Password was right but a second factor is needed; the pending cookie
+    // was forwarded, and no app session exists yet.
     return {
-      success: false,
-      status: 401,
-      message: "Invalid email, phone, or password",
-    };
-  }
-
-  // An expired lockout starts a fresh attempt window. Without this, the first
-  // wrong password after the wait would immediately lock the account again
-  // because the old counter is still at the threshold.
-  if (user.lockoutUntil) {
-    user.failedLoginAttempts = 0;
-    user.lockoutUntil = undefined;
-  }
-
-  const passwordMatches = await verifyPassword(
-    formData.password,
-    user.password,
-  );
-  if (!passwordMatches) {
-    user.failedLoginAttempts += 1;
-    if (user.failedLoginAttempts >= 5) {
-      user.lockoutUntil = new Date(now.getTime() + 30 * 60 * 1000);
-    } else {
-      user.lockoutUntil = undefined;
-    }
-    await user.save();
-
-    return {
-      success: false,
-      status: 401,
-      message: "Invalid email, phone, or password",
+      success: true,
+      twoFactorRequired: true,
+      twoFactorMethods: signInBody.twoFactorMethods ?? ["totp"],
+      message: "Enter your second-factor code.",
+      authResponse,
     };
   }
 
   if (user.isSuspended) {
     // Only someone with the correct password learns the account is suspended.
+    await destroyUserSessions(user._id.toString());
     return {
       success: false,
       status: 403,
@@ -313,110 +288,74 @@ export const loginUserService = async (
     };
   }
 
-  // Transparently upgrade old hashes (cost 10) to the current work factor.
-  if (passwordNeedsRehash(user.password)) {
-    user.password = await hashPassword(formData.password);
+  await authUserModel.updateOne(
+    { _id: user._id },
+    { $set: { lastLoginAt: new Date() } },
+  );
+  const sessionUser = await toSessionUser(user._id.toString());
+  if (!sessionUser) {
+    return { success: false, status: 401, message: GENERIC_LOGIN_ERROR };
   }
-
-  user.failedLoginAttempts = 0;
-  user.lockoutUntil = undefined;
-  user.lastLoginAt = now;
-  await user.save();
 
   logger.info({ userId: user._id }, "User logged in");
   return {
     success: true,
-    user: {
-      _id: user._id.toString(),
-      role: user.role,
-      email: user.email,
-      emailVerified: user.emailVerified,
-      isOnboarded: user.isOnboarded ?? false,
-      tenantId: user.tenantId.toString(),
-      tenantRole: user.tenantRole,
-      membershipStatus: user.membershipStatus,
-    },
-    message: "User logged in successfully",
+    user: sessionUser,
+    message: "Logged in successfully",
+    authResponse,
   };
-};
-
-export const verifyEmailService = async (
+};export const verifyEmailService = async (
   email: string,
   otp: string,
+  headers: Headers,
 ): Promise<VerifyEmailResult> => {
-  const user = await userModel.findOne({ email: email.trim() });
-  const invalidCode = {
-    success: false as const,
-    status: 400,
-    message: "Invalid or expired verification code.",
-  };
+  const authResponse = await auth.api.verifyEmailOTP({
+    body: { email: email.trim().toLowerCase(), otp },
+    headers,
+    asResponse: true,
+  });
 
-  if (!user || user.emailVerified) {
-    return invalidCode;
+  if (!authResponse.ok) {
+    return {
+      success: false,
+      status: 400,
+      message: "That code is wrong or has expired. Request a new one.",
+    };
   }
 
-  if (!user.otp?.code || !user.otp?.expiresAt) {
-    return invalidCode;
+  const data = (await authResponse.json()) as { user?: { id: string } };
+  const sessionUser = data.user
+    ? await toSessionUser(data.user.id)
+    : null;
+  if (!sessionUser) {
+    return { success: false, status: 400, message: "Account not found." };
   }
 
-  if (user.otp.expiresAt < new Date() || user.otp.attempts >= 5) {
-    return invalidCode;
-  }
-
-  if (user.otp.code !== otp.trim()) {
-    user.otp.attempts += 1;
-    await user.save();
-    return invalidCode;
-  }
-
-  user.emailVerified = true;
-  user.otp = undefined;
-  user.otpLastSentAt = undefined;
-  await user.save();
-
-  logger.info({ userId: user._id }, "Email verified");
   return {
     success: true,
-    message: "Email verified successfully.",
-    user: {
-      _id: user._id.toString(),
-      role: user.role,
-      email: user.email,
-      emailVerified: true,
-      isOnboarded: user.isOnboarded ?? false,
-      tenantId: user.tenantId.toString(),
-      tenantRole: user.tenantRole,
-      membershipStatus: user.membershipStatus,
-    },
+    message: "Email verified successfully",
+    user: sessionUser,
+    authResponse,
   };
 };
 
 export const resendOtpService = async (
   email: string,
 ): Promise<ResendOtpResult> => {
-  const user = await userModel.findOne({ email: email.trim() });
-
   // Never reveal whether the address exists or is already verified.
-  if (!user || user.emailVerified) {
-    return { success: true, message: GENERIC_OTP_MESSAGE };
+  try {
+    const user = await authUserModel
+      .findOne({ email: email.trim().toLowerCase() })
+      .select("email emailVerified")
+      .lean();
+    if (user && !user.emailVerified) {
+      await auth.api.sendVerificationOTP({
+        body: { email: user.email, type: "email-verification" },
+      });
+    }
+  } catch (error) {
+    logger.warn({ err: error }, "Resend OTP failed");
   }
-
-  if (isOtpCoolingDown(user.otpLastSentAt)) {
-    return { success: true, message: GENERIC_OTP_MESSAGE };
-  }
-
-  const otp = generateOTP();
-  const otpExpiry = getOtpExpiry();
-  user.otp = { code: otp, expiresAt: otpExpiry, attempts: 0 };
-  user.otpLastSentAt = new Date();
-  await user.save();
-
-  const verificationLink = `${env.CLIENT_URL}/verify-account?email=${encodeURIComponent(user.email)}`;
-  await EmailService.sendVerifyAccountEmail({
-    user,
-    otp,
-    link: verificationLink,
-  });
 
   return { success: true, message: GENERIC_OTP_MESSAGE };
 };
@@ -424,29 +363,21 @@ export const resendOtpService = async (
 export const forgotPasswordService = async (
   email: string,
 ): Promise<ForgotPasswordResult> => {
-  const user = await userModel.findOne({ email: email.trim() });
-
-  if (!user) {
-    return {
-      success: true,
-      message:
-        "If an account with this email exists, a password reset link has been sent.",
-    };
+  try {
+    await auth.api.requestPasswordReset({
+      body: {
+        email: email.trim().toLowerCase(),
+        redirectTo: `${env.CLIENT_URL}/reset-password`,
+      },
+    });
+  } catch (error) {
+    // Same response either way; only the log knows.
+    logger.warn({ err: error }, "Password reset request failed");
   }
-
-  const resetToken = generateResetToken();
-  const hashedToken = hashToken(resetToken);
-  user.resetPasswordToken = hashedToken;
-  user.resetPasswordExpiresAt = getTokenExpiry(15);
-  await user.save();
-
-  const resetLink = `${env.CLIENT_URL}/reset-password?token=${resetToken}`;
-  await EmailService.sendPasswordResetEmail({ user, resetLink });
 
   return {
     success: true,
-    message:
-      "If an account with this email exists, a password reset link has been sent.",
+    message: "If that email has an account, a reset link is on its way.",
   };
 };
 
@@ -454,80 +385,55 @@ export const resetPasswordService = async (
   token: string,
   password: string,
 ): Promise<ResetPasswordResult> => {
-  if (!token || !token.trim()) {
+  if (!token.trim()) {
+    return { success: false, status: 400, message: "Invalid reset link." };
+  }
+
+  try {
+    await auth.api.resetPassword({
+      body: { newPassword: password, token: token.trim() },
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "Password reset failed");
     return {
       success: false,
       status: 400,
-      message: "No token provided.",
+      message: "That reset link is invalid or has expired. Request a new one.",
     };
   }
 
-  const hashedToken = hashToken(token.trim());
-  const user = await userModel
-    .findOne({
-      resetPasswordToken: hashedToken,
-      resetPasswordExpiresAt: { $gt: new Date() },
-    })
-    .select("+password");
-
-  if (!user) {
-    return {
-      success: false,
-      status: 400,
-      message: "Invalid account or expired reset token.",
-    };
-  }
-
-  user.password = await hashPassword(password);
-  user.resetPasswordToken = undefined;
-  user.resetPasswordExpiresAt = undefined;
-  user.failedLoginAttempts = 0;
-  user.lockoutUntil = undefined;
-  user.passwordChangedAt = new Date();
-  await user.save();
-
-  // A reset must end every existing session, including one an attacker may
-  // already hold. The current request is unauthenticated, so this is safe.
-  await destroyUserSessions(user._id.toString());
-
-  logger.info({ userId: user._id }, "Password reset successful");
-  return {
-    success: true,
-    message:
-      "Password reset successful. You can now log in with your new password.",
-  };
+  return { success: true, message: "Password updated successfully." };
 };
 
 export const getUserService = async (
   userId: string,
 ): Promise<GetUserResult> => {
-  const user = await userModel.findById(userId).lean();
-
+  const user = await authUserModel.findById(userId).lean();
   if (!user) {
-    return {
-      success: false,
-      status: 404,
-      message: "User not found",
-    };
+    return { success: false, status: 404, message: "User not found" };
   }
 
-  const tenant = await tenantModel.findById(user.tenantId).select("name").lean();
+  const member = await memberModel.findOne({ userId }).lean();
+  const tenant = member
+    ? await tenantModel.findById(member.organizationId).select("name").lean()
+    : null;
 
   return {
     success: true,
     user: {
       _id: user._id.toString(),
       name: user.name,
-      phone: user.phone,
+      phone: user.phone ?? "",
       email: user.email,
       emailVerified: user.emailVerified,
-      role: user.role,
+      role: (user.role as UserRole) ?? "user",
       isOnboarded: user.isOnboarded ?? false,
-      tenantId: user.tenantId?.toString() ?? "",
-      tenantRole: user.tenantRole,
-      membershipStatus: user.membershipStatus,
+      tenantId: member?.organizationId?.toString() ?? "",
+      tenantRole: member?.role ?? "staff",
+      membershipStatus: member?.status === "removed" ? "removed" : "active",
       tenantName: tenant?.name,
       isSuspended: user.isSuspended,
+      twoFactorEnabled: user.twoFactorEnabled ?? false,
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
@@ -536,28 +442,292 @@ export const getUserService = async (
 };
 
 export const listUsersService = async (): Promise<ListUsersResult> => {
-  const users = await userModel
-    .find({})
-    .sort({ createdAt: -1 })
-    .select("-password")
-    .lean();
+  const [users, members] = await Promise.all([
+    authUserModel.find({}).sort({ createdAt: -1 }).lean(),
+    memberModel.find({}).lean(),
+  ]);
+  const memberByUser = new Map(
+    members.map((member) => [member.userId.toString(), member]),
+  );
 
   return {
     success: true,
-    users: users.map((user) => ({
-      _id: user._id.toString(),
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      emailVerified: user.emailVerified,
-      role: user.role,
-      tenantId: user.tenantId.toString(),
-      tenantRole: user.tenantRole,
-      membershipStatus: user.membershipStatus,
-      isSuspended: user.isSuspended,
-      lastLoginAt: user.lastLoginAt,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    })),
+    users: users.map((user) => {
+      const member = memberByUser.get(user._id.toString());
+      return {
+        _id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        phone: user.phone ?? "",
+        emailVerified: user.emailVerified,
+        role: (user.role as UserRole) ?? "user",
+        tenantId: member?.organizationId?.toString() ?? "",
+        tenantRole: member?.role ?? "staff",
+        membershipStatus: member?.status === "removed" ? "removed" : "active",
+        isSuspended: user.isSuspended,
+        lastLoginAt: user.lastLoginAt,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      };
+    }),
   };
+};
+
+// ---------------------------------------------------------------- profile
+
+export const updateUserProfileService = async ({
+  userId,
+  name,
+  phone,
+}: {
+  userId: string;
+  name?: string;
+  phone?: string;
+}): Promise<
+  | { success: true; user: { name: string; phone?: string } }
+  | ServiceError
+> => {
+  if (phone) {
+    const taken = await authUserModel
+      .findOne({ phone, _id: { $ne: new Types.ObjectId(userId) } })
+      .select("_id")
+      .lean();
+    if (taken) {
+      return {
+        success: false,
+        status: 409,
+        message: "That phone number already belongs to another account.",
+      };
+    }
+  }
+
+  const update: Record<string, unknown> = {};
+  if (name !== undefined) update.name = name;
+  if (phone !== undefined) update.phone = phone;
+  await authUserModel.updateOne({ _id: userId }, { $set: update });
+
+  const user = await authUserModel
+    .findById(userId)
+    .select("name phone")
+    .lean();
+  return {
+    success: true,
+    user: { name: user?.name ?? "", phone: user?.phone },
+  };
+};
+
+// ---------------------------------------------------------------- sessions
+
+export type ActiveSession = {
+  id: string;
+  current: boolean;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+};
+
+/** Lists the caller's sessions without exposing their tokens. */
+export const listUserSessionsService = async (
+  headers: Headers,
+): Promise<{ success: true; sessions: ActiveSession[] } | ServiceError> => {
+  const current = await auth.api.getSession({ headers });
+  if (!current) {
+    return { success: false, status: 401, message: "Access denied." };
+  }
+  const sessions = await auth.api.listSessions({ headers });
+  return {
+    success: true,
+    sessions: sessions
+      .filter((item) => item.expiresAt > new Date())
+      .map((item) => ({
+        id: item.id,
+        current: item.token === current.session.token,
+        userAgent: item.userAgent,
+        ipAddress: item.ipAddress,
+        createdAt: item.createdAt,
+        expiresAt: item.expiresAt,
+      }))
+      .sort((a, b) => Number(b.current) - Number(a.current) || b.createdAt.getTime() - a.createdAt.getTime()),
+  };
+};
+
+/**
+ * Revokes one session by its id. Better Auth's revoke endpoint wants the
+ * token, so the token is resolved here and never leaves the server.
+ */
+export const revokeUserSessionService = async ({
+  headers,
+  sessionId,
+}: {
+  headers: Headers;
+  sessionId: string;
+}): Promise<{ success: true; message: string } | ServiceError> => {
+  const sessions = await auth.api.listSessions({ headers });
+  const target = sessions.find((item) => item.id === sessionId);
+  if (!target) {
+    return { success: false, status: 404, message: "Session not found." };
+  }
+  await auth.api.revokeSession({ headers, body: { token: target.token } });
+  return { success: true, message: "Session signed out." };
+};
+
+export const revokeOtherSessionsService = async (
+  headers: Headers,
+): Promise<{ success: true; message: string } | ServiceError> => {
+  await auth.api.revokeOtherSessions({ headers });
+  return { success: true, message: "Other devices signed out." };
+};
+
+// ---------------------------------------------------------------- 2FA
+
+export const enableTwoFactorService = async ({
+  headers,
+  password,
+}: {
+  headers: Headers;
+  password: string;
+}): Promise<
+  | { success: true; totpURI: string; backupCodes: string[] }
+  | ServiceError
+> => {
+  try {
+    const result = await auth.api.enableTwoFactor({
+      headers,
+      body: { password },
+    });
+    if (result.method !== "totp") {
+      return {
+        success: false,
+        status: 400,
+        message: "Authenticator setup is not available for this account.",
+      };
+    }
+    return {
+      success: true,
+      totpURI: result.totpURI,
+      backupCodes: result.backupCodes,
+    };
+  } catch {
+    return {
+      success: false,
+      status: 401,
+      message: "That password is incorrect.",
+    };
+  }
+};
+
+export const confirmTwoFactorService = async ({
+  headers,
+  code,
+}: {
+  headers: Headers;
+  code: string;
+}): Promise<
+  { success: true; message: string; authResponse: globalThis.Response } | ServiceError
+> => {
+  try {
+    // Confirming replaces the current session, so its cookie must be
+      // forwarded or the browser is left holding a deleted session.
+    const authResponse = await auth.api.verifyTOTP({
+      headers,
+      body: { code },
+      asResponse: true,
+    });
+    if (!authResponse.ok) throw new Error("invalid code");
+    return {
+      success: true,
+      message: "Two-factor authentication is on.",
+      authResponse,
+    };
+  } catch {
+    return {
+      success: false,
+      status: 400,
+      message: "That code is wrong. Check your authenticator and try again.",
+    };
+  }
+};
+
+export const disableTwoFactorService = async ({
+  headers,
+  password,
+}: {
+  headers: Headers;
+  password: string;
+}): Promise<{ success: true; message: string } | ServiceError> => {
+  try {
+    await auth.api.disableTwoFactor({ headers, body: { password } });
+    return { success: true, message: "Two-factor authentication is off." };
+  } catch {
+    return {
+      success: false,
+      status: 401,
+      message: "That password is incorrect.",
+    };
+  }
+};
+
+/** Second step of a 2FA login, using the pending cookie from sign-in. */
+export const verifyLoginTwoFactorService = async ({
+  headers,
+  code,
+  method = "totp",
+}: {
+  headers: Headers;
+  code: string;
+  method?: "totp" | "otp";
+}): Promise<
+  { success: true; message: string; authResponse: globalThis.Response } | ServiceError
+> => {
+  const authResponse =
+    method === "otp"
+      ? await auth.api.verifyTwoFactorOTP({
+          headers,
+          body: { code },
+          asResponse: true,
+        })
+      : await auth.api.verifyTOTP({ headers, body: { code }, asResponse: true });
+  if (!authResponse.ok) {
+    return { success: false, status: 400, message: "That code is wrong or expired." };
+  }
+  return {
+    success: true,
+    message: "Signed in.",
+    authResponse,
+  };
+};
+
+export const enableEmailTwoFactorService = async ({
+  headers,
+  password,
+}: {
+  headers: Headers;
+  password: string;
+}): Promise<{ success: true; message: string } | ServiceError> => {
+  try {
+    await auth.api.enableTwoFactor({
+      headers,
+      body: { password, method: "otp" },
+    });
+    return { success: true, message: "Email codes are on." };
+  } catch {
+    return { success: false, status: 401, message: "That password is incorrect." };
+  }
+};
+
+/** Sends the emailed code during a pending 2FA login. */
+export const sendTwoFactorOtpService = async (
+  headers: Headers,
+): Promise<{ success: true; message: string } | ServiceError> => {
+  try {
+    await auth.api.sendTwoFactorOTP({ headers });
+    return { success: true, message: "Code sent to your email." };
+  } catch {
+    return {
+      success: false,
+      status: 400,
+      message: "Could not send a code. Sign in again and retry.",
+    };
+  }
 };

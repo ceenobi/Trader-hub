@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { queryClient } from "@/lib/utils";
 import type {
   CreateInvoiceRequest,
@@ -54,13 +55,24 @@ const invalidateInvoices = () => {
   void queryClient.invalidateQueries({ queryKey: ["customers"] });
   void queryClient.invalidateQueries({ queryKey: ["products"] });
   void queryClient.invalidateQueries({ queryKey: ["location-activity"] });
+  void queryClient.invalidateQueries({ queryKey: ["notifications"] });
 };
 
 export const createInvoice = (data: CreateInvoiceRequest) =>
   api.post<CreateInvoiceResponse["body"]>("/invoices", data);
 
 export const useCreateInvoice = () =>
-  useMutation({ mutationFn: createInvoice, onSuccess: invalidateInvoices });
+  useMutation({
+    mutationFn: createInvoice,
+    onSuccess: (_response, variables) => {
+      track("invoice_issued", {
+        itemCount: variables.items.length,
+        hasDiscount: (variables.discountKobo ?? 0) > 0,
+        carriesBalance: variables.carryPreviousBalance === true,
+      });
+      invalidateInvoices();
+    },
+  });
 
 export const recordInvoicePayment = ({
   invoiceId,
@@ -75,7 +87,16 @@ export const recordInvoicePayment = ({
   );
 
 export const useRecordInvoicePayment = () =>
-  useMutation({ mutationFn: recordInvoicePayment, onSuccess: invalidateInvoices });
+  useMutation({
+    mutationFn: recordInvoicePayment,
+    onSuccess: (_response, variables) => {
+      track("payment_recorded", {
+        method: variables.data.method,
+        amountKobo: variables.data.amountKobo,
+      });
+      invalidateInvoices();
+    },
+  });
 
 export const voidInvoice = (invoiceId: string) =>
   api.post<Record<string, never>>(

@@ -27,17 +27,17 @@ export default function DataTablePagination({
 
   return (
     <div className="flex flex-col gap-3 border-t border-border-soft px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-softGray" aria-live="polite">
+      <p className="text-body text-ink-500" aria-live="polite">
         Showing {firstRow}–{lastRow} of {totalRows}
       </p>
 
       <div className="flex items-center justify-between gap-3 sm:justify-end">
-        <label className="flex items-center gap-2 text-sm text-softGray">
+        <label className="flex items-center gap-2 text-body text-ink-500">
           <span className="hidden sm:inline">Rows per page</span>
           <span className="sm:hidden">Rows</span>
           <select
             aria-label="Rows per page"
-            className="h-10 rounded-xl border border-border-soft bg-white px-2 text-sm text-mainBlack outline-none focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30"
+            className="h-11 rounded-xl border border-border-soft bg-card px-2 text-body text-mainBlack outline-none focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30"
             onChange={(event) =>
               onPageSizeChange(Number(event.currentTarget.value))
             }
@@ -52,7 +52,7 @@ export default function DataTablePagination({
         </label>
 
         <div className="flex items-center gap-2">
-          <span className="min-w-20 text-center text-sm text-softGray">
+          <span className="min-w-20 text-center text-body text-ink-500">
             Page {pageCount === 0 ? 0 : pageIndex + 1} of {pageCount}
           </span>
           <Button

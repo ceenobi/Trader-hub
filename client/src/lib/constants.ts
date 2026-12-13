@@ -1,6 +1,8 @@
-import type { TenantRole } from "@/types";
+import type { StoreCategory, TenantRole } from "@/types";
 import {
   Box,
+  ChartColumn,
+  CircleHelp,
   CreditCard,
   LayoutGridCircles,
   MapPin,
@@ -84,13 +86,36 @@ export const sideBarLinks: SidebarLinkGroup[] = [
         icon: CreditCard,
       },
       {
-        name: "Account",
-        href: "/dashboard/account",
+        name: "Reports",
+        href: "/dashboard/reports",
+        icon: ChartColumn,
+      },
+      {
+        name: "Settings",
+        href: "/dashboard/settings",
         icon: Settings,
       },
     ],
   },
+  {
+    id: "support",
+    title: "Support",
+    children: [
+      {
+        name: "Help",
+        href: "/dashboard/help",
+        icon: CircleHelp,
+      },
+    ],
+  },
 ];
+
+/**
+ * Where Help and Support sends people. Change these in one place when a
+ * dedicated support address or line changes.
+ */
+export const SUPPORT_EMAIL = "support@ownashop.com";
+export const SUPPORT_PHONE = "+2348090909090";
 
 export const footerLinks: SidebarLinkItem[] = [
   {
@@ -120,4 +145,26 @@ export const ROLE_LABELS: Record<TenantRole, string> = {
   owner: "Owner",
   manager: "Manager",
   staff: "Staff",
+};
+export const STORE_CATEGORY_LABELS: Record<StoreCategory, string> = {
+  fabrics: "Fabrics",
+  electronics: "Electronics",
+  phones: "Phones & accessories",
+  provision: "Provisions",
+  fashion: "Fashion & clothing",
+  footwear: "Footwear",
+  bags: "Bags & luggage",
+  cosmetics: "Beauty & cosmetics",
+  jewelry: "Jewelry & watches",
+  foodstuff: "Foodstuff",
+  beverages: "Drinks & beverages",
+  home: "Home & living",
+  furniture: "Furniture",
+  hardware: "Hardware & tools",
+  building: "Building materials",
+  automotive: "Auto parts",
+  pharmacy: "Health & pharmacy",
+  stationery: "Stationery",
+  agriculture: "Farm produce",
+  services: "Services",
 };

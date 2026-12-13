@@ -1,0 +1,115 @@
+import { Link } from "react-router";
+import { SUPPORT_EMAIL } from "@/lib/constants";
+
+const retention = [
+  ["Active account and business records", "Kept while the account is open."],
+  ["Unverified accounts", "Deleted 30 days after registration."],
+  ["Expired team invitations", "Deleted after their 7-day expiry."],
+  ["Queued email records", "Deleted after sending, or 30 days after a failure."],
+  ["Sessions", "Deleted on logout, reset, or deletion; otherwise they expire."],
+  ["Deleted accounts", "Records deleted immediately; images within about 24 hours."],
+];
+
+export default function PrivacyPolicy() {
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 py-12">
+      <p className="text-sm font-medium text-softGray">OjaHub</p>
+      <h1 className="mt-1 text-2xl font-semibold text-mainBlack lg:text-3xl">
+        Privacy and data retention
+      </h1>
+      <p className="mt-2 text-sm leading-6 text-softGray">
+        This is a plain-language summary of how OjaHub handles personal data.
+        It is a product policy, not legal advice.
+      </p>
+
+      <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">What we collect</h2>
+        <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-softGray">
+          <li>
+            <strong className="text-mainBlack">Account data:</strong> name,
+            email, phone, hashed password, verification status, last login, and
+            team role.
+          </li>
+          <li>
+            <strong className="text-mainBlack">Business data:</strong> business
+            name, locations, products, prices, stock, transfers, team
+            membership, invitations, and subscription status.
+          </li>
+          <li>
+            <strong className="text-mainBlack">Operational data:</strong>{" "}
+            sessions, rate-limit counters, queued emails, and product images.
+          </li>
+        </ul>
+        <p className="text-sm leading-6 text-softGray">
+          We do not store card details. Payments are processed by Paystack.
+        </p>
+      </section>
+
+      <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">
+          How long we keep it
+        </h2>
+        <dl className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-card">
+          {retention.map(([label, value]) => (
+            <div
+              className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:justify-between sm:gap-6"
+              key={label}
+            >
+              <dt className="text-sm font-medium text-mainBlack">{label}</dt>
+              <dd className="text-sm text-softGray sm:text-right">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">
+          Analytics and error monitoring
+        </h2>
+        <p className="text-sm leading-6 text-softGray">
+          Both are optional and only active when the deployment configures them.
+          Product analytics records page paths and a few named events (for
+          example "invoice issued") under your internal user id and team role,
+          never your name, email, phone, customer details, or invoice contents.
+          Error monitoring records a crash's error, stack trace, page, and user
+          id, with cookies, headers, and request bodies stripped. Neither is
+          used for advertising. Autocapture and session recording are disabled.
+        </p>
+      </section>
+
+      <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">Your choices</h2>
+        <p className="text-sm leading-6 text-softGray">
+          You can export your business records from Settings → Account, or
+          delete your account there with your password and the word DELETE. An
+          owner must remove active team members first.
+        </p>
+        <p className="text-sm leading-6 text-softGray">
+          Questions about your data? Email{" "}
+          <a
+            className="font-medium text-mainGreen underline-offset-2 hover:underline"
+            href={`mailto:${SUPPORT_EMAIL}?subject=Privacy%20question`}
+          >
+            {SUPPORT_EMAIL}
+          </a>
+          .
+        </p>
+      </section>
+
+      <div className="mt-10 flex flex-wrap gap-4 text-sm font-medium">
+        <Link
+          className="text-mainGreen underline-offset-2 hover:underline"
+          to="/auth/register"
+        >
+          Back to sign up
+        </Link>
+        <Link
+          className="text-mainGreen underline-offset-2 hover:underline"
+          to="/dashboard/help"
+        >
+          Help and support
+        </Link>
+      </div>
+    </div>
+  );
+}

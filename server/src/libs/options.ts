@@ -57,6 +57,15 @@ export const helmetOptions = {
 			],
 			fontSrc: ["'self'", "https:", "data:"],
 			objectSrc: ["'none'"],
+			// Forms on API-served pages (the public invoice page) post back to
+			// the API. Allow every origin the app is served from, not just the
+			// document's own origin.
+			formAction: [
+				"'self'",
+				...[env.CLIENT_URL, env.PUBLIC_API_URL, env.SERVER_URL]
+					.filter(Boolean)
+					.map((origin) => origin.replace(/\/$/, "")),
+			],
 			upgradeInsecureRequests: env.NODE_ENV === "production" ? [] : null,
 		},
 	},

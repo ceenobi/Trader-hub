@@ -36,7 +36,7 @@ I want to launch it publicly, something that can be used by users - a well polis
 
 - This folder contains the implemented TypeScript API: Express 5, MongoDB via Mongoose, cookie sessions stored in MongoDB, queued email delivery, and Paystack subscription onboarding.
 - The product vision in `PRD.md` is broader than the current API. Customer records and invoices now exist, but sales-velocity low-stock prediction, offline sale capture, and automated WhatsApp/SMS delivery are still unimplemented; subscription checkout currently covers account onboarding and does not yet enforce paid access across all feature writes.
-- Current routes include `GET /health`, auth routes under `/v1/auth` (including `GET /v1/auth/account/export` and `DELETE /v1/auth/account`), store and product routes under `/v1`, customer and invoice routes under `/v1`, the public no-login invoice page at `/pay/:token`, checkout/status routes under `/v1/subscriptions`, the Paystack webhook at `/webhooks/paystack`, and the protected `GET /cron-email`.
+- Current routes include `GET /health`, auth routes under `/v1/auth` (including `GET /v1/auth/account/export` and `DELETE /v1/auth/account`), store and product routes under `/v1`, customer, invoice, and payment routes under `/v1`, the public no-login invoice page at `/pay/:token`, workflow endpoints under `/workflows` (Upstash Workflow/QStash), checkout/status routes under `/v1/subscriptions`, the Paystack webhook at `/webhooks/paystack`, and the protected `GET /cron-email`.
 - `Guide.md` and `Progress.md` contain historical implementation notes and may lag behind the source. When they conflict, follow the current code and update the directly related documentation when changing behavior.
 
 ## Structure
@@ -105,6 +105,7 @@ request → research (if unknowns) → plan → HUMAN GATE → build → review
 | `researcher` | subagent | none (read-only) | code/library/API is unfamiliar, or a bug's cause is unclear | research brief with `path:line` and URLs |
 | `planner` | subagent | `tasks/**`, `.agents/**` only | any task with 3+ steps or an architectural choice | build packet: goal, non-goals, acceptance criteria, files, approach, test plan, risks, open questions |
 | `builder` | primary or subagent | source + shell | a plan is approved | code + handoff: changed files, criteria→evidence, real verification output, deviations |
+| `designer` | primary or subagent | source + shell | UI/UX direction is needed, a screen or flow needs designing or redesigning, or a design needs critique | design direction, flow/spec, implemented UI, verification evidence |
 | `reviewer` | subagent | none (read-only) | after every builder round, before "done" | severity-ranked findings (`Critical`/`Required`/`Nit`) + `PASS` / `CHANGES` / `BLOCK` |
 
 - One responsibility per subagent; pass only the context it needs.
@@ -186,26 +187,33 @@ request → research (if unknowns) → plan → HUMAN GATE → build → review
 ## Runtime and validation
 
 - Run the server from `server/` (`cd server && npm run dev`) so dotenv loads `server/.env`. The default port is `3800`; `PORT` overrides it.
-- Required environment variables in `src/config/keys.ts`: `MONGO_URI`, `NODE_ENV`, `DB_NAME`, `SESSION_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_MONTHLY`, `PAYSTACK_PLAN_SIX_MONTHS`, and `PAYSTACK_PLAN_ANNUAL`. `SESSION_MAX_AGE`, `EMAIL_OWNER`, `MEMCACHIER_*`, and `CLOUDINARY_*` are optional according to that file. Keep real values out of source control.
-- Sessions use the `_ojahub` cookie, HTTP-only and same-site lax; secure cookies are enabled in production. The default max age is 24 hours.
+- Required environment variables in `src/config/keys.ts`: `MONGO_URI`, `NODE_ENV`, `DB_NAME`, `INVOICE_TOKEN_SECRET`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_MONTHLY`, `PAYSTACK_PLAN_SIX_MONTHS`, and `PAYSTACK_PLAN_ANNUAL`. `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EMAIL_OWNER`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `PUBLIC_API_URL`, and `CLOUDINARY_*` are optional according to that file. Keep real values out of source control.
+- Auth runs on Better Auth (`server/src/config/auth.ts`, handler at `/api/auth`): the session cookie is `ojahub.session_token`, HTTP-only and same-site lax, secure in production, 24 hours with hourly refresh. `member` rows hold tenant roles; `Tenant` remains the business profile.
 - There is no server build script. `npm test` runs the focused server unit tests (subscription, product, product-list, product-variants, stock-transfer, upload, payment-initialization, trial, password); broader automated coverage is still thin. The server TypeScript check is `npx tsc --noEmit -p src/tsconfig.json`. CI in `.github/workflows/ci.yml` runs that check plus tests, client lint, and client build. Both jobs install with `npm ci --ignore-scripts`; the server then runs `npm rebuild bcrypt esbuild` so only allow-listed install scripts execute.
 
 ## Security and privacy
 
 - Passwords use bcrypt cost 12 (`src/libs/password.ts`); older hashes are rehashed on successful login.
-- Rate-limit counters live in the MongoDB `ratelimits` collection via `src/libs/rate-limit-store.ts`, so limits are shared across instances.
+- Rate-limit counters live in Upstash Redis when `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` are set (one Lua round trip, native TTL), with the MongoDB `ratelimits` collection as the fallback, so limits are shared across instances either way.
 - `DELETE /v1/auth/account` requires the password plus `confirmation: "DELETE"`; owners must remove active team members first. `GET /v1/auth/account/export` returns the account and business records.
 - `PRIVACY.md` is the retention statement. The email cron also deletes unverified accounts after 30 days, expired invitations, and failed email records older than 30 days.
 - Registration, resend-OTP, verification, and login-lockout responses are intentionally generic; do not add account-existence detail to them.
 
 ## Caching
 
-The cache layer exists but is **not wired into any route yet**. `src/libs/cache.ts` provides a memjs/Memcached client and helpers, and `src/middlewares/cache.middleware.ts` exports `cacheMiddleware(ttl[, { listNamespace }])`, but no router currently uses it, so GET responses are uncached today.
+`src/libs/cache.ts` provides an Upstash Redis cache client and helpers, and `src/middlewares/cache.middleware.ts` exports `cacheMiddleware(ttl[, { listNamespace }])`.
 
-When you attach it:
+Currently cached (60s, generation-invalidated):
+
+- `GET /v1/stores` - namespace `stores`, bumped by store create/update/delete/archive/restore/set-default.
+- `GET /v1/products` - namespace `products`, bumped by product create/update/archive/restore, transfer dispatch/receive, stock adjustments/counts, and invoice issue/void.
+
+Rules:
 
 - Only `GET` responses with status `< 400` are cached; responses carry `x-cache: HIT|MISS`.
-- Key = `ojahub:v1:<baseUrl><path>[:<sorted-query>][:v<generation>]`; TTL is in seconds (`cacheMiddleware` defaults to 60s, `setCache` to 1 hour).
-- Use `{ listNamespace }` for parameterized lists and call `bumpListGeneration(ns)` on writes so the whole family invalidates (memcached has no prefix scan). Generation keys are `ojahub:v1:gen:<ns>` (30-day TTL, 10s in-process cache).
-- For exact detail keys, call `deleteCache(generateCacheKey(req))` on writes. `flushCache()` is an escape hatch only.
-- `MEMCACHIER_SERVERS`, `MEMCACHIER_USERNAME`, and `MEMCACHIER_PASSWORD` are optional; caching is skipped when they are absent. memjs degrades gracefully: if Memcachier is unreachable or unauthenticated (typical locally), it logs WARN and serves uncached — repeated `x-cache: MISS` locally is expected, not a bug.
+- Key = `ojahub:v1:<baseUrl><path>[:<sorted-query>]:t:<tenantId>:<role>[:v<generation>]`. **The tenant scope is mandatory** - mount `cacheMiddleware` after `requireTenant` so one trader can never receive another's cached response.
+- TTL is in seconds (`cacheMiddleware` defaults to 60s, `setCache` to 1 hour).
+- Use `{ listNamespace }` for parameterized lists and call `bumpListGeneration(ns)` on every write path so the whole family invalidates. Generation keys are `ojahub:v1:gen:<ns>` (30-day TTL, 10s in-process cache).
+- For exact detail keys, call `deleteCache(generateCacheKey(req))` on writes. `flushCache()` deletes only the `ojahub:v1:` keys (SCAN + DEL), never the whole Redis database.
+- Do not cache money or personal detail endpoints (`/v1/customers`, `/v1/invoices`, `/v1/auth/*`) until their cross-collection invalidation is designed; short TTLs are not a substitute for correctness.
+- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are optional; caching is skipped when they are absent (and rate limits fall back to MongoDB). Errors are logged as warnings and requests proceed uncached.

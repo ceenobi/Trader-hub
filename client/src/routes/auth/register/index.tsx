@@ -1,4 +1,5 @@
 import { signUpSchema } from "@/lib/validations";
+import { track } from "@/lib/analytics";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -6,14 +7,21 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FormBox } from "@/components/ui/formbox";
 import ActionBtn from "@/components/ui/actionBtn";
+import { Button } from "@/components/ui/button";
+import { GoogleIcon } from "@/components/ui/google-icon";
+import { useAuthProviders } from "@/features/auth/api";
+import { signInWithGoogle } from "@/lib/auth-client";
 import { useMutation } from "@tanstack/react-query";
 import type { RegisterResponse } from "@/types";
 import { api } from "@/lib/api";
 import { clearOnboardingProgress } from "@/lib/onboarding-progress";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function Register() {
   const [isVisible, setIsVisible] = useState<boolean>(false);
+  const providersQuery = useAuthProviders();
+  const googleEnabled = providersQuery.data?.body.google ?? false;
   const {
     register,
     handleSubmit,
@@ -31,6 +39,7 @@ export default function Register() {
     onSuccess: (res, variables) => {
       if (res.success) {
         clearOnboardingProgress();
+        track("registered");
         toast.success(res.message);
         navigate(
           `/verify-account?email=${encodeURIComponent(variables.email)}`,
@@ -49,13 +58,34 @@ export default function Register() {
 
   return (
     <div className="w-full max-w-100 mx-auto lg:ml-0 py-10">
-      <h1 className="font-bold text-2xl md:text-[40px] ">
+      <h1 className="font-semibold text-heading md:text-display-lg">
         Create your account
       </h1>
-      <p className="text-sm font-semibold text-softGray">
+      <p className="text-body font-semibold text-ink-500">
         Set up your shop in 3 minutes.
       </p>
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-2">
+      {googleEnabled && (
+        <div className="mt-6">
+          <Button
+            className="h-11 w-full rounded-full border-border-soft text-body"
+            onClick={() => void signInWithGoogle("/dashboard")}
+            type="button"
+            variant="outline"
+          >
+            <GoogleIcon className="size-4" />
+            Continue with Google
+          </Button>
+          <div className="mt-4 flex items-center gap-3 text-caption text-ink-500">
+            <span className="h-px flex-1 bg-border-soft" />
+            or use your email
+            <span className="h-px flex-1 bg-border-soft" />
+          </div>
+        </div>
+      )}
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        className={cn("space-y-2", googleEnabled ? "mt-4" : "mt-6")}
+      >
         <FormBox
           label="Fullname"
           type="text"
@@ -98,11 +128,11 @@ export default function Register() {
           text="Create account"
           type="submit"
           loading={mutation.isPending}
-          className="rounded-full w-full h-12 text-base bg-mainGreen hover:bg-mainGreen/90"
+          className="h-11 w-full rounded-full bg-mainGreen text-body hover:bg-mainGreen/90"
         />
       </form>
       <div className="flex items-center justify-center gap-4 mt-6 mb-2">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-caption text-ink-500">
           Already have an account?{" "}
           <Link
             to="/auth/login"
@@ -113,15 +143,18 @@ export default function Register() {
         </p>
       </div>
       <div className="flex items-center justify-center gap-4">
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-caption text-ink-500">
           By continuing you agree to the{" "}
           <span className="font-semibold text-mainGreen hover:underline">
             Terms{" "}
           </span>{" "}
           and{" "}
-          <span className="font-semibold text-mainGreen hover:underline">
+          <Link
+            className="font-semibold text-mainGreen hover:underline"
+            to="/privacy"
+          >
             Privacy Policy
-          </span>
+          </Link>
           .{" "}
         </p>
       </div>

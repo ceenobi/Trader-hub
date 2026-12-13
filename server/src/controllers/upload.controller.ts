@@ -13,6 +13,8 @@ import {
 } from "../libs/response-handlers.js";
 import tryCatchFn from "../libs/tryCatchFn.js";
 import { PRODUCT_UPLOAD_FOLDER } from "../types/product.js";
+import { BUSINESS_UPLOAD_FOLDER } from "../types/store.js";
+import { randomUUID } from "node:crypto";
 
 export const uploadFile = tryCatchFn(async (req: Request, res: Response) => {
 	const tenant = req.tenant;
@@ -20,7 +22,7 @@ export const uploadFile = tryCatchFn(async (req: Request, res: Response) => {
 		return sendErrorResponse(res, 401, "Access denied. Please log in.");
 	}
 
-	const { files, draftId } = req.body;
+	const { files, draftId, purpose } = req.body;
 	if (!files || files.length === 0) {
 		return sendErrorResponse(res, 400, "No files uploaded");
 	}
@@ -28,14 +30,24 @@ export const uploadFile = tryCatchFn(async (req: Request, res: Response) => {
 		return sendErrorResponse(res, 503, CLOUDINARY_SETUP_MESSAGE);
 	}
 
+	const isBusinessLogo = purpose === "business-logo";
+	if (isBusinessLogo && files.length !== 1) {
+		return sendErrorResponse(res, 400, "Upload one logo at a time.");
+	}
+
 	// The folder and public IDs are derived from the session tenant — never
 	// accepted from the client — so users cannot write into each other's assets.
-	const folder = `${PRODUCT_UPLOAD_FOLDER}/${tenant.id}`;
+	const folder = isBusinessLogo
+		? `${BUSINESS_UPLOAD_FOLDER}/${tenant.id}`
+		: `${PRODUCT_UPLOAD_FOLDER}/${tenant.id}`;
+	const publicIdPrefix = isBusinessLogo
+		? `logo/${randomUUID()}`
+		: draftId;
 	const results = await Promise.allSettled(
 		files.map((file: string, index: number) =>
 			uploadToCloudinary(file, {
 				folder,
-				public_id: `${draftId}/${index}`,
+				public_id: `${publicIdPrefix}/${index}`,
 				resource_type: "image",
 			}).then(({ mediaUrl, publicId, srcSet, thumbnailUrl }) => ({
 				url: mediaUrl,
@@ -93,10 +105,13 @@ export const deleteFile = tryCatchFn(async (req: Request, res: Response) => {
 	}
 
 	const { mediaIds } = req.body;
-	const allowedPrefix = `${PRODUCT_UPLOAD_FOLDER}/${tenant.id}/`;
+	const allowedPrefixes = [
+		`${PRODUCT_UPLOAD_FOLDER}/${tenant.id}/`,
+		`${BUSINESS_UPLOAD_FOLDER}/${tenant.id}/`,
+	];
 	const results = await Promise.all(
 		mediaIds.map(async (id: string) => {
-			if (!id.startsWith(allowedPrefix)) {
+			if (!allowedPrefixes.some((prefix) => id.startsWith(prefix))) {
 				return { publicId: id, deleted: false };
 			}
 			try {

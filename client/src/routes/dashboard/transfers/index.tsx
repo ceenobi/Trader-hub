@@ -1,15 +1,12 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronRight, TruckElectric } from "lucide-react";
+import { ArrowRight, ChevronRight, Sparkles, TruckElectric } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { ButtonLink } from "@/components/ui/button-link";
 import { useProducts } from "@/features/products/api";
-import { useTransfers } from "@/features/transfers/api";
+import { useTransfers, useTransferSuggestions } from "@/features/transfers/api";
 import { api } from "@/lib/api";
-import {
-  TRANSFER_STATUS_CLASSES,
-  TRANSFER_STATUS_LABELS,
-} from "@/lib/status";
+import { TRANSFER_STATUS_CLASSES, TRANSFER_STATUS_LABELS } from "@/lib/status";
 import { formatRelativeTime } from "@/lib/utils";
 import type { StoreListResponse } from "@/types";
 
@@ -41,6 +38,8 @@ export default function Transfers() {
     queryFn: () => api.get<StoreListResponse["body"]>("/stores"),
   });
   const transfersQuery = useTransfers();
+  const suggestionsQuery = useTransferSuggestions();
+  const suggestions = suggestionsQuery.data?.body ?? [];
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get("status");
   const statusFilter: StatusFilter = isStatusFilter(statusParam)
@@ -83,10 +82,12 @@ export default function Transfers() {
 
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
-      <header className="hidden lg:flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-softGray">Inventory</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Inventory
+          </p>
+          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
             Stock transfers
           </h1>
         </div>
@@ -100,9 +101,79 @@ export default function Transfers() {
         </ButtonLink>
       </header>
 
-      <section className="space-y-3 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+      {suggestions.length > 0 && (
+        <section
+          aria-labelledby="rebalance-title"
+          className="space-y-3 rounded-2xl border border-status-low/25 bg-amberLight p-4 sm:p-5"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-status-low">
+              <Sparkles aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2
+                className="font-semibold text-mainBlack"
+                id="rebalance-title"
+              >
+                Rebalance stock
+              </h2>
+              <p className="mt-1 text-body leading-6 text-ink-500">
+                These locations will likely run out before a restock arrives,
+                and another location has spare stock of the same product.
+              </p>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {suggestions.map((suggestion) => {
+              const moveParams = new URLSearchParams({
+                productId: suggestion.productId,
+                fromStoreId: suggestion.from.storeId,
+                toStoreId: suggestion.to.storeId,
+                quantity: String(suggestion.suggestedQuantity),
+              });
+              return (
+                <li
+                  className="rounded-2xl bg-card p-3 sm:p-4"
+                  key={`${suggestion.productId}-${suggestion.from.storeId}-${suggestion.to.storeId}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="min-w-0 truncate text-sm font-semibold text-mainBlack">
+                      {suggestion.productName}
+                    </p>
+                    <span className="shrink-0 rounded-full bg-status-low-bg px-2 py-0.5 text-micro font-medium text-status-low">
+                      ~{suggestion.to.daysOfStockLeft} day
+                      {suggestion.to.daysOfStockLeft === 1 ? "" : "s"} left
+                    </span>
+                  </div>
+                  <p className="mt-1 text-caption leading-5 text-ink-500">
+                    Move {suggestion.suggestedQuantity}{" "}
+                    {suggestion.sellingUnit}
+                    {suggestion.suggestedQuantity === 1 ? "" : "s"} from{" "}
+                    {suggestion.from.location} (
+                    {suggestion.from.quantity.toLocaleString()} in stock) to{" "}
+                    {suggestion.to.location} (
+                    {suggestion.to.quantity.toLocaleString()} left, restock
+                    takes {suggestion.to.leadTimeDays} day
+                    {suggestion.to.leadTimeDays === 1 ? "" : "s"}).
+                  </p>
+                  <ButtonLink
+                    className="mt-2 h-11 rounded-full px-3"
+                    to={`/dashboard/transfers/move-stock?${moveParams.toString()}`}
+                    variant="outline"
+                  >
+                    Move stock
+                    <ArrowRight aria-hidden="true" />
+                  </ButtonLink>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold text-mainBlack">Transfer history</h2>
+          {/* <h2 className="font-semibold text-mainBlack">Transfer history</h2> */}
           {transfers.length > 0 && (
             <div
               aria-label="Filter transfers by status"
@@ -112,7 +183,7 @@ export default function Transfers() {
               {STATUS_FILTERS.map((status) => (
                 <button
                   aria-pressed={statusFilter === status}
-                  className={`min-h-10 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen ${
+                  className={`min-h-11 rounded-full px-3 text-micro font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen ${
                     statusFilter === status
                       ? "bg-mainGreen text-white"
                       : "border border-border-soft text-softGray hover:bg-surface-subtle hover:text-mainBlack"
@@ -129,7 +200,7 @@ export default function Transfers() {
         </div>
 
         {transfers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle px-6 py-12 text-center">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle py-12 text-center">
             <img
               alt=""
               aria-hidden="true"
@@ -138,10 +209,10 @@ export default function Transfers() {
               src="/no-transfer.png"
               width={250}
             />
-            <h3 className="mt-5 text-lg font-semibold text-mainBlack">
+            <h2 className="mt-5 text-title font-semibold text-mainBlack">
               No transfers yet
-            </h3>
-            <p className="mt-2 max-w-sm text-sm leading-6 text-softGray">
+            </h2>
+            <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
               Move stock between your shops and warehouses. A transfer leaves
               the source once it’s marked on the way and lands here when it’s
               received.
@@ -156,11 +227,11 @@ export default function Transfers() {
           </div>
         ) : visibleTransfers.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle px-6 py-10 text-center">
-            <p className="text-sm font-medium text-mainBlack">
+            <p className="text-body font-medium text-mainBlack">
               No {FILTER_LABELS[statusFilter].toLowerCase()} transfers.
             </p>
             <button
-              className="mt-3 min-h-10 rounded-full px-4 text-sm font-semibold text-mainGreen hover:underline"
+              className="mt-3 min-h-11 rounded-full px-4 text-body font-semibold text-mainGreen hover:underline"
               onClick={() => setStatusFilter("all")}
               type="button"
             >
@@ -179,16 +250,16 @@ export default function Transfers() {
                     to={`/dashboard/transfers/${encodeURIComponent(transfer._id)}`}
                   >
                     <div className="min-w-0 space-y-1">
-                      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-mainBlack">
+                      <p className="flex flex-wrap items-center gap-2 text-body font-semibold text-mainBlack">
                         <span className="truncate">
                           {productName(transfer.productId)}
                           {transfer.variantKey && ` · ${transfer.variantKey}`}
                         </span>
-                        <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-xs font-medium text-softGray">
+                        <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-micro font-medium text-ink-500">
                           {transfer.reference}
                         </span>
                       </p>
-                      <p className="flex flex-wrap items-center gap-2 text-xs text-softGray">
+                      <p className="flex flex-wrap items-center gap-2 text-caption text-ink-500">
                         {locationName(transfer.fromStoreId)}
                         <ArrowRight aria-hidden="true" className="size-3" />
                         {locationName(transfer.toStoreId)} · {transfer.quantity}{" "}
@@ -196,8 +267,10 @@ export default function Transfers() {
                       </p>
                       {showEta && (
                         <p
-                          className={`text-xs font-medium ${
-                            isOverdue(eta) ? "text-status-out" : "text-status-low"
+                          className={`text-caption font-medium ${
+                            isOverdue(eta)
+                              ? "text-status-out"
+                              : "text-status-low"
                           }`}
                         >
                           {isOverdue(eta) ? "ETA passed " : "Arriving "}
@@ -207,7 +280,7 @@ export default function Transfers() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`rounded-full px-2 py-1 text-xs font-medium ${TRANSFER_STATUS_CLASSES[transfer.status]}`}
+                        className={`rounded-full px-2 py-1 text-micro font-medium ${TRANSFER_STATUS_CLASSES[transfer.status]}`}
                       >
                         {TRANSFER_STATUS_LABELS[transfer.status]}
                       </span>

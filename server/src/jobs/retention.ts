@@ -1,7 +1,10 @@
+import { Types } from "mongoose";
 import logger from "../config/logger.js";
 import EmailQueue from "../models/email.model.js";
-import tenantInviteModel from "../models/tenant-invite.model.js";
-import userModel from "../models/user.model.js";
+import authUserModel from "../models/auth-user.model.js";
+import invitationModel from "../models/invitation.model.js";
+import memberModel from "../models/member.model.js";
+import notificationModel from "../models/notification.model.js";
 import {
   deleteTenantData,
   deleteUserOnly,
@@ -13,12 +16,14 @@ import {
  * Kept in sync with the retention statement in PRIVACY.md.
  */
 export const UNVERIFIED_ACCOUNT_TTL_DAYS = 30;
+export const NOTIFICATION_TTL_DAYS = 90;
 
 type RetentionResult = {
   deletedUsers: number;
   deletedTenants: number;
   expiredInvites: number;
   deletedEmails: number;
+  deletedNotifications: number;
   skipped: number;
 };
 
@@ -39,6 +44,7 @@ export const purgeStaleAccounts = async (): Promise<RetentionResult> => {
     deletedTenants: 0,
     expiredInvites: 0,
     deletedEmails: 0,
+    deletedNotifications: 0,
     skipped: 0,
   };
 
@@ -47,47 +53,49 @@ export const purgeStaleAccounts = async (): Promise<RetentionResult> => {
       Date.now() - UNVERIFIED_ACCOUNT_TTL_DAYS * 24 * 60 * 60 * 1000,
     );
 
-    const staleUsers = await userModel
+    const staleUsers = await authUserModel
       .find({ emailVerified: false, createdAt: { $lt: cutoff } })
-      .select("_id email tenantId tenantRole")
+      .select("_id email")
       .lean();
 
     for (const user of staleUsers) {
-      if (user.tenantRole === "owner") {
-        const otherActiveMembers = await userModel.countDocuments({
-          tenantId: user.tenantId,
-          _id: { $ne: user._id },
-          membershipStatus: "active",
+      const member = await memberModel
+        .findOne({ userId: user._id.toString() })
+        .lean();
+
+      if (member?.role === "owner") {
+        const otherActiveMembers = await memberModel.countDocuments({
+          organizationId: member.organizationId,
+          userId: { $ne: user._id.toString() },
+          status: "active",
         });
 
         if (otherActiveMembers > 0) {
           result.skipped++;
           logger.warn(
-            { userId: user._id, tenantId: user.tenantId },
+            { userId: user._id, tenantId: member.organizationId },
             "Retention: unverified owner still has active members; skipped",
           );
           continue;
         }
 
-        const { deletedUsers } = await deleteTenantData(user.tenantId);
+        const { deletedUsers } = await deleteTenantData(
+          new Types.ObjectId(member.organizationId),
+        );
         result.deletedTenants++;
         result.deletedUsers += deletedUsers;
         continue;
       }
 
-      await deleteUserOnly({
-        _id: user._id,
-        email: user.email,
-        tenantId: user.tenantId,
-      });
+      await deleteUserOnly({ _id: user._id, email: user.email });
       result.deletedUsers++;
     }
 
-    // Any invite that expired without being accepted is dead data, whether the
-    // lazy status flip already marked it "expired" or it is still "pending".
-    // Revoked invites are equally unusable and are purged on the same schedule.
-    const expiredInvites = await tenantInviteModel.deleteMany({
-      status: { $in: ["pending", "expired", "revoked"] },
+    // Any invite that expired without being accepted is dead data, whether it
+    // is still pending or was already canceled. Accepted invites stay as
+    // history for the business.
+    const expiredInvites = await invitationModel.deleteMany({
+      status: { $in: ["pending", "canceled"] },
       expiresAt: { $lt: new Date() },
     });
     result.expiredInvites = expiredInvites.deletedCount ?? 0;
@@ -100,6 +108,15 @@ export const purgeStaleAccounts = async (): Promise<RetentionResult> => {
       updatedAt: { $lt: cutoff },
     });
     result.deletedEmails = staleEmails.deletedCount ?? 0;
+
+    // In-app notifications are history, not records; 90 days is plenty.
+    const notificationCutoff = new Date(
+      Date.now() - NOTIFICATION_TTL_DAYS * 24 * 60 * 60 * 1000,
+    );
+    const staleNotifications = await notificationModel.deleteMany({
+      createdAt: { $lt: notificationCutoff },
+    });
+    result.deletedNotifications = staleNotifications.deletedCount ?? 0;
 
     logger.info(result, "Retention sweep complete");
     return result;

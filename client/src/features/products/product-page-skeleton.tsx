@@ -11,7 +11,7 @@ function ProductTableSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="overflow-hidden rounded-3xl border border-border-soft bg-white"
+      className="overflow-hidden rounded-3xl border border-border-soft bg-card"
     >
       <div className="hidden md:block">
         <div className="flex h-12 items-center gap-6 border-b border-border-soft bg-surface-subtle px-4">
@@ -75,7 +75,7 @@ function ProductTableSkeleton() {
 
 function InventorySkeleton() {
   return (
-    <div className="space-y-6 container mx-auto px-4 pb-8">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Skeleton className="h-32 rounded-3xl" />
         <Skeleton className="h-32 rounded-3xl" />
@@ -110,7 +110,7 @@ function ProductDetailSkeleton() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Skeleton className="aspect-2/1 rounded-3xl sm:aspect-[2.4/1] lg:aspect-[2.9/1]" />
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <div className="space-y-2">
               <Skeleton className="h-5 w-20" />
               <Skeleton className="h-4 w-24" />
@@ -123,12 +123,12 @@ function ProductDetailSkeleton() {
           </div>
         </div>
         <div className="space-y-4">
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-8 w-40" />
             <Skeleton className="h-20 rounded-2xl" />
             <Skeleton className="h-20 rounded-2xl" />
           </div>
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-5 w-32" />
             <Skeleton className="h-36 rounded-2xl" />
           </div>
@@ -150,7 +150,7 @@ function ProductFormSkeleton() {
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,0.9fr)]">
         <div className="space-y-5">
-          <div className="space-y-5 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-5 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-5 w-36" />
             <div className="grid gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]">
               <Skeleton className="h-24 rounded-2xl" />
@@ -161,7 +161,7 @@ function ProductFormSkeleton() {
               <Skeleton className="h-14 rounded-2xl" />
             </div>
           </div>
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-5 w-36" />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <Skeleton className="h-14 rounded-2xl" />
@@ -169,14 +169,14 @@ function ProductFormSkeleton() {
               <Skeleton className="h-14 rounded-2xl" />
             </div>
           </div>
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-5 w-44" />
             <Skeleton className="h-12 rounded-2xl" />
             <Skeleton className="h-14 rounded-2xl" />
             <Skeleton className="h-14 rounded-2xl" />
             <Skeleton className="h-11 rounded-full" />
           </div>
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-5 w-32" />
             <Skeleton className="h-16 rounded-xl" />
             <Skeleton className="h-16 rounded-xl" />

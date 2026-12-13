@@ -18,26 +18,10 @@ import {
   useVoidInvoice,
 } from "@/features/invoices/api";
 import { formatDate, formatKobo } from "@/lib/utils";
+import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { invoicePaymentFormSchema } from "@/lib/validations";
-import type { InvoiceStatus } from "@/types";
 
 type PaymentFormData = z.infer<typeof invoicePaymentFormSchema>;
-
-const STATUS_CLASSES: Record<InvoiceStatus, string> = {
-  draft: "bg-surface-subtle text-softGray",
-  sent: "bg-status-low-bg text-status-low",
-  partial: "bg-status-low-bg text-status-low",
-  paid: "bg-status-healthy-bg text-status-healthy",
-  void: "bg-surface-subtle text-softGray",
-};
-
-const STATUS_LABELS: Record<InvoiceStatus, string> = {
-  draft: "Draft",
-  sent: "Awaiting payment",
-  partial: "Part paid",
-  paid: "Paid",
-  void: "Cancelled",
-};
 
 export default function InvoiceDetail() {
   const { invoiceId = "" } = useParams();
@@ -78,7 +62,7 @@ export default function InvoiceDetail() {
         >
           <ArrowLeft aria-hidden="true" />
         </ButtonLink>
-        <p className="text-sm text-destructive" role="alert">
+        <p className="text-body text-destructive" role="alert">
           Could not load this invoice.
         </p>
       </div>
@@ -132,44 +116,44 @@ export default function InvoiceDetail() {
 
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <ButtonLink
             aria-label="Back to invoices"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full p-2"
+            className="hidden md:flex size-11 shrink-0 items-center justify-center rounded-full p-2"
             to="/dashboard/invoices"
             variant="outline"
           >
             <ArrowLeft aria-hidden="true" />
           </ButtonLink>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-softGray">Invoice</p>
-            <h1 className="flex items-center gap-2 truncate text-xl font-semibold text-mainBlack lg:text-2xl">
-              {invoice.number}
+            <p className="text-body font-medium text-softGray">Invoice</p>
+            <h1 className="flex min-w-0 items-center gap-2 text-xl font-semibold text-mainBlack lg:text-2xl">
+              <span className="truncate">{invoice.number}</span>
               <span
-                className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_CLASSES[invoice.status]}`}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-micro font-medium ${INVOICE_STATUS_CLASSES[invoice.status]}`}
               >
-                {STATUS_LABELS[invoice.status]}
+                {INVOICE_STATUS_LABELS[invoice.status]}
               </span>
             </h1>
           </div>
         </div>
         {invoice.customerId && (
           <ButtonLink
-            className="h-11 w-fit rounded-full"
+            className="h-11 w-fit max-w-full rounded-full bg-mainGreen px-3 text-body text-white hover:text-white hover:bg-mainGreen/90"
             to={`/dashboard/customers/${encodeURIComponent(invoice.customerId)}`}
             variant="outline"
           >
-            {invoice.customer.name}
+            <span className="truncate">{invoice.customer.name}</span>
           </ButtonLink>
         )}
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.9fr)]">
-        <div className="space-y-5">
-          <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.9fr)]">
+        <div className="min-w-0 space-y-5">
+          <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <div>
-              <div className="flex items-center justify-between gap-3 text-sm">
+              <div className="flex items-center justify-between gap-3 text-body">
                 <span className="font-medium text-mainBlack">
                   Payment progress
                 </span>
@@ -187,31 +171,29 @@ export default function InvoiceDetail() {
               >
                 <div
                   className={`h-full rounded-full ${
-                    paidPercent >= 100
-                      ? "bg-status-healthy"
-                      : "bg-mainGreen"
+                    paidPercent >= 100 ? "bg-status-healthy" : "bg-mainGreen"
                   }`}
                   style={{ width: `${paidPercent}%` }}
                 />
               </div>
-              <div className="mt-1.5 flex justify-between text-xs text-softGray">
+              <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-micro text-softGray">
                 <span>{formatKobo(invoice.amountPaidKobo)} paid</span>
                 <span>{formatKobo(invoice.balanceKobo)} left</span>
               </div>
             </div>
 
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-semibold text-mainBlack">Bill to</h2>
-                <p className="mt-1 text-sm text-mainBlack">
+                <p className="mt-1 truncate text-body text-mainBlack">
                   {invoice.customer.name}
                 </p>
-                <p className="text-xs text-softGray">
+                <p className="wrap-break-word text-micro text-softGray">
                   {invoice.customer.phone}
                   {invoice.customer.email ? ` · ${invoice.customer.email}` : ""}
                 </p>
               </div>
-              <div className="text-right text-xs text-softGray">
+              <div className="shrink-0 text-right text-micro text-softGray">
                 <p>{formatDate(invoice.createdAt)}</p>
                 {invoice.dueDate && <p>Due {formatDate(invoice.dueDate)}</p>}
               </div>
@@ -220,19 +202,32 @@ export default function InvoiceDetail() {
             <ul className="divide-y divide-border-soft rounded-2xl border border-border-soft">
               {invoice.items.map((item, index) => (
                 <li
-                  className="flex justify-between gap-3 px-4 py-3 text-sm"
+                  className="flex justify-between gap-3 px-4 py-3 text-body"
                   key={`${item.productId}-${index}`}
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-mainBlack">
                       {item.name}
                     </span>
-                    <span className="block text-xs text-softGray">
+                    <span className="block wrap-break-word text-micro text-softGray">
                       {item.variantKey ? `${item.variantKey} · ` : ""}
                       {item.quantity} × {formatKobo(item.unitPriceKobo)}
                       {item.unitPriceKobo !== item.catalogueUnitPriceKobo &&
                         ` (list ${formatKobo(item.catalogueUnitPriceKobo)})`}
                     </span>
+                    {item.profitKobo !== undefined && (
+                      <span
+                        className={`block text-micro ${
+                          item.profitKobo < 0
+                            ? "text-status-out"
+                            : "text-status-healthy"
+                        }`}
+                      >
+                        Profit {formatKobo(item.profitKobo)}
+                        {item.costUnitPriceKobo !== undefined &&
+                          ` · cost ${formatKobo(item.costUnitPriceKobo)} each`}
+                      </span>
+                    )}
                   </span>
                   <span className="shrink-0 font-semibold text-mainBlack">
                     {formatKobo(item.lineTotalKobo)}
@@ -241,10 +236,12 @@ export default function InvoiceDetail() {
               ))}
             </ul>
 
-            <dl className="ml-auto max-w-xs space-y-1.5 text-sm">
+            <dl className="w-full space-y-1.5 text-body sm:ml-auto sm:max-w-xs">
               <div className="flex justify-between gap-3">
                 <dt className="text-softGray">Subtotal</dt>
-                <dd className="tabular-nums">{formatKobo(invoice.subtotalKobo)}</dd>
+                <dd className="shrink-0 tabular-nums">
+                  {formatKobo(invoice.subtotalKobo)}
+                </dd>
               </div>
               {invoice.discountKobo > 0 && (
                 <div className="flex justify-between gap-3">
@@ -264,7 +261,9 @@ export default function InvoiceDetail() {
               )}
               <div className="flex justify-between gap-3 border-t border-border-soft pt-1.5 font-semibold">
                 <dt>Total</dt>
-                <dd className="tabular-nums">{formatKobo(invoice.totalKobo)}</dd>
+                <dd className="tabular-nums">
+                  {formatKobo(invoice.totalKobo)}
+                </dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-softGray">Paid</dt>
@@ -274,29 +273,47 @@ export default function InvoiceDetail() {
               </div>
               <div className="flex justify-between gap-3 text-base font-semibold">
                 <dt>Balance</dt>
-                <dd className="tabular-nums">{formatKobo(invoice.balanceKobo)}</dd>
+                <dd className="tabular-nums">
+                  {formatKobo(invoice.balanceKobo)}
+                </dd>
               </div>
+              {invoice.profitKobo !== undefined && (
+                <div className="flex justify-between gap-3 border-t border-border-soft pt-1.5">
+                  <dt className="text-softGray">Profit on this bill</dt>
+                  <dd
+                    className={`font-semibold tabular-nums ${
+                      invoice.profitKobo < 0
+                        ? "text-status-out"
+                        : "text-status-healthy"
+                    }`}
+                  >
+                    {formatKobo(invoice.profitKobo)}
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
 
-          <section className="space-y-3 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <h2 className="font-semibold text-mainBlack">Payments</h2>
             {payments.length === 0 ? (
-              <p className="text-sm text-softGray">No payments recorded yet.</p>
+              <p className="text-body text-softGray">No payments recorded yet.</p>
             ) : (
               <ul className="divide-y divide-border-soft">
                 {payments.map((payment) => (
                   <li
-                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    className="flex items-center justify-between gap-3 py-2.5 text-body"
                     key={payment._id}
                   >
                     <span className="min-w-0">
                       <span className="block font-medium capitalize text-mainBlack">
                         {payment.provider} · {payment.status}
                       </span>
-                      <span className="block truncate text-xs text-softGray">
+                      <span className="block truncate text-micro text-softGray">
                         {payment.reference}
-                        {payment.paidAt ? ` · ${formatDate(payment.paidAt)}` : ""}
+                        {payment.paidAt
+                          ? ` · ${formatDate(payment.paidAt)}`
+                          : ""}
                       </span>
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums">
@@ -308,54 +325,65 @@ export default function InvoiceDetail() {
             )}
           </section>
 
-          <section className="space-y-3 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <h2 className="font-semibold text-mainBlack">Timeline</h2>
             {timeline.length === 0 ? (
-              <p className="text-sm text-softGray">No events recorded yet.</p>
+              <p className="text-body text-softGray">No events recorded yet.</p>
             ) : (
-              <ol className="relative space-y-4 border-l border-border-soft pl-5">
-                {timeline.map((event, index) => (
-                  <li
-                    className="relative"
-                    key={`${event.type}-${event.createdAt}-${index}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`absolute -left-[1.4rem] top-1.5 size-2.5 rounded-full ${
-                        event.type === "paid"
-                          ? "bg-status-healthy"
-                          : event.type === "void"
-                            ? "bg-status-out"
-                            : "bg-mainGreen"
-                      }`}
-                    />
-                    <p className="text-sm text-mainBlack">
-                      {event.message}
-                      {event.amountKobo != null &&
-                        ` · ${formatKobo(event.amountKobo)}`}
-                    </p>
-                    <p className="text-xs text-softGray">
-                      {formatDate(event.createdAt)}
-                    </p>
-                  </li>
-                ))}
+              <ol className="space-y-0">
+                {timeline.map((event, index) => {
+                  const isLast = index === timeline.length - 1;
+                  return (
+                    <li
+                      className="relative pl-6"
+                      key={`${event.type}-${event.createdAt}-${index}`}
+                    >
+                      {!isLast && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-0 left-1 w-0.5 bg-mainGreen/20"
+                        />
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute left-0 top-1 z-10 size-2.5 rounded-full ring-4 ring-card ${
+                          event.type === "paid"
+                            ? "bg-status-healthy"
+                            : event.type === "void"
+                              ? "bg-status-out"
+                              : "bg-mainGreen"
+                        }`}
+                      />
+                      <div className={isLast ? "" : "pb-4"}>
+                        <p className="text-body text-mainBlack">
+                          {event.message}
+                          {event.amountKobo != null &&
+                            ` · ${formatKobo(event.amountKobo)}`}
+                        </p>
+                        <p className="text-micro text-softGray">
+                          {formatDate(event.createdAt)}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </section>
         </div>
 
-        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-          <section className="space-y-3 rounded-3xl border border-border-soft bg-white p-5">
+        <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:self-start">
+          <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">
             <h2 className="font-semibold text-mainBlack">Customer link</h2>
-            <p className="text-xs text-softGray">
+            <p className="text-micro text-softGray">
               Anyone with this link can view the bill and pay. No login needed.
             </p>
-            <p className="truncate rounded-xl bg-surface-subtle px-3 py-2 text-xs text-mainBlack">
+            <p className="truncate rounded-xl bg-surface-subtle px-3 py-2 text-micro text-mainBlack">
               {payUrl}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
-                className="h-10 flex-1 rounded-full px-3 text-xs"
+                className="h-10 flex-1 rounded-full px-3 text-micro"
                 onClick={copyLink}
                 type="button"
                 variant="outline"
@@ -364,7 +392,8 @@ export default function InvoiceDetail() {
                 Copy
               </Button>
               <Button
-                className="h-10 flex-1 rounded-full bg-mainGreen px-3 text-xs text-white hover:bg-mainGreen/90"
+                className="h-10 flex-1 rounded-full bg-mainGreen px-3 text-micro text-white hover:bg-mainGreen/90"
+                nativeButton={false}
                 render={
                   <a href={whatsappUrl} rel="noreferrer" target="_blank" />
                 }
@@ -374,7 +403,7 @@ export default function InvoiceDetail() {
               </Button>
             </div>
             <Button
-              className="h-9 w-full rounded-full text-xs"
+              className="h-9 w-full rounded-full text-micro"
               disabled={rotateToken.isPending}
               onClick={() =>
                 rotateToken.mutate(invoice._id, {
@@ -390,12 +419,12 @@ export default function InvoiceDetail() {
           </section>
 
           {isOpen && (
-            <section className="space-y-3 rounded-3xl border border-border-soft bg-white p-5">
+            <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">
               <h2 className="font-semibold text-mainBlack">Record a payment</h2>
-              <p className="text-xs text-softGray">
-                For cash or a transfer you confirmed yourself. Card and
-                transfer payments from the customer link are recorded
-                automatically.
+              <p className="text-micro text-softGray">
+                For cash or a transfer you confirmed yourself. Card and transfer
+                payments from the customer link are recorded automatically.
+                Only confirm after the money is in your bank account.
               </p>
               <form
                 className="space-y-3"
@@ -522,7 +551,7 @@ function InvoiceDetailSkeleton() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.9fr)]">
         <div className="space-y-5">
-          <div className="space-y-5 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-5 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Skeleton className="h-3.5 w-28" />
@@ -549,7 +578,10 @@ function InvoiceDetailSkeleton() {
 
             <div className="space-y-3 rounded-2xl border border-border-soft p-4">
               {Array.from({ length: 3 }, (_, index) => (
-                <div className="flex items-center justify-between gap-3" key={index}>
+                <div
+                  className="flex items-center justify-between gap-3"
+                  key={index}
+                >
                   <div className="space-y-1.5">
                     <Skeleton className="h-3.5 w-32 max-w-full" />
                     <Skeleton className="h-3 w-24" />
@@ -561,7 +593,10 @@ function InvoiceDetailSkeleton() {
 
             <div className="ml-auto max-w-xs space-y-2">
               {Array.from({ length: 4 }, (_, index) => (
-                <div className="flex items-center justify-between gap-3" key={index}>
+                <div
+                  className="flex items-center justify-between gap-3"
+                  key={index}
+                >
                   <Skeleton className="h-3 w-20" />
                   <Skeleton className="h-3 w-16" />
                 </div>
@@ -569,13 +604,13 @@ function InvoiceDetailSkeleton() {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-4 w-24" />
             <Skeleton className="h-3 w-full" />
             <Skeleton className="h-3 w-3/4" />
           </div>
 
-          <div className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+          <div className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <Skeleton className="h-4 w-24" />
             {Array.from({ length: 2 }, (_, index) => (
               <div className="flex gap-3" key={index}>
@@ -590,7 +625,7 @@ function InvoiceDetailSkeleton() {
         </div>
 
         <aside className="space-y-5">
-          <div className="space-y-3 rounded-3xl border border-border-soft bg-white p-5">
+          <div className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-3 w-full" />
             <Skeleton className="h-9 w-full rounded-xl" />
@@ -601,7 +636,7 @@ function InvoiceDetailSkeleton() {
             <Skeleton className="h-9 w-full rounded-full" />
           </div>
 
-          <div className="space-y-3 rounded-3xl border border-border-soft bg-white p-5">
+          <div className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">
             <Skeleton className="h-4 w-32" />
             {Array.from({ length: 3 }, (_, index) => (
               <Skeleton className="h-11 w-full rounded-xl" key={index} />

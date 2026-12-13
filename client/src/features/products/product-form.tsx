@@ -26,7 +26,9 @@ import {
   type VariantAxisDraft,
 } from "@/features/products/variants";
 import { api } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { formatKobo, queryClient } from "@/lib/utils";
+import { getSessionQuery } from "@/middlewares/auth";
 import {
   createProductSchema,
   MAX_PRODUCT_IMAGES,
@@ -57,6 +59,7 @@ type VariantDraft = {
   retailPrice: string;
   semiWholesalePrice: string;
   bulkImporterPrice: string;
+  costPrice: string;
   priceBreaks: Array<{ minimumQuantity: string; unitPrice: string }>;
   stock: Record<string, string>;
   damaged: Record<string, string>;
@@ -76,6 +79,10 @@ const toVariantDraft = (variant: ProductVariant): VariantDraft => ({
   bulkImporterPrice: variant.prices.bulkImporterPriceKobo
     ? String(variant.prices.bulkImporterPriceKobo / 100)
     : "",
+  costPrice:
+    variant.costPriceKobo !== undefined
+      ? String(variant.costPriceKobo / 100)
+      : "",
   priceBreaks: variant.priceBreaks.map((priceBreak) => ({
     minimumQuantity: String(priceBreak.minimumQuantity),
     unitPrice: String(priceBreak.unitPriceKobo / 100),
@@ -245,6 +252,10 @@ export default function ProductForm({
           semiWholesalePrice:
             product.prices.semiWholesalePriceKobo / 100,
           bulkImporterPrice: product.prices.bulkImporterPriceKobo / 100,
+          costPrice:
+            product.costPriceKobo !== undefined
+              ? product.costPriceKobo / 100
+              : undefined,
           priceBreaks: product.priceBreaks.map((priceBreak) => ({
             minimumQuantity: priceBreak.minimumQuantity,
             unitPrice: priceBreak.unitPriceKobo / 100,
@@ -265,6 +276,9 @@ export default function ProductForm({
     queryKey: ["tenant-stores"],
     queryFn: () => api.get<StoreListResponse["body"]>("/stores"),
   });
+  const sessionQuery = useQuery(getSessionQuery());
+  // Cost and margin are owner/manager information; the server omits them for staff.
+  const canSeeCost = sessionQuery.data?.tenantRole !== "staff";
   const stores = storesQuery.data?.body ?? [];
   const updateProductMutation = useUpdateProduct();
 
@@ -304,6 +318,11 @@ export default function ProductForm({
 
       toast.success(response.message);
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      track("product_created", {
+        hasVariants,
+        hasCost: variables.data.costPriceKobo !== undefined,
+      });
       if (variables.action === "saveAndAddAnother") {
         reset({ priceBreaks: [] });
         setStockQuantities({});
@@ -361,6 +380,9 @@ export default function ProductForm({
                 ? toKobo(variant.bulkImporterPrice)
                 : undefined,
             },
+            ...(variant.costPrice
+              ? { costPriceKobo: toKobo(variant.costPrice) }
+              : {}),
             priceBreaks: variant.priceBreaks.map((priceBreak) => ({
               minimumQuantity: Number(priceBreak.minimumQuantity),
               unitPriceKobo: toKobo(priceBreak.unitPrice),
@@ -404,6 +426,9 @@ export default function ProductForm({
           variantAxes: parsedVariants.data.variantAxes,
           variants: parsedVariants.data.variants,
           reorderPoints: reorderPointPayload,
+          ...(data.costPrice !== undefined && {
+            costPriceKobo: toKobo(data.costPrice),
+          }),
         };
 
         if (product) {
@@ -465,6 +490,7 @@ export default function ProductForm({
       retailPrice: retail,
       semiWholesalePrice,
       bulkImporterPrice,
+      costPrice,
       priceBreaks,
       ...productDetails
     } = parsedRequest.data;
@@ -484,6 +510,9 @@ export default function ProductForm({
             ? undefined
             : toKobo(bulkImporterPrice),
       },
+      ...(costPrice !== undefined && {
+        costPriceKobo: toKobo(costPrice),
+      }),
       priceBreaks: priceBreaks.map((priceBreak) => ({
         minimumQuantity: priceBreak.minimumQuantity,
         unitPriceKobo: toKobo(priceBreak.unitPrice),
@@ -603,6 +632,7 @@ export default function ProductForm({
           retailPrice: "",
           semiWholesalePrice: "",
           bulkImporterPrice: "",
+          costPrice: "",
           priceBreaks: [],
           stock: {},
           damaged: {},
@@ -793,10 +823,10 @@ export default function ProductForm({
     <>
       {!isDashboard && (
         <>
-          <h1 className="text-[2.5rem] leading-tight font-bold lg:text-[3.375rem]">
+          <h1 className="text-display leading-tight font-semibold lg:text-display-lg">
             Add your best seller
           </h1>
-          <p className="mt-2 text-base font-medium text-softGray lg:text-lg">
+          <p className="mt-2 text-body-lg font-medium text-ink-500 lg:text-title">
             Add a product with the prices and opening stock for your locations.
           </p>
         </>
@@ -815,7 +845,7 @@ export default function ProductForm({
           }
         >
           <div className="space-y-5">
-            <section className="space-y-5 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+            <section className="space-y-5 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
               <h2 className="text-base font-semibold text-mainBlack">
                 Product details
               </h2>
@@ -882,7 +912,7 @@ export default function ProductForm({
                       />
                       <Button
                         aria-label={`Remove product photo ${index + 1}`}
-                        className="absolute -right-2 -top-2 size-11 rounded-full border bg-white shadow-sm"
+                        className="absolute -right-2 -top-2 size-11 rounded-full border bg-card shadow-sm"
                         disabled={isSaving}
                         onClick={() =>
                           setExistingImages((current) =>
@@ -908,7 +938,7 @@ export default function ProductForm({
                       />
                       <Button
                         aria-label={`Remove new product photo ${index + 1}`}
-                        className="absolute -right-2 -top-2 size-11 rounded-full border bg-white shadow-sm"
+                        className="absolute -right-2 -top-2 size-11 rounded-full border bg-card shadow-sm"
                         disabled={isSaving}
                         onClick={() => removeSelectedImage(index)}
                         type="button"
@@ -946,7 +976,7 @@ export default function ProductForm({
               </div>
             </section>
 
-            <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+            <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
               <div className="flex flex-col gap-3 sm:items-start sm:justify-between">
                 <div>
                   <h2 className="font-semibold text-mainBlack">Variants</h2>
@@ -986,7 +1016,7 @@ export default function ProductForm({
                           </Label>
                           <Input
                             aria-label={`Variant option ${index + 1} name`}
-                            className="h-11 rounded-xl border-border-soft bg-white"
+                            className="h-11 rounded-xl border-border-soft bg-card"
                             disabled={isSaving}
                             id={`axis-${index}-name`}
                             onChange={(event) => {
@@ -1012,7 +1042,7 @@ export default function ProductForm({
                           </Label>
                           <Input
                             aria-label={`Variant option ${index + 1} values`}
-                            className="h-11 rounded-xl border-border-soft bg-white"
+                            className="h-11 rounded-xl border-border-soft bg-card"
                             disabled={isSaving}
                             id={`axis-${index}-values`}
                             onChange={(event) => {
@@ -1103,7 +1133,7 @@ export default function ProductForm({
                               </Label>
                               <Input
                                 aria-label={`Retail price for ${variant.key}`}
-                                className="h-11 rounded-xl border-border-soft bg-white"
+                                className="h-11 rounded-xl border-border-soft bg-card"
                                 id={`variant-${variantIndex}-retail`}
                                 inputMode="decimal"
                                 onChange={(event) =>
@@ -1125,7 +1155,7 @@ export default function ProductForm({
                               </Label>
                               <Input
                                 aria-label={`Semi-wholesale price for ${variant.key}`}
-                                className="h-11 rounded-xl border-border-soft bg-white"
+                                className="h-11 rounded-xl border-border-soft bg-card"
                                 id={`variant-${variantIndex}-semi`}
                                 inputMode="decimal"
                                 onChange={(event) =>
@@ -1148,7 +1178,7 @@ export default function ProductForm({
                               </Label>
                               <Input
                                 aria-label={`Bulk importer price for ${variant.key}`}
-                                className="h-11 rounded-xl border-border-soft bg-white"
+                                className="h-11 rounded-xl border-border-soft bg-card"
                                 id={`variant-${variantIndex}-bulk`}
                                 inputMode="decimal"
                                 onChange={(event) =>
@@ -1162,6 +1192,30 @@ export default function ProductForm({
                                 value={variant.bulkImporterPrice}
                               />
                             </div>
+                            {canSeeCost && (
+                              <div>
+                                <Label
+                                  className="mb-1.5"
+                                  htmlFor={`variant-${variantIndex}-cost`}
+                                >
+                                  Cost (₦)
+                                </Label>
+                                <Input
+                                  aria-label={`Cost price for ${variant.key}`}
+                                  className="h-11 rounded-xl border-border-soft bg-card"
+                                  id={`variant-${variantIndex}-cost`}
+                                  inputMode="decimal"
+                                  onChange={(event) =>
+                                    updateVariant(variant.key, {
+                                      costPrice: event.currentTarget.value,
+                                    })
+                                  }
+                                  placeholder="Uses product cost"
+                                  type="number"
+                                  value={variant.costPrice}
+                                />
+                              </div>
+                            )}
                           </div>
 
                           <div>
@@ -1173,7 +1227,7 @@ export default function ProductForm({
                             </Label>
                             <Input
                               aria-label={`SKU for ${variant.key}`}
-                              className="h-11 rounded-xl border-border-soft bg-white"
+                              className="h-11 rounded-xl border-border-soft bg-card"
                               id={`variant-${variantIndex}-sku`}
                               onChange={(event) =>
                                 updateVariant(variant.key, {
@@ -1191,7 +1245,7 @@ export default function ProductForm({
                             <div className="grid gap-2 sm:grid-cols-2">
                               {stores.map((store) => (
                                 <div
-                                  className="flex items-center justify-between gap-2 rounded-xl border border-border-soft px-3 py-2 text-sm"
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-soft px-3 py-2 text-sm"
                                   key={store._id}
                                 >
                                   <span className="min-w-0 truncate">
@@ -1331,7 +1385,7 @@ export default function ProductForm({
                                   />
                                   <Button
                                     aria-label={`Remove photo for ${variant.key}`}
-                                    className="absolute -right-2 -top-2 size-9 rounded-full border bg-white"
+                                    className="absolute -right-2 -top-2 size-9 rounded-full border bg-card"
                                     onClick={() =>
                                       removeExistingVariantImage(
                                         variant.key,
@@ -1354,7 +1408,7 @@ export default function ProductForm({
                                   />
                                   <Button
                                     aria-label={`Remove new photo ${index + 1} for ${variant.key}`}
-                                    className="absolute -right-2 -top-2 size-9 rounded-full border bg-white"
+                                    className="absolute -right-2 -top-2 size-9 rounded-full border bg-card"
                                     onClick={() => removeVariantImage(variant.key, index)}
                                     type="button"
                                     variant="outline"
@@ -1388,7 +1442,7 @@ export default function ProductForm({
 
             {!hasVariants && (
             <>
-            <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+            <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
               <div>
                 <h2 className="font-semibold text-mainBlack">
                   Prices per {sellingUnit ?? "unit"}
@@ -1437,7 +1491,7 @@ export default function ProductForm({
               </div>
             </section>
 
-            <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+            <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
               <div>
                 <h2 className="font-semibold text-mainBlack">
                   Quantity price breaks
@@ -1510,7 +1564,7 @@ export default function ProductForm({
               )}
             </section>
 
-            <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+            <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
               <div>
                 <h2 className="font-semibold text-mainBlack">
                   {isEditing ? "Current stock" : "Opening stock"}
@@ -1673,13 +1727,40 @@ export default function ProductForm({
             </>
             )}
 
+            {canSeeCost && (
+              <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
+                <div>
+                  <h2 className="font-semibold text-mainBlack">
+                    Cost and profit
+                  </h2>
+                  <p className="mt-1 text-sm text-softGray">
+                    What this product costs you. Profit is each selling price
+                    minus this cost; a variant can override it.
+                  </p>
+                </div>
+                <FormBox
+                  label={`Cost per ${sellingUnit ?? "unit"} (₦)`}
+                  type="number"
+                  placeholder="What it costs you"
+                  id={`${mode}-cost-price`}
+                  register={register}
+                  registerOptions={{
+                    setValueAs: (value) =>
+                      value === "" ? undefined : Number(value),
+                  }}
+                  errors={errors.costPrice}
+                  name="costPrice"
+                />
+              </section>
+            )}
+
             {!isDashboard && (
               <div className="flex flex-col-reverse items-center justify-between gap-3 sm:flex-row">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={isSaving}
-                  className="h-12 w-full rounded-full bg-white text-base text-black sm:w-36.75"
+                  className="h-12 w-full rounded-full bg-card text-base text-black sm:w-36.75"
                   onClick={skipProductSetup}
                 >
                   Skip for now
@@ -1706,13 +1787,13 @@ export default function ProductForm({
             <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
               <section
                 aria-label="Product preview"
-                className="overflow-hidden rounded-3xl border border-border-soft bg-white"
+                className="overflow-hidden rounded-2xl border border-border-soft bg-card"
               >
-                <div className="grid aspect-4/3 place-items-center bg-surface-subtle">
+                <div className="relative grid aspect-4/3 place-items-center overflow-hidden bg-surface-subtle">
                   {previewImage ? (
                     <img
                       alt=""
-                      className="size-full object-cover"
+                      className="absolute inset-0 size-full object-cover"
                       src={previewImage}
                     />
                   ) : (
@@ -1723,18 +1804,18 @@ export default function ProductForm({
                     />
                   )}
                 </div>
-                <div className="min-h-32 bg-mainBlack p-4 text-white">
+                <div className="min-h-32 bg-ink-950 p-4 text-white">
                   <div className="mb-4 h-2 w-4/5 rounded-full bg-white/90" />
                   <div className="flex items-end justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-lg font-semibold">
+                      <p className="truncate text-title font-semibold">
                         {name || "Product name"}
                       </p>
-                      <p className="mt-1 truncate text-sm text-white/70">
+                      <p className="mt-1 truncate text-body text-white/70">
                         {category || "Fill in the form to see it here"}
                       </p>
                     </div>
-                    <p className="shrink-0 text-right text-xs text-white/70">
+                    <p className="shrink-0 text-right text-micro text-white/70">
                       {previewPrice ?? "₦—"}
                       <span className="block">per {sellingUnit || "unit"}</span>
                     </p>
@@ -1742,7 +1823,7 @@ export default function ProductForm({
                 </div>
               </section>
 
-              <section className="relative isolate overflow-hidden rounded-3xl bg-brand-forest p-5 text-white">
+              <section className="relative isolate overflow-hidden rounded-2xl bg-brand-forest p-5 text-white">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute -right-10 -top-14 -z-10 size-44 rounded-full border border-white/10"
@@ -1776,7 +1857,7 @@ export default function ProductForm({
                 {isEditing ? (
                   onCancel && (
                     <Button
-                      className="h-12 w-full rounded-full border border-mainGreen bg-white text-base text-mainGreen hover:bg-mainGreen/5"
+                      className="h-12 w-full rounded-full border border-mainGreen bg-card text-base text-mainGreen hover:bg-mainGreen/5"
                       disabled={isSaving}
                       onClick={onCancel}
                       type="button"
@@ -1787,7 +1868,7 @@ export default function ProductForm({
                   )
                 ) : (
                   <ActionBtn
-                    className="h-12 w-full rounded-full border border-mainGreen bg-white text-base text-mainGreen hover:bg-mainGreen/5"
+                    className="h-12 w-full rounded-full border border-mainGreen bg-card text-base text-mainGreen hover:bg-mainGreen/5"
                     disabled={
                       storesQuery.isPending ||
                       storesQuery.isError ||

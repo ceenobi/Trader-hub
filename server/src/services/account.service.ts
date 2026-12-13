@@ -1,19 +1,25 @@
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import logger from "../config/logger.js";
+import { authDb } from "../config/auth.js";
 import { verifyPassword } from "../libs/password.js";
 import {
   destroyTenantSessions,
   destroyUserSessions,
 } from "../libs/session.js";
 import EmailQueue from "../models/email.model.js";
+import authUserModel from "../models/auth-user.model.js";
+import customerModel from "../models/customer.model.js";
+import invitationModel from "../models/invitation.model.js";
+import invoiceModel from "../models/invoice.model.js";
+import memberModel from "../models/member.model.js";
+import notificationModel from "../models/notification.model.js";
+import paymentModel from "../models/payment.model.js";
 import productModel from "../models/product.model.js";
 import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel from "../models/store.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
 import subscriptionModel from "../models/subscription.model.js";
-import tenantInviteModel from "../models/tenant-invite.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -29,6 +35,9 @@ type ExportAccountResult =
         products: unknown[];
         stockTransfers: unknown[];
         invites: unknown[];
+        customers: unknown[];
+        invoices: unknown[];
+        payments: unknown[];
         subscription: unknown;
         subscriptionPayments: unknown[];
       };
@@ -36,6 +45,16 @@ type ExportAccountResult =
   | ServiceError;
 
 type DeleteAccountResult = { success: true; message: string } | ServiceError;
+
+const deleteAuthUsers = async (userIds: string[]): Promise<void> => {
+  const objectIds = userIds.map((id) => new Types.ObjectId(id));
+  await Promise.all([
+    authDb.collection("account").deleteMany({ userId: { $in: userIds } }),
+    authDb.collection("session").deleteMany({ userId: { $in: userIds } }),
+    authDb.collection("member").deleteMany({ userId: { $in: userIds } }),
+    authDb.collection("user").deleteMany({ _id: { $in: objectIds } }),
+  ]);
+};
 
 /**
  * Delete every record owned by a tenant, including its users and queued mail.
@@ -48,27 +67,35 @@ type DeleteAccountResult = { success: true; message: string } | ServiceError;
 export const deleteTenantData = async (
   tenantId: Types.ObjectId,
 ): Promise<{ deletedUsers: number }> => {
-  const [memberEmails, inviteEmails, memberIds] = await Promise.all([
-    userModel.distinct("email", { tenantId }),
-    tenantInviteModel.distinct("email", { tenant: tenantId }),
-    userModel.distinct("_id", { tenantId }),
+  const tenantKey = tenantId.toString();
+  const members = await memberModel
+    .find({ organizationId: tenantKey })
+    .select("userId")
+    .lean();
+  const memberIds = members.map((member) => member.userId.toString());
+  const [memberEmails, inviteEmails] = await Promise.all([
+    authUserModel.distinct("email", {
+      _id: { $in: memberIds.map((id) => new Types.ObjectId(id)) },
+    }),
+    invitationModel.distinct("email", { organizationId: tenantKey }),
   ]);
 
   await Promise.all([
     storeModel.deleteMany({ tenantId }),
     productModel.deleteMany({ tenantId }),
     stockTransferModel.deleteMany({ tenantId }),
-    tenantInviteModel.deleteMany({ tenant: tenantId }),
+    invitationModel.deleteMany({ organizationId: tenantKey }),
     subscriptionModel.deleteMany({ tenant: tenantId }),
     subscriptionPaymentModel.deleteMany({ tenant: tenantId }),
+    notificationModel.deleteMany({ tenantId }),
     EmailQueue.deleteMany({
       to: { $in: [...memberEmails, ...inviteEmails] },
     }),
-    userModel.deleteMany({ tenantId }),
-    destroyTenantSessions(
-      tenantId.toString(),
-      memberIds.map((id) => id.toString()),
-    ),
+    destroyTenantSessions(tenantKey, memberIds),
+    deleteAuthUsers(memberIds),
+    authDb
+      .collection("organization")
+      .deleteOne({ _id: new Types.ObjectId(tenantKey) }),
   ]);
 
   await tenantModel.deleteOne({ _id: tenantId });
@@ -79,38 +106,30 @@ export const deleteTenantData = async (
 export const deleteUserOnly = async (user: {
   _id: Types.ObjectId;
   email: string;
-  tenantId: Types.ObjectId;
 }): Promise<void> => {
   await Promise.all([
-    userModel.deleteOne({ _id: user._id }),
-    tenantInviteModel.deleteMany({
-      tenant: user.tenantId,
-      email: user.email.toLowerCase(),
-    }),
+    invitationModel.deleteMany({ email: user.email.toLowerCase() }),
     EmailQueue.deleteMany({ to: user.email }),
     destroyUserSessions(user._id.toString()),
+    deleteAuthUsers([user._id.toString()]),
   ]);
 };
 
 export const exportAccountService = async (
   userId: string,
 ): Promise<ExportAccountResult> => {
-  const user = await userModel
-    .findById(userId)
-    .select(
-      "-password -otp -otpLastSentAt -accountNoticeSentAt -resetPasswordToken -resetPasswordExpiresAt -failedLoginAttempts -lockoutUntil",
-    )
-    .lean();
+  const user = await authUserModel.findById(userId).lean();
 
   if (!user) {
     return { success: false, status: 404, message: "User not found" };
   }
 
   const exportedAt = new Date().toISOString();
+  const member = await memberModel.findOne({ userId }).lean();
 
   // A removed member may take their own account record with them, but must not
   // receive the business's products, team, invitations, or billing history.
-  if (user.membershipStatus !== "active") {
+  if (!member || member.status !== "active") {
     return {
       success: true,
       data: {
@@ -122,47 +141,55 @@ export const exportAccountService = async (
         products: [],
         stockTransfers: [],
         invites: [],
+        customers: [],
+        invoices: [],
+        payments: [],
         subscription: null,
         subscriptionPayments: [],
       },
     };
   }
 
-  const tenantId = user.tenantId;
+  const tenantId = new Types.ObjectId(member.organizationId);
   // Match the existing route permissions: owners/managers can see the team and
   // invitations, but only owners can see payment records.
-  const canSeeTeam =
-    user.tenantRole === "owner" || user.tenantRole === "manager";
-  const canSeeBilling = user.tenantRole === "owner";
+  const canSeeTeam = member.role === "owner" || member.role === "manager";
+  const canSeeBilling = member.role === "owner";
+
+  const teamMembers = canSeeTeam
+    ? await memberModel.find({ organizationId: member.organizationId }).lean()
+    : [];
+  const teamUserIds = teamMembers.map((row) => new Types.ObjectId(row.userId));
 
   const [
     business,
-    teamMembers,
+    teamUsers,
     stores,
     products,
     stockTransfers,
     invites,
     subscription,
     subscriptionPayments,
+    customers,
+    invoices,
+    payments,
   ] = await Promise.all([
     tenantModel
       .findById(tenantId)
       .select("name owner isActive createdAt updatedAt")
       .lean(),
-    canSeeTeam
-      ? userModel
-          .find({ tenantId })
-          .select(
-            "name email phone role tenantRole membershipStatus emailVerified lastLoginAt createdAt",
-          )
+    teamUserIds.length > 0
+      ? authUserModel
+          .find({ _id: { $in: teamUserIds } })
+          .select("name email phone role emailVerified lastLoginAt createdAt")
           .lean()
       : Promise.resolve([]),
     storeModel.find({ tenantId }).lean(),
     productModel.find({ tenantId }).lean(),
     stockTransferModel.find({ tenantId }).lean(),
     canSeeTeam
-      ? tenantInviteModel
-          .find({ tenant: tenantId })
+      ? invitationModel
+          .find({ organizationId: member.organizationId })
           .select("email role status expiresAt acceptedAt createdAt")
           .lean()
       : Promise.resolve([]),
@@ -180,6 +207,9 @@ export const exportAccountService = async (
           )
           .lean()
       : Promise.resolve([]),
+    customerModel.find({ tenantId }).lean(),
+    invoiceModel.find({ tenantId }).lean(),
+    paymentModel.find({ tenantId }).lean(),
   ]);
 
   return {
@@ -188,11 +218,19 @@ export const exportAccountService = async (
       exportedAt,
       account: user,
       business,
-      teamMembers,
+      teamMembers: teamMembers.map((row) => ({
+        ...row,
+        user: teamUsers.find(
+          (teamUser) => teamUser._id.toString() === row.userId.toString(),
+        ),
+      })),
       stores,
       products,
       stockTransfers,
       invites,
+      customers,
+      invoices,
+      payments,
       subscription,
       subscriptionPayments,
     },
@@ -203,13 +241,18 @@ export const deleteAccountService = async (
   userId: string,
   password: string,
 ): Promise<DeleteAccountResult> => {
-  const user = await userModel.findById(userId).select("+password");
-
+  const user = await authUserModel.findById(userId).lean();
   if (!user) {
     return { success: false, status: 404, message: "User not found" };
   }
 
-  const passwordMatches = await verifyPassword(password, user.password);
+  const account = await authDb.collection("account").findOne({
+    userId,
+    providerId: "credential",
+  });
+  const passwordMatches = account?.password
+    ? await verifyPassword(password, account.password as string)
+    : false;
   if (!passwordMatches) {
     return {
       success: false,
@@ -218,11 +261,12 @@ export const deleteAccountService = async (
     };
   }
 
-  if (user.tenantRole === "owner") {
-    const otherActiveMembers = await userModel.countDocuments({
-      tenantId: user.tenantId,
-      _id: { $ne: user._id },
-      membershipStatus: "active",
+  const member = await memberModel.findOne({ userId }).lean();
+  if (member?.role === "owner") {
+    const otherActiveMembers = await memberModel.countDocuments({
+      organizationId: member.organizationId,
+      userId: { $ne: userId },
+      status: "active",
     });
 
     if (otherActiveMembers > 0) {
@@ -234,21 +278,14 @@ export const deleteAccountService = async (
       };
     }
 
-    await deleteTenantData(user.tenantId);
+    await deleteTenantData(new Types.ObjectId(member.organizationId));
     logger.info(
-      { userId: user._id, tenantId: user.tenantId },
+      { userId, tenantId: member.organizationId },
       "Owner account and tenant deleted",
     );
   } else {
-    await deleteUserOnly({
-      _id: user._id,
-      email: user.email,
-      tenantId: user.tenantId,
-    });
-    logger.info(
-      { userId: user._id, tenantId: user.tenantId },
-      "Team member account deleted",
-    );
+    await deleteUserOnly({ _id: user._id, email: user.email });
+    logger.info({ userId }, "Team member account deleted");
   }
 
   await destroyUserSessions(userId);

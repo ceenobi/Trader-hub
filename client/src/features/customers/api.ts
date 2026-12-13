@@ -5,6 +5,7 @@ import type {
   CustomerDetailResponse,
   CustomerListResponse,
   CustomerResponse,
+  ReceivablesAgingResponse,
 } from "@/types";
 
 export type CustomerFormValues = {
@@ -46,6 +47,17 @@ export const getCustomersQuery = (params: CustomerListParams = {}) =>
 
 export const useCustomers = (params: CustomerListParams = {}) =>
   useQuery(getCustomersQuery(params));
+
+/** How old the money customers owe is: current, 1-30, 31-60, 60+ days. */
+export const getReceivablesAgingQuery = () =>
+  queryOptions({
+    queryKey: ["customers", "aging"],
+    queryFn: () =>
+      api.get<ReceivablesAgingResponse["body"]>("/customers/aging"),
+    staleTime: 60 * 1000,
+  });
+
+export const useReceivablesAging = () => useQuery(getReceivablesAgingQuery());
 
 export const getCustomerQuery = (customerId: string) =>
   queryOptions({

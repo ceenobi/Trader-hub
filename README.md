@@ -26,7 +26,8 @@ Router + Vite single-page app.
 - npm
 - A MongoDB database (Atlas or local)
 - Optional integrations: Cloudinary (product images), Brevo (email), Paystack
-  (subscriptions), Memcached (response cache)
+  (subscriptions and invoice payments), Upstash Redis (shared rate limits and
+  response cache)
 
 ## Getting started
 
@@ -34,7 +35,7 @@ Router + Vite single-page app.
 
 ```sh
 cd server
-cp .env.example .env   # fill in MONGO_URI, DB_NAME, SESSION_SECRET, CRON_SECRET, ...
+cp .env.example .env   # fill in MONGO_URI, DB_NAME, INVOICE_TOKEN_SECRET, CRON_SECRET, ...
 npm install
 npm run dev            # http://localhost:3800
 ```
@@ -54,10 +55,12 @@ links point at the dev client.
 
 `server/.env.example` documents every variable. Required by
 `server/src/config/keys.ts`: `MONGO_URI`, `NODE_ENV`, `DB_NAME`,
-`SESSION_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`,
-`PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_MONTHLY`, `PAYSTACK_PLAN_SIX_MONTHS` and
-`PAYSTACK_PLAN_ANNUAL`. `SESSION_MAX_AGE`, `EMAIL_OWNER`, `MEMCACHIER_*` and
-`CLOUDINARY_*` are optional. Never commit real environment files.
+`INVOICE_TOKEN_SECRET`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`,
+`CLIENT_URL`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_MONTHLY`,
+`PAYSTACK_PLAN_SIX_MONTHS` and `PAYSTACK_PLAN_ANNUAL`. `BETTER_AUTH_URL`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EMAIL_OWNER`, `UPSTASH_REDIS_*`,
+`PUBLIC_API_URL` and `CLOUDINARY_*` are optional. Never commit real environment
+files.
 
 ## Scripts
 
@@ -68,7 +71,6 @@ Server (`server/`):
 | `npm run dev` | Start with nodemon + tsx |
 | `npm test` | Focused unit tests (subscription, product, stock transfer, invoice, upload, payment, trial, password) |
 | `npx tsc --noEmit -p src/tsconfig.json` | Typecheck |
-| `npm run migrate:tenants` | Backfill multi-tenant ownership (run once on an existing DB) |
 | `npm run migrate:stock-conditions` | Backfill `condition` on legacy stock rows |
 | `npm run migrate:product-images` | Rebuild optimized Cloudinary URLs |
 

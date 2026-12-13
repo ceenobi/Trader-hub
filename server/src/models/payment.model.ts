@@ -17,6 +17,9 @@ export interface IPayment extends Document {
   status: PaymentStatus;
   channel?: string;
   paidAt?: Date;
+  /** Lease held by the delivery that is applying this payment. */
+  claimToken?: string;
+  claimExpiresAt?: Date;
   recordedBy?: mongoose.Types.ObjectId;
   note?: string;
   createdAt: Date;
@@ -47,6 +50,8 @@ const PaymentSchema = new Schema<IPayment>(
     },
     channel: { type: String, trim: true },
     paidAt: Date,
+    claimToken: { type: String, trim: true },
+    claimExpiresAt: Date,
     recordedBy: { type: Schema.Types.ObjectId, ref: "User" },
     note: { type: String, trim: true, maxlength: 280 },
   },

@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import type {} from "../types/express.js";
+import { fromNodeHeaders } from "better-auth/node";
 import {
   forgotPasswordService,
   getUserService,
@@ -9,6 +10,16 @@ import {
   resendOtpService,
   resetPasswordService,
   verifyEmailService,
+  updateUserProfileService,
+  listUserSessionsService,
+  revokeUserSessionService,
+  revokeOtherSessionsService,
+  enableTwoFactorService,
+  confirmTwoFactorService,
+  disableTwoFactorService,
+  verifyLoginTwoFactorService,
+  enableEmailTwoFactorService,
+  sendTwoFactorOtpService,
 } from "../services/auth.service.js";
 import {
   deleteAccountService,
@@ -19,8 +30,22 @@ import {
   sendErrorResponse,
   sendSuccessResponse,
 } from "../libs/response-handlers.js";
-import { regenerateSession, saveSession } from "../libs/session.js";
+import { forwardAuthCookies } from "../libs/session.js";
+import { auth } from "../config/auth.js";
+import { env } from "../config/keys.js";
 import type { AuthResponse } from "../types/auth.js";
+
+export const getAuthProvidersController = tryCatchFn(
+  async (_req: Request, res: Response) => {
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Auth providers retrieved.",
+      body: {
+        google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+      },
+    });
+  },
+);
 
 export const registerUserController = tryCatchFn(
   async (req: Request, res: Response) => {
@@ -41,21 +66,27 @@ export const registerUserController = tryCatchFn(
 
 export const loginUserController = tryCatchFn(
   async (req: Request, res: Response) => {
-    const result = await loginUserService(req.body);
+    const result = await loginUserService(
+      req.body,
+      fromNodeHeaders(req.headers),
+    );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }
 
-    await regenerateSession(req);
-    req.session.userId = result.user._id;
-    req.session.role = result.user.role;
-    req.session.tenantId = result.user.tenantId;
-    req.session.tenantRole = result.user.tenantRole;
-    await saveSession(req);
+    forwardAuthCookies(res, result.authResponse);
+
+    if (result.twoFactorRequired || !result.user) {
+      return sendSuccessResponse<AuthResponse["body"]>(res, 200, {
+        success: true,
+        message: result.message,
+        body: { twoFactorRequired: true },
+      });
+    }
 
     return sendSuccessResponse<AuthResponse["body"]>(res, 200, {
       success: true,
-      message: "Logged in successfully",
+      message: result.message,
       body: {
         user: {
           email: result.user.email,
@@ -75,19 +106,18 @@ export const verifyEmailController = tryCatchFn(
     const email = String(req.query.email ?? "").trim();
     const otp = String(req.body.otp ?? "").trim();
 
-    const result = await verifyEmailService(email, otp);
+    const result = await verifyEmailService(
+      email,
+      otp,
+      fromNodeHeaders(req.headers),
+    );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }
 
-    // Verifying the code proves control of the inbox, so sign the user in and
-    // let them continue straight to onboarding.
-    await regenerateSession(req);
-    req.session.userId = result.user._id;
-    req.session.role = result.user.role;
-    req.session.tenantId = result.user.tenantId;
-    req.session.tenantRole = result.user.tenantRole;
-    await saveSession(req);
+    // Verifying the code proves control of the inbox, so Better Auth signs the
+    // user in and the cookie is forwarded here.
+    forwardAuthCookies(res, result.authResponse);
 
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -206,9 +236,14 @@ export const deleteAccountController = tryCatchFn(
       return sendErrorResponse(res, result.status, result.message);
     }
 
-    await new Promise<void>((resolve) => {
-      req.session.destroy(() => resolve());
-    });
+    // The account (and its sessions) are gone; clear the browser cookie too.
+    const signOut = await auth.api
+      .signOut({
+        headers: fromNodeHeaders(req.headers),
+        asResponse: true,
+      })
+      .catch(() => null);
+    if (signOut) forwardAuthCookies(res, signOut);
 
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -220,20 +255,208 @@ export const deleteAccountController = tryCatchFn(
 
 export const logoutUserController = tryCatchFn(
   async (req: Request, res: Response) => {
-    await new Promise<void>((resolve, reject) => {
-      req.session.destroy((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve();
-      });
-    });
+    const signOut = await auth.api
+      .signOut({
+        headers: fromNodeHeaders(req.headers),
+        asResponse: true,
+      })
+      .catch(() => null);
+    if (signOut) forwardAuthCookies(res, signOut);
 
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Logout successful",
       body: { message: "Logout successful." },
+    });
+  },
+);
+
+const requireActor = (req: Request, res: Response) => {
+  const userId = req.session.userId;
+  if (!userId) {
+    sendErrorResponse(res, 401, "Access denied. Please log in.");
+    return null;
+  }
+  return { userId, headers: fromNodeHeaders(req.headers) };
+};
+
+export const updateProfileController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await updateUserProfileService({
+      userId: actor.userId,
+      name: req.body.name,
+      phone: req.body.phone,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Profile updated.",
+      body: result.user,
+    });
+  },
+);
+
+export const listSessionsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await listUserSessionsService(actor.headers);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Sessions retrieved.",
+      body: result.sessions,
+    });
+  },
+);
+
+export const revokeSessionController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await revokeUserSessionService({
+      headers: actor.headers,
+      sessionId: String(req.params.sessionId),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const revokeOtherSessionsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await revokeOtherSessionsService(actor.headers);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const enableTwoFactorController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await enableTwoFactorService({
+      headers: actor.headers,
+      password: req.body.password,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Scan the code, then confirm with a 6-digit code.",
+      body: { totpURI: result.totpURI, backupCodes: result.backupCodes },
+    });
+  },
+);
+
+export const confirmTwoFactorController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await confirmTwoFactorService({
+      headers: actor.headers,
+      code: req.body.code,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    forwardAuthCookies(res, result.authResponse);
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const disableTwoFactorController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await disableTwoFactorService({
+      headers: actor.headers,
+      password: req.body.password,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const verifyLoginTwoFactorController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const result = await verifyLoginTwoFactorService({
+      headers: fromNodeHeaders(req.headers),
+      code: req.body.code,
+      method: req.body.method,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    forwardAuthCookies(res, result.authResponse);
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const enableEmailTwoFactorController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
+    const result = await enableEmailTwoFactorService({
+      headers: actor.headers,
+      password: req.body.password,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const sendTwoFactorOtpController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const result = await sendTwoFactorOtpService(fromNodeHeaders(req.headers));
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
     });
   },
 );

@@ -173,6 +173,7 @@ export const invoiceTemplate = ({
   balanceKobo,
   dueDate,
   payLink,
+  bankAccount,
 }: {
   businessName: string;
   customerName: string;
@@ -181,6 +182,7 @@ export const invoiceTemplate = ({
   balanceKobo: number;
   dueDate?: Date;
   payLink: string;
+  bankAccount?: { bankName: string; accountNumber: string; accountName: string } | null;
 }) =>
   baseLayout(
     `Invoice ${invoiceNumber}`,
@@ -201,7 +203,17 @@ export const invoiceTemplate = ({
             : ""
         }
       </table>
-      <p style="margin:16px 0 0;">Open the link to see every item and pay online. You don’t need an account.</p>`,
+      <p style="margin:16px 0 0;">Open the link to see every item and pay online. You don’t need an account.</p>
+      ${
+        bankAccount
+          ? `<div style="margin:16px 0 0;padding:12px 14px;border:1px solid #eee;border-radius:12px;font-size:13px;">
+              <p style="margin:0;font-weight:600;">Or pay by bank transfer</p>
+              <p style="margin:6px 0 0;">${escapeHtml(bankAccount.bankName)} · ${escapeHtml(bankAccount.accountNumber)}</p>
+              <p style="margin:2px 0 0;color:#555;">${escapeHtml(bankAccount.accountName)}</p>
+              <p style="margin:6px 0 0;color:#555;">Use ${escapeHtml(invoiceNumber)} as the reference.</p>
+            </div>`
+          : ""
+      }`,
     payLink,
     "View and pay invoice",
     "If you have already paid, you can ignore this email. Contact the business if anything looks wrong.",
@@ -215,6 +227,7 @@ export const receiptTemplate = ({
   balanceKobo,
   paidAt,
   payLink,
+  logoUrl,
 }: {
   businessName: string;
   customerName: string;
@@ -223,11 +236,13 @@ export const receiptTemplate = ({
   balanceKobo: number;
   paidAt: Date;
   payLink: string;
+  logoUrl?: string;
 }) =>
   baseLayout(
     `Receipt for ${invoiceNumber}`,
     `Hello ${escapeHtml(customerName)},`,
-    `<p style="margin:0;">We received your payment for invoice <strong>${escapeHtml(invoiceNumber)}</strong> from <strong>${escapeHtml(businessName)}</strong>.</p>
+    `<p style="margin:0;"><strong>${escapeHtml(businessName)}</strong> received your payment for invoice <strong>${escapeHtml(invoiceNumber)}</strong>.</p>
+      ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" width="48" height="48" style="display:block;margin:16px 0 0;border-radius:8px;object-fit:contain;" />` : ""}
       <table role="presentation" width="100%" style="margin:16px 0 0;border-collapse:collapse;font-size:14px;">
         <tr>
           <td style="padding:8px 0;color:#555;">Amount paid</td>
@@ -250,4 +265,81 @@ export const receiptTemplate = ({
     payLink,
     "View invoice",
     "Keep this email as your receipt. Contact the business if anything looks wrong.",
+  );
+
+export const trialEndingTemplate = (
+  daysLeft: number,
+  planName: string,
+  billingLink: string,
+) =>
+  baseLayout(
+    "Your free trial is ending",
+    "Hello,",
+    `<p style="margin:0;">Your OjaHub free trial on the <strong>${escapeHtml(planName)}</strong> plan ends in <strong>${daysLeft} day${daysLeft === 1 ? "" : "s"}</strong>.</p>
+      <p style="margin:16px 0 0;">Choose a plan to keep adding products, customers, and invoices without interruption. Your data stays safe either way.</p>`,
+    billingLink,
+    "Choose a plan",
+    "You can still view your data after the trial; a plan is needed to add or change things.",
+  );
+
+export const trialEndedTemplate = (billingLink: string) =>
+  baseLayout(
+    "Your free trial has ended",
+    "Hello,",
+    `<p style="margin:0;">Your OjaHub trial is over. You can still view your products, customers, and invoices, but you cannot add or change anything until you choose a plan.</p>`,
+    billingLink,
+    "Choose a plan",
+  );
+
+export const dunningTemplate = (
+  attempt: number,
+  planName: string,
+  billingLink: string,
+) =>
+  baseLayout(
+    attempt <= 1
+      ? "We couldn't renew your plan"
+      : "Your OjaHub payment is still pending",
+    "Hello,",
+    `<p style="margin:0;">The payment for your OjaHub <strong>${escapeHtml(planName)}</strong> plan did not go through${attempt > 1 ? " again" : ""}.</p>
+      <p style="margin:16px 0 0;">Update your payment method to keep adding and changing stock. Nothing has been deleted - your data is safe.</p>`,
+    billingLink,
+    "Update payment",
+    `Reminder ${attempt}. If the payment keeps failing, paid access may end.`,
+  );
+
+export const invoiceReminderTemplate = ({
+  businessName,
+  customerName,
+  invoiceNumber,
+  balanceKobo,
+  dueDate,
+  payLink,
+}: {
+  businessName: string;
+  customerName: string;
+  invoiceNumber: string;
+  balanceKobo: number;
+  dueDate?: Date | null;
+  payLink: string;
+}) =>
+  baseLayout(
+    `Reminder: invoice ${invoiceNumber}`,
+    `Hello ${escapeHtml(customerName)},`,
+    `<p style="margin:0;">This is a friendly reminder that invoice <strong>${escapeHtml(invoiceNumber)}</strong> from <strong>${escapeHtml(businessName)}</strong> is still open.</p>
+      <table role="presentation" width="100%" style="margin:16px 0 0;border-collapse:collapse;font-size:14px;">
+        <tr>
+          <td style="padding:8px 0;color:#555;">Balance due</td>
+          <td align="right" style="padding:8px 0;font-weight:700;">${formatNaira(balanceKobo)}</td>
+        </tr>
+        ${
+          dueDate
+            ? `<tr><td style="padding:8px 0;color:#555;border-top:1px solid #eee;">Due</td><td align="right" style="padding:8px 0;border-top:1px solid #eee;">${dueDate.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}</td></tr>`
+            : ""
+        }
+      </table>
+      <p style="margin:16px 0 0;">If you have already paid, please ignore this message.</p>`,
+    payLink,
+    "View and pay invoice",
+    "No account is needed - the link opens your bill.",
   );

@@ -1,39 +1,40 @@
 import { Button } from "@/components/ui/button";
+import RoleBadge from "@/components/ui/role-badge";
+import NotificationsDialog from "@/features/notifications/notifications-dialog";
 import { cn } from "@/lib/utils";
-import type { IUser, TenantRole } from "@/types";
+import type { IUser } from "@/types";
 import type { UseMutationResult } from "@tanstack/react-query";
-import { Bell, LogOut } from "lucide-react";
+import { LogOut, Moon, Sun } from "lucide-react";
 import { Link } from "react-router";
-import { toast } from "sonner";
+import { useTheme } from "@/lib/theme";
 
 export default function Navbar({
   session,
   logoutMutation,
-  ROLE_LABELS,
   isOpenSidebar,
 }: {
   session: IUser | undefined;
   logoutMutation: UseMutationResult<void, unknown, void, unknown>;
-  ROLE_LABELS: Record<TenantRole, string>;
   isOpenSidebar: boolean;
 }) {
+  const { theme, toggleTheme } = useTheme();
   return (
     <header
       className={cn(
-        "fixed inset-x-0 top-0 z-30 border-b border-border-soft bg-white",
+        "fixed inset-x-0 top-0 z-30 border-b border-border-soft bg-card",
         isOpenSidebar ? "lg:left-50" : "lg:left-12",
       )}
     >
       <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
         <div className="flex items-center gap-4">
           <Link to="/" aria-label="OjaHub home" className="lg:hidden">
-            <img src="/logo-only.svg" alt="OjaHub" className="h-8 w-auto" />
+            <img src="/logo-only.svg" alt="OjaHub" className="h-8 w-auto dark:brightness-0 dark:invert" />
           </Link>
           <div>
-            <h1 className="text-sm font-semibold text-mainBlack">
+            <p className="text-body font-semibold text-mainBlack">
               {session?.tenantName ?? "Your business"}
-            </h1>
-            <p className="text-xs text-softGray">
+            </p>
+            <p className="text-caption text-ink-500">
               Welcome back
               {session?.name ? `, ${session.name.split(" ")[0]}` : ""}.
             </p>
@@ -41,22 +42,31 @@ export default function Navbar({
         </div>
         <div className="flex items-center gap-2">
           <Button
-            aria-label="Notifications"
-            className="size-10 rounded-full text-softGray hover:text-mainBlack"
-            onClick={() => toast.info("Notifications are coming soon.")}
-            size="icon"
+            aria-label={
+              theme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            className="size-11 rounded-full"
+            onClick={toggleTheme}
             type="button"
-            variant="ghost"
+            variant="outline"
           >
-            <Bell aria-hidden="true" />
+            {theme === "dark" ? (
+              <Sun aria-hidden="true" />
+            ) : (
+              <Moon aria-hidden="true" />
+            )}
           </Button>
+          <NotificationsDialog />
           {session && (
-            <span className="hidden rounded-full bg-surface-subtle px-3 py-1 text-xs font-semibold text-softGray sm:inline">
-              {ROLE_LABELS[session.tenantRole]}
-            </span>
+            <RoleBadge
+              className="hidden sm:inline-flex"
+              role={session.tenantRole}
+            />
           )}
           <Button
-            className="h-10 rounded-full px-3"
+            className="h-11 rounded-full px-3"
             disabled={logoutMutation.isPending}
             onClick={() => logoutMutation.mutate()}
             type="button"

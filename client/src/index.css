@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/bricolage-grotesque";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -27,11 +27,49 @@
   --color-status-low-bg: #fff0e3;
   --color-status-out: #a52b23;
   --color-status-out-bg: #fde9e8;
+
+  /* Warm-neutral ink ramp: one family for text, borders, and quiet surfaces.
+     Existing names (mainBlack, softGray, border-soft, surface-subtle) stay as
+     aliases while screens migrate. */
+  --color-ink-950: #16201a;
+  --color-ink-900: #1f2a24;
+  --color-ink-700: #3f4b44;
+  --color-ink-500: #727e79;
+  --color-ink-300: #aab5ae;
+  --color-ink-200: #cdd7d1;
+  --color-ink-100: #dce4df;
+  --color-ink-50: #f7f9f7;
+
+  /* Role-based type scale (12px floor). Use these instead of arbitrary sizes. */
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1rem;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5rem;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.875rem;
+  --text-display: 2rem;
+  --text-display--line-height: 2.375rem;
+  --text-display-lg: 2.5rem;
+  --text-display-lg--line-height: 2.75rem;
+
+  /* Elevation: borders carry structure; shadows are for overlays only. */
+  --shadow-card: 0 1px 2px rgba(31, 42, 36, 0.05);
+  --shadow-overlay: 0 12px 32px rgba(31, 42, 36, 0.14);
 }
 
 @theme inline {
-  --font-heading: "Plus Jakarta Sans Variable", var(--font-sans);
-  --font-sans: "Inter Variable", sans-serif;
+  --font-heading:
+    "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif,
+    system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans:
+    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -73,72 +111,90 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --background: #ffffff;
+  --foreground: #1f2a24;
+  --card: #ffffff;
+  --card-foreground: #1f2a24;
+  --popover: #ffffff;
+  --popover-foreground: #1f2a24;
+  --primary: #1f2a24;
+  --primary-foreground: #ffffff;
+  --secondary: #f7f9f7;
+  --secondary-foreground: #1f2a24;
+  --muted: #f7f9f7;
+  --muted-foreground: #727e79;
+  --accent: #f7f9f7;
+  --accent-foreground: #1f2a24;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --border: #dce4df;
+  --input: #dce4df;
+  --ring: #2e8b57;
+  --chart-1: #2e8b57;
+  --chart-2: #167344;
+  --chart-3: #b34b00;
+  --chart-4: #a52b23;
+  --chart-5: #74431d;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #f7f9f7;
+  --sidebar-foreground: #1f2a24;
+  --sidebar-primary: #1f2a24;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8f4ec;
+  --sidebar-accent-foreground: #124a31;
+  --sidebar-border: #dce4df;
+  --sidebar-ring: #2e8b57;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  color-scheme: dark;
+  --background: #101612;
+  --foreground: #e9eeea;
+  --card: #161e19;
+  --card-foreground: #e9eeea;
+  --popover: #1a231d;
+  --popover-foreground: #e9eeea;
+  --primary: #e9eeea;
+  --primary-foreground: #101612;
+  --secondary: #1e2822;
+  --secondary-foreground: #e9eeea;
+  --muted: #1e2822;
+  --muted-foreground: #9dab9f;
+  --accent: #1e2822;
+  --accent-foreground: #e9eeea;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: #2b3830;
+  --input: #33423a;
+  --ring: #4f9d74;
+  --chart-1: #6fbf8f;
+  --chart-2: #9dab9f;
+  --chart-3: #7a8a80;
+  --chart-4: #56645b;
+  --chart-5: #3a4640;
+  --sidebar: #131a16;
+  --sidebar-foreground: #e9eeea;
+  --sidebar-primary: #4f9d74;
+  --sidebar-primary-foreground: #0b120e;
+  --sidebar-accent: #1e2822;
+  --sidebar-accent-foreground: #e9eeea;
+  --sidebar-border: #2b3830;
+  --sidebar-ring: #4f9d74;
+
+  /* Product tokens: ink and surfaces invert; brand greens keep their identity. */
+  --color-mainBlack: #e9eeea;
+  --color-softGray: #9dab9f;
+  --color-mainGray: #a7a5a4;
+  --color-lightGray: #e9eeea;
+  --color-surface-subtle: #1a231e;
+  --color-surface-warm: #2a2218;
+  --color-warm-ink: #e3c7a8;
+  --color-amberLight: #2a2118;
+  --color-border-soft: #2b3830;
+  --color-status-healthy: #5cc98f;
+  --color-status-healthy-bg: #122b1d;
+  --color-status-low: #e89a52;
+  --color-status-low-bg: #2c1f12;
+  --color-status-out: #e8837a;
+  --color-status-out-bg: #2c1513;
 }
 
 @layer base {
@@ -146,7 +202,10 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+  }
+  p {
+    text-wrap: pretty;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -157,7 +216,31 @@
   }
   h1,
   h2,
-  h3 {
+  h3,
+  h4,
+  h5,
+  h6 {
     @apply font-heading;
+    text-wrap: balance;
+  }
+  /* Remove the 300ms tap delay on touch devices. */
+  a,
+  button,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+  /* Respect the user's reduced-motion preference (WCAG 2.3.3). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

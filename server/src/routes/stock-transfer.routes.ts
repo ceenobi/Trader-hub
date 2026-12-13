@@ -5,6 +5,7 @@ import {
   dispatchTransferController,
   getTransferController,
   listTransfersController,
+  listTransferSuggestionsController,
   receiveTransferController,
 } from "../controllers/stock-transfer.controller.js";
 import {
@@ -36,6 +37,7 @@ router.use(
 );
 
 router.get("/", listTransfersController);
+router.get("/suggestions", listTransferSuggestionsController);
 router.get(
   "/:transferId",
   validateParams(transferIdParamSchema),

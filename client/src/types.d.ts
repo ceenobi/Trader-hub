@@ -19,10 +19,71 @@ export type IUser = {
   tenantRole: TenantRole;
   membershipStatus: TenantMembershipStatus;
   tenantName?: string;
+  twoFactorEnabled?: boolean;
 };
 
+export type AuthProvidersResponse = ApiSuccessResponse<{ google: boolean }>;
+
+export type AppNotificationTone = "urgent" | "warning" | "info";
+
+export type AppNotificationNavKey =
+  | "invoices"
+  | "transfers"
+  | "products"
+  | "settings";
+
+export type AppNotification = {
+  id: string;
+  navKey: AppNotificationNavKey;
+  title: string;
+  description: string;
+  href: string;
+  count: number;
+  tone: AppNotificationTone;
+};
+
+export type NotificationListResponse = ApiSuccessResponse<AppNotification[]>;
+
+export type StoredNotification = {
+  _id: string;
+  type: string;
+  title: string;
+  message?: string;
+  href?: string;
+  read: boolean;
+  createdAt: string;
+};
+
+export type NotificationInbox = {
+  items: StoredNotification[];
+  unreadCount: number;
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+export type NotificationInboxResponse = ApiSuccessResponse<NotificationInbox>;
+
+export type NotificationCategory =
+  | "payments"
+  | "transfers"
+  | "team"
+  | "stock"
+  | "invoices";
+
+export type NotificationPreferences = {
+  mutedCategories: NotificationCategory[];
+};
+
+export type NotificationPreferencesResponse =
+  ApiSuccessResponse<NotificationPreferences>;
+
 export type AuthResponse = ApiSuccessResponse<{
-  user: {
+  twoFactorRequired?: boolean;
+  user?: {
     email: string;
     emailVerified: boolean;
     isOnboarded: boolean;
@@ -30,6 +91,22 @@ export type AuthResponse = ApiSuccessResponse<{
     tenantRole?: TenantRole;
     membershipStatus?: TenantMembershipStatus;
   };
+}>;
+
+export type ActiveSession = {
+  id: string;
+  current: boolean;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+  expiresAt: string;
+};
+
+export type SessionListResponse = ApiSuccessResponse<ActiveSession[]>;
+
+export type EnableTwoFactorResponse = ApiSuccessResponse<{
+  totpURI: string;
+  backupCodes: string[];
 }>;
 
 export type RegisterResponse = ApiSuccessResponse<{ message: string }>;
@@ -43,6 +120,9 @@ export type AccountExport = {
   products: Array<Record<string, unknown>>;
   stockTransfers: Array<Record<string, unknown>>;
   invites: Array<Record<string, unknown>>;
+  customers: Array<Record<string, unknown>>;
+  invoices: Array<Record<string, unknown>>;
+  payments: Array<Record<string, unknown>>;
   subscription: Record<string, unknown> | null;
   subscriptionPayments: Array<Record<string, unknown>>;
 };
@@ -72,7 +152,27 @@ export type LogoutResponse = ApiSuccessResponse<{
 
 export type GetSessionResponse = ApiSuccessResponse<IUser>;
 
-export type StoreCategory = "fabrics" | "electronics" | "phones" | "provision";
+export type StoreCategory =
+  | "fabrics"
+  | "electronics"
+  | "phones"
+  | "provision"
+  | "fashion"
+  | "footwear"
+  | "bags"
+  | "cosmetics"
+  | "jewelry"
+  | "foodstuff"
+  | "beverages"
+  | "home"
+  | "furniture"
+  | "hardware"
+  | "building"
+  | "automotive"
+  | "pharmacy"
+  | "stationery"
+  | "agriculture"
+  | "services";
 
 export type StoreLocationType = "shop" | "warehouse";
 
@@ -89,7 +189,9 @@ export type Store = {
     landmark: string;
   };
   lowStockThreshold: number;
+  leadTimeDays: number;
   isDefault: boolean;
+  logo?: { url: string; publicId: string };
   createdAt: string;
   updatedAt: string;
 };
@@ -143,6 +245,7 @@ export type Product = {
   priceBreaks: ProductPriceBreak[];
   stockByLocation: ProductLocationStock[];
   reorderPoints?: Array<{ storeId: string; value: number }>;
+  costPriceKobo?: number;
   unitPriceKobo: number;
   currency: "NGN";
   quantityInStock: number;
@@ -163,6 +266,7 @@ export type CreateProductRequest = {
     bulkImporterPriceKobo?: number;
   };
   priceBreaks?: ProductPriceBreak[];
+  costPriceKobo?: number;
   stockByLocation?: ProductLocationStock[];
   reorderPoints?: Array<{ storeId: string; value: number }>;
   images?: ProductImage[];
@@ -179,6 +283,7 @@ export type CreateProductRequest = {
     priceBreaks: ProductPriceBreak[];
     stockByLocation: ProductLocationStock[];
     images: ProductImage[];
+    costPriceKobo?: number;
   }>;
 };
 
@@ -206,6 +311,7 @@ export type ProductVariant = {
   stockByLocation: ProductLocationStockWithStatus[];
   stockStatus: ProductStockStatus;
   images: ProductImage[];
+  costPriceKobo?: number;
 };
 
 export type ProductLocationStockWithStatus = ProductLocationStock & {
@@ -329,6 +435,30 @@ export type StockTransferDetailResponse =
   ApiSuccessResponse<StockTransferDetail>;
 export type StockTransferListResponse = ApiSuccessResponse<StockTransfer[]>;
 
+export type TransferSuggestion = {
+  productId: string;
+  productName: string;
+  sellingUnit: string;
+  from: {
+    storeId: string;
+    location: string;
+    quantity: number;
+    surplus: number;
+  };
+  to: {
+    storeId: string;
+    location: string;
+    quantity: number;
+    daysOfStockLeft: number;
+    leadTimeDays: number;
+    perDay: number;
+  };
+  suggestedQuantity: number;
+};
+
+export type TransferSuggestionListResponse =
+  ApiSuccessResponse<TransferSuggestion[]>;
+
 export type ProductListPagination = {
   page: number;
   limit: number;
@@ -386,6 +516,24 @@ export type SubscriptionCheckoutStatusResponse = ApiSuccessResponse<{
   currentPeriodEnd?: string;
 }>;
 
+export type SubscriptionPaymentHistoryItem = {
+  _id: string;
+  planId: BillingPlanId;
+  reference: string;
+  amount: number;
+  currency: "NGN";
+  status: "pending" | "succeeded" | "failed";
+  paidAt: string | null;
+  periodEnd: string | null;
+};
+
+export type SubscriptionPaymentsResponse =
+  ApiSuccessResponse<SubscriptionPaymentHistoryItem[]>;
+
+export type CancelSubscriptionResponse = ApiSuccessResponse<{
+  accessUntil: string | null;
+}>;
+
 export type SubscriptionStatus =
   | "none"
   | "pending"
@@ -421,12 +569,39 @@ export type StoreSummary = {
   address: string;
   store: Store["store"];
   lowStockThreshold: number;
+  leadTimeDays: number;
   isDefault: boolean;
   archivedAt: string | null;
+  logo: { url: string; publicId: string } | null;
   createdAt: string;
 };
 
 export type StoreListResponse = ApiSuccessResponse<StoreSummary[]>;
+
+export type LocationPerformanceProduct = {
+  productId: string;
+  name: string;
+  sellingUnit: string;
+  unitsSold: number;
+  revenueKobo: number;
+  quantity: number;
+  perDay: number;
+  daysOfStockLeft: number | null;
+  basis: SalesVelocityBasis;
+};
+
+export type LocationPerformance = {
+  store: { _id: string; name: string };
+  windowDays: number;
+  totals: { unitsSold: number; revenueKobo: number; invoiceCount: number };
+  previous: { unitsSold: number; revenueKobo: number; invoiceCount: number };
+  daily: Array<{ date: string; unitsSold: number; revenueKobo: number }>;
+  atRiskCount: number;
+  products: LocationPerformanceProduct[];
+};
+
+export type LocationPerformanceResponse =
+  ApiSuccessResponse<LocationPerformance>;
 
 export type SetDefaultStoreResponse = ApiSuccessResponse<Store>;
 export type ArchiveStoreResponse = ApiSuccessResponse<Store>;
@@ -559,6 +734,9 @@ export type InvoiceLine = {
   catalogueUnitPriceKobo: number;
   unitPriceKobo: number;
   lineTotalKobo: number;
+  /** Owner/manager only: cost at issue time and this line's profit. */
+  costUnitPriceKobo?: number;
+  profitKobo?: number;
 };
 
 export type InvoiceEvent = {
@@ -581,6 +759,8 @@ export type InvoiceSummary = {
   totalKobo: number;
   amountPaidKobo: number;
   balanceKobo: number;
+  /** Owner/manager only: sum of line profits (lines with a known cost). */
+  profitKobo?: number;
   status: InvoiceStatus;
   dueDate: string | null;
   note: string | null;
@@ -654,10 +834,187 @@ export type InvoicePaymentResponse = ApiSuccessResponse<{
   surplusKobo: number;
 }>;
 
+export type PaymentProvider = "paystack" | "cash" | "manual";
+export type PaymentStatus = "pending" | "succeeded" | "failed";
+
+export type PaymentInvoiceRef = {
+  _id: string;
+  number: string;
+  status: InvoiceStatus;
+  totalKobo: number;
+  amountPaidKobo: number;
+  balanceKobo: number;
+  customerName: string;
+  customerPhone: string;
+};
+
+export type PaymentListItem = {
+  _id: string;
+  reference: string;
+  provider: PaymentProvider;
+  status: PaymentStatus;
+  amountKobo: number;
+  channel: string | null;
+  note: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  recordedBy: string | null;
+  invoice: PaymentInvoiceRef | null;
+};
+
+export type PaymentListResponse = ApiSuccessResponse<{
+  items: PaymentListItem[];
+  summary: {
+    todayKobo: number;
+    todayCount: number;
+    monthKobo: number;
+    totalKobo: number;
+    succeededCount: number;
+    pendingCount: number;
+    failedCount: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}>;
+
+export type PaymentRange = "today" | "week" | "month";
+
+export type ProfitGroup = {
+  id: string;
+  label: string;
+  units: number;
+  revenueKobo: number;
+  costedRevenueKobo: number;
+  costKobo: number;
+  profitKobo: number;
+  invoiceCount: number;
+  marginPercent: number | null;
+};
+
+export type ProfitReport = {
+  range: PaymentRange;
+  from: string;
+  to: string;
+  totals: {
+    units: number;
+    revenueKobo: number;
+    costedRevenueKobo: number;
+    costKobo: number;
+    profitKobo: number;
+    marginPercent: number | null;
+    invoiceCount: number;
+  };
+  byProduct: ProfitGroup[];
+  byCustomer: ProfitGroup[];
+};
+
+export type ProfitReportResponse = ApiSuccessResponse<ProfitReport>;
+
+export type ReceivablesAgingBuckets = {
+  currentKobo: number;
+  days1to30Kobo: number;
+  days31to60Kobo: number;
+  days61PlusKobo: number;
+};
+
+export type ReceivablesAging = {
+  totals: ReceivablesAgingBuckets & {
+    totalKobo: number;
+    customersOwing: number;
+  };
+  customers: Array<
+    ReceivablesAgingBuckets & {
+      customerId: string;
+      name: string;
+      phone: string;
+      totalKobo: number;
+      oldestDate: string;
+    }
+  >;
+};
+
+export type ReceivablesAgingResponse = ApiSuccessResponse<ReceivablesAging>;
+
+export type PaymentRangeSummary = {
+  range: PaymentRange;
+  rangeKobo: number;
+  rangeCount: number;
+  previousKobo: number;
+  currentKey: string;
+  byProvider: Record<PaymentProvider, number>;
+  series: Array<{ key: string; label: string; amountKobo: number }>;
+};
+
+export type PaymentRangeSummaryResponse = ApiSuccessResponse<PaymentRangeSummary>;
+
+export type PaymentDetail = PaymentListItem & {
+  business: { name: string; location: string } | null;
+  receipt: {
+    pdfUrl: string;
+    publicInvoiceUrl: string | null;
+    shareText: string;
+    whatsappUrl: string;
+  };
+};
+
+export type PaymentDetailResponse = ApiSuccessResponse<PaymentDetail>;
+
+export type ProductSalesDay = {
+  date: string;
+  quantity: number;
+  revenueKobo: number;
+};
+
+export type SalesVelocityBasis = "velocity" | "no_sales" | "too_few_sales";
+
+export type SalesVelocity = {
+  windowDays: number;
+  unitsSold: number;
+  perDay: number;
+  daysOfStockLeft: number | null;
+  basis: SalesVelocityBasis;
+};
+
+export type ProductSales = {
+  product: { _id: string; name: string };
+  windowDays: number;
+  daily: ProductSalesDay[];
+  totals: {
+    quantity: number;
+    revenueKobo: number;
+    lastSoldAt: string | null;
+  };
+  velocity: SalesVelocity & {
+    totalQuantity: number;
+    byStore: Array<SalesVelocity & { storeId: string; quantity: number }>;
+  };
+  recent: Array<{
+    invoiceId: string;
+    number: string;
+    customerName: string;
+    createdAt: string;
+    quantity: number;
+    lineTotalKobo: number;
+  }>;
+};
+
+export type ProductSalesResponse = ApiSuccessResponse<ProductSales>;
+
 export type UpdateStoreRequest = Partial<
   Pick<
     Store,
-    "businessName" | "category" | "address" | "store" | "lowStockThreshold"
+    | "businessName"
+    | "category"
+    | "address"
+    | "store"
+    | "lowStockThreshold"
+    | "leadTimeDays"
   >
 >;
 
@@ -670,7 +1027,19 @@ export type TenantSummary = {
   owner: string;
   role: TenantRole;
   memberCount: number;
+  payoutAccount: PayoutAccount | null;
 };
+
+export type PayoutAccount = {
+  bankName: string;
+  bankCode?: string;
+  accountNumber: string;
+  accountName: string;
+};
+
+export type TenantBanksResponse = ApiSuccessResponse<
+  Array<{ name: string; code: string }>
+>;
 
 export type TenantSummaryResponse = ApiSuccessResponse<TenantSummary>;
 

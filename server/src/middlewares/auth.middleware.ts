@@ -1,9 +1,11 @@
 import { NextFunction, Request, Response } from "express";
+import { fromNodeHeaders } from "better-auth/node";
 import { UserRole } from "../types/auth.js";
 import type { TenantRole } from "../types/tenant.js";
 import { sendErrorResponse } from "../libs/response-handlers.js";
 import { env } from "../config/keys.js";
-import userModel from "../models/user.model.js";
+import { auth } from "../config/auth.js";
+import memberModel from "../models/member.model.js";
 import { getTenantSubscription } from "../services/subscription.service.js";
 import { timingSafeStringEqual } from "../libs/utils.js";
 
@@ -28,23 +30,66 @@ declare global {
   }
 }
 
-export const verifySession = (
+/**
+ * Reads the Better Auth session from the request cookie. Nothing is trusted
+ * from the cookie beyond its signed contents; Better Auth validates it against
+ * the session store on every call.
+ */
+export const getRequestAuthSession = (req: Request) =>
+  auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+
+/**
+ * Resolves the session once per request, before the rate limiter, so limits
+ * can be keyed by user instead of the shared client IP. `verifySession` reuses
+ * this result instead of querying again.
+ */
+export const attachAuthSession = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const authSession = await getRequestAuthSession(req);
+    if (authSession) {
+      req.auth = authSession as Request["auth"];
+      req.session = {
+        userId: authSession.user.id,
+        role: (authSession.user.role as UserRole | undefined) ?? "user",
+      };
+    } else {
+      req.session = {};
+    }
+  } catch {
+    // A failed lookup falls back to an anonymous request; the route's
+    // verifySession will surface a real error if it still cannot resolve.
+    req.session = {};
+  }
+  next();
+};
+
+export const verifySession = async (
   req: Request,
   res: Response,
   next: NextFunction,
-) => {
-  if (!req.session?.userId) {
-    return sendErrorResponse(res, 401, "Access denied. Please log in.");
+): Promise<void> => {
+  const authSession = req.auth ?? (await getRequestAuthSession(req));
+  if (!authSession) {
+    sendErrorResponse(res, 401, "Access denied. Please log in.");
+    return;
   }
 
+  req.auth = authSession as Request["auth"];
+  req.session = {
+    ...(req.session ?? {}),
+    userId: authSession.user.id,
+    role: (authSession.user.role as UserRole | undefined) ?? "user",
+  };
   req.user = {
-    _id: req.session.userId,
+    _id: authSession.user.id,
     role: req.session.role ?? "user",
-    tenantId: req.session.tenantId,
-    tenantRole: req.session.tenantRole,
-    fullname: "",
-    email: "",
-    isOnboarded: "",
+    fullname: authSession.user.name,
+    email: authSession.user.email,
+    emailVerified: authSession.user.emailVerified,
   };
 
   next();
@@ -66,17 +111,20 @@ export const requireTenant = async (
     return;
   }
 
-  const user = await userModel
-    .findById(userId)
-    .select("tenantId tenantRole membershipStatus")
-    .lean();
+  // One business per user today; the active organization wins if that ever
+  // changes.
+  const activeOrganizationId = req.auth?.session?.activeOrganizationId;
+  const member = await memberModel.findOne({
+    userId,
+    ...(activeOrganizationId && { organizationId: activeOrganizationId }),
+  });
 
-  if (!user) {
+  if (!member) {
     sendErrorResponse(res, 401, "User session is no longer valid.");
     return;
   }
 
-  if (user.membershipStatus === "removed") {
+  if (member.status === "removed") {
     sendErrorResponse(
       res,
       403,
@@ -85,18 +133,12 @@ export const requireTenant = async (
     return;
   }
 
-  if (!user.tenantId) {
-    sendErrorResponse(
-      res,
-      403,
-      "Your account is not linked to a business. Please contact support.",
-    );
-    return;
-  }
-
-  const tenantId = user.tenantId.toString();
-  req.session.tenantId = tenantId;
-  req.session.tenantRole = user.tenantRole;
+  const tenantId = member.organizationId.toString();
+  req.session = {
+    ...req.session,
+    tenantId,
+    tenantRole: member.role,
+  };
   req.user = {
     ...(req.user ?? {
       _id: userId,
@@ -105,9 +147,9 @@ export const requireTenant = async (
       email: "",
     }),
     tenantId,
-    tenantRole: user.tenantRole,
+    tenantRole: member.role,
   };
-  req.tenant = { id: tenantId, role: user.tenantRole };
+  req.tenant = { id: tenantId, role: member.role };
 
   next();
 };
@@ -137,13 +179,11 @@ export const requireVerifiedEmail = async (
     return;
   }
 
-  const user = await userModel.findById(userId).select("emailVerified").lean();
-  if (!user) {
-    sendErrorResponse(res, 401, "User session is no longer valid.");
-    return;
-  }
-
-  if (!user.emailVerified) {
+  const emailVerified =
+    req.auth?.user?.emailVerified ??
+    (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))
+      ?.user.emailVerified;
+  if (!emailVerified) {
     sendErrorResponse(
       res,
       403,

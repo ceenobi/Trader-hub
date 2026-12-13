@@ -7,6 +7,12 @@ export interface ITenant extends Document {
   isActive: boolean;
   transferSequence: number;
   invoiceSequence: number;
+  payoutAccount?: {
+    bankName: string;
+    bankCode?: string;
+    accountNumber: string;
+    accountName: string;
+  };
 }
 
 const TenantSchema: Schema<ITenant> = new Schema(
@@ -36,6 +42,23 @@ const TenantSchema: Schema<ITenant> = new Schema(
       type: Number,
       default: 0,
       min: 0,
+    },
+    payoutAccount: {
+      type: new Schema(
+        {
+          bankName: { type: String, required: true, trim: true, maxlength: 80 },
+          bankCode: { type: String, trim: true, maxlength: 10 },
+          accountNumber: {
+            type: String,
+            required: true,
+            trim: true,
+            match: /^\d{10}$/,
+          },
+          accountName: { type: String, required: true, trim: true, maxlength: 120 },
+        },
+        { _id: false },
+      ),
+      required: false,
     },
   },
   {

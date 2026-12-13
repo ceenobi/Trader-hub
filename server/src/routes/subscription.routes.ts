@@ -5,6 +5,8 @@ import {
   getSubscriptionCheckoutStatusController,
   getCurrentSubscriptionController,
   startTrialController,
+  listSubscriptionPaymentsController,
+  cancelSubscriptionController,
 } from "../controllers/subscription.controller.js";
 import { subscriptionCheckoutSchema } from "../libs/validations.js";
 import {
@@ -25,6 +27,23 @@ router.get(
   requireVerifiedEmail,
   requireTenant,
   getCurrentSubscriptionController,
+);
+
+router.get(
+  "/payments",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  listSubscriptionPaymentsController,
+);
+
+router.post(
+  "/cancel",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner"),
+  cancelSubscriptionController,
 );
 
 router.post(

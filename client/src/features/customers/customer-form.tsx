@@ -115,6 +115,7 @@ export default function CustomerForm({
           type="number"
         />
         <FormBox
+          className="sm:col-span-2"
           errors={errors.notes}
           id="customer-notes"
           inputType="textarea"
@@ -138,7 +139,7 @@ export default function CustomerForm({
           </Button>
         )}
         <ActionBtn
-          className="w-full md:w-40.75 h-11 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
+          className="w-full md:w-40 h-11 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
           loading={isSaving}
           text={isSaving ? "Saving…" : submitLabel}
           type="submit"

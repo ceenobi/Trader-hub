@@ -10,11 +10,17 @@ import {
   PAYMENT_VERIFICATION_RETRY_DELAY_MS,
 } from "../libs/payment-initialization.js";
 import { getTrialEndsAt } from "../libs/trial.js";
+import { cancelWorkflow, triggerWorkflow } from "../workflows/client.js";
+import { paystackProvider } from "./paystack.provider.js";
+import { createNotification } from "./notification-feed.service.js";
+import { captureServerEvent } from "../config/analytics.js";
+import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import subscriptionModel from "../models/subscription.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
+import authUserModel from "../models/auth-user.model.js";
+import memberModel from "../models/member.model.js";
 import {
   BILLING_PLAN_IDS,
   BILLING_PLANS,
@@ -77,7 +83,7 @@ const getTenantOwner = async (tenantId: Types.ObjectId | string) => {
     .lean();
   if (!tenant?.owner) return null;
 
-  const owner = await userModel
+  const owner = await authUserModel
     .findById(tenant.owner)
     .select("email")
     .lean();
@@ -189,7 +195,7 @@ export const startTenantTrial = async (
   const tenantObjectId = new Types.ObjectId(tenantId);
   const userObjectId = new Types.ObjectId(userId);
   const [user, store, existingSubscription] = await Promise.all([
-    userModel
+    authUserModel
       .findOne({ _id: userObjectId, tenantId: tenantObjectId })
       .select("_id")
       .lean(),
@@ -288,7 +294,7 @@ export const startTenantTrial = async (
     { tenant: tenantObjectId, status: "pending" },
     { $set: { status: "failed" } },
   );
-  await userModel.updateOne(
+  await authUserModel.updateOne(
     { _id: userObjectId },
     { $set: { isOnboarded: true } },
   );
@@ -298,6 +304,18 @@ export const startTenantTrial = async (
     "Free trial started",
   );
 
+  const trialRunId = await triggerWorkflow({
+    workflowRunId: `trial-${tenantId}`,
+    path: "trial-lifecycle",
+    body: { tenantId, trialEndsAt: trialEndsAt.toISOString() },
+  });
+  if (trialRunId) {
+    await subscriptionModel.updateOne(
+      { tenant: tenantObjectId },
+      { $set: { trialWorkflowRunId: trialRunId } },
+    );
+  }
+
   return { status: "trialing", planId, trialStartedAt, trialEndsAt };
 };
 
@@ -306,6 +324,7 @@ export const initiateSubscriptionCheckout = async (
   userId: string,
   planId: BillingPlanId,
   provider: PaymentProvider,
+  returnTo?: string,
 ) => {
   if (!provider.isConfiguredForPlan(planId)) {
     throw new SubscriptionServiceError(
@@ -317,7 +336,7 @@ export const initiateSubscriptionCheckout = async (
   const tenantObjectId = new Types.ObjectId(tenantId);
   const userObjectId = new Types.ObjectId(userId);
   const [user, store, existingSubscription] = await Promise.all([
-    userModel
+    authUserModel
       .findOne({ _id: userObjectId, tenantId: tenantObjectId })
       .select("email")
       .lean(),
@@ -556,13 +575,20 @@ export const initiateSubscriptionCheckout = async (
   }
 
   const plan = BILLING_PLANS[planId];
+  // Paystack sends the customer back here; the reference lets the page follow
+  // the checkout. returnTo is validated as a relative path by the schema.
+  const callbackUrl = new URL(
+    returnTo ?? "/onboarding?step=4",
+    env.CLIENT_URL,
+  );
+  callbackUrl.searchParams.set("reference", payment.reference);
   let checkout: Awaited<ReturnType<PaymentProvider["initializeSubscription"]>>;
   try {
     checkout = await provider.initializeSubscription({
       email: user.email,
       planId,
       reference: payment.reference,
-      callbackUrl: new URL("/onboarding?step=4", env.CLIENT_URL).toString(),
+      callbackUrl: callbackUrl.toString(),
       paymentId: payment._id.toString(),
     });
   } catch (error) {
@@ -692,7 +718,7 @@ const activateFromSuccessfulPayment = async (
 
   const owner = await getTenantOwner(payment.tenant);
   const payer = payment.user
-    ? await userModel.findById(payment.user).select("email").lean()
+    ? await authUserModel.findById(payment.user).select("email").lean()
     : owner;
   if (
     event.customerEmail &&
@@ -728,6 +754,9 @@ const activateFromSuccessfulPayment = async (
   const existingSubscription = await subscriptionModel.findOne({
     tenant: payment.tenant,
   });
+  // A paid plan ends any trial or dunning sequence still running.
+  await cancelWorkflow(existingSubscription?.trialWorkflowRunId);
+  await cancelWorkflow(existingSubscription?.dunningWorkflowRunId);
   const willRenew = existingSubscription?.status !== "non_renewing";
   await subscriptionModel.findOneAndUpdate(
     { tenant: payment.tenant },
@@ -746,6 +775,7 @@ const activateFromSuccessfulPayment = async (
           providerCustomerCode: event.customerCode,
         }),
       },
+      $unset: { trialWorkflowRunId: 1, dunningWorkflowRunId: 1 },
       $max: { currentPeriodEnd: periodEnd },
     },
     { upsert: true, returnDocument: "after", runValidators: true },
@@ -753,13 +783,31 @@ const activateFromSuccessfulPayment = async (
 
   const onboardingUserId = payment.user ?? owner?._id;
   if (onboardingUserId) {
-    await userModel.updateOne(
+    await authUserModel.updateOne(
       { _id: onboardingUserId },
       { $set: { isOnboarded: true } },
     );
   }
   if (!paymentWasAlreadySucceeded) {
     await payment.save();
+    captureServerEvent(
+      payment.user?.toString() ?? `tenant:${payment.tenant.toString()}`,
+      "subscription_started",
+      {
+        tenantId: payment.tenant.toString(),
+        planId: payment.planId,
+        amount: payment.amount,
+      },
+    );
+    await createNotification({
+      tenantId: payment.tenant,
+      type: "subscription_payment",
+      title: "Subscription payment received",
+      message: `${formatNairaFromKobo(event.amount)} · ${BILLING_PLANS[payment.planId]?.label ?? payment.planId}`,
+      href: "/dashboard/settings/billing",
+      audience: "owner",
+      dedupeKey: `subscription_payment:${payment.reference}`,
+    });
   }
 };
 
@@ -773,15 +821,20 @@ export const processProviderPaymentEvent = async (
       return;
     case "subscription.created": {
       if (!event.customerEmail) return;
-      const customer = await userModel
+      const customer = await authUserModel
         .findOne({
           email: new RegExp(`^${escapeRegex(event.customerEmail)}$`, "i"),
         })
-        .select("_id tenantId")
+        .select("_id")
         .lean();
-      if (!customer?.tenantId) return;
+      if (!customer) return;
+      const member = await memberModel
+        .findOne({ userId: customer._id.toString() })
+        .select("organizationId")
+        .lean();
+      if (!member) return;
       const subscription = await subscriptionModel.findOne({
-        tenant: customer.tenantId,
+        tenant: new Types.ObjectId(member.organizationId),
         provider: provider.name,
         status: { $in: ["pending", "active", "past_due", "non_renewing"] },
       });
@@ -803,16 +856,41 @@ export const processProviderPaymentEvent = async (
       await subscription.save();
       return;
     }
-    case "subscription.payment_failed":
-      await subscriptionModel.updateOne(
+    case "subscription.payment_failed": {
+      const subscription = await subscriptionModel.findOneAndUpdate(
         {
           provider: provider.name,
           providerSubscriptionCode: event.subscriptionCode,
           status: { $in: ["active", "past_due"] },
         },
         { $set: { status: "past_due" } },
+        { returnDocument: "after" },
       );
+      if (subscription) {
+        await createNotification({
+          tenantId: subscription.tenant,
+          type: "subscription_payment_failed",
+          title: "Subscription payment failed",
+          message:
+            "Update your payment details to avoid losing access at the end of the period.",
+          href: "/dashboard/settings/billing",
+          audience: "owner",
+          dedupeKey: `subscription_payment_failed:${event.subscriptionCode}:${new Date().toISOString().slice(0, 10)}`,
+        });
+        const dunningRunId = await triggerWorkflow({
+          workflowRunId: `dunning-${subscription._id.toString()}`,
+          path: "payment-dunning",
+          body: { tenantId: subscription.tenant.toString() },
+        });
+        if (dunningRunId) {
+          await subscriptionModel.updateOne(
+            { _id: subscription._id },
+            { $set: { dunningWorkflowRunId: dunningRunId } },
+          );
+        }
+      }
       return;
+    }
     case "subscription.non_renewing":
     case "subscription.disabled": {
       const subscription = await subscriptionModel.findOne({
@@ -952,5 +1030,110 @@ export const getSubscriptionCheckoutStatus = async (
     planId: payment.planId,
     subscriptionStatus: subscription?.status,
     currentPeriodEnd: subscription?.currentPeriodEnd,
+  };
+};
+
+export const listSubscriptionPaymentsService = async (tenantId: string) => {
+  const payments = await subscriptionPaymentModel
+    .find({ tenant: new Types.ObjectId(tenantId) })
+    .sort({ paidAt: -1, _id: -1 })
+    .limit(50)
+    .select("planId reference amount currency status paidAt periodEnd")
+    .lean();
+
+  return payments.map((payment) => ({
+    _id: payment._id.toString(),
+    planId: payment.planId,
+    reference: payment.reference,
+    amount: payment.amount,
+    currency: payment.currency,
+    status: payment.status,
+    paidAt: payment.paidAt ?? null,
+    periodEnd: payment.periodEnd ?? null,
+  }));
+};
+
+/**
+ * Stops the renewal. Access stays until the end of the paid period (or the
+ * trial end). For paid Paystack subscriptions the provider is disabled first;
+ * if that fails nothing local changes, so we never promise a cancel the
+ * provider would still charge for.
+ */
+export const cancelTenantSubscriptionService = async (
+  tenantId: string,
+): Promise<
+  | { success: true; message: string; accessUntil: Date | null }
+  | { success: false; status: number; message: string }
+> => {
+  const subscription = await subscriptionModel.findOne({
+    tenant: new Types.ObjectId(tenantId),
+  });
+  if (!subscription) {
+    return { success: false, status: 404, message: "No subscription found." };
+  }
+  if (["expired", "none", "pending"].includes(subscription.status)) {
+    return {
+      success: false,
+      status: 400,
+      message: "There is no active subscription to cancel.",
+    };
+  }
+
+  if (subscription.status === "trialing") {
+    await cancelWorkflow(subscription.trialWorkflowRunId);
+    subscription.willRenew = false;
+    await subscription.save();
+    return {
+      success: true,
+      message:
+        "Trial reminders stopped. Your trial still runs until it ends and no plan will be charged.",
+      accessUntil: subscription.trialEndsAt ?? null,
+    };
+  }
+
+  if (!subscription.willRenew && subscription.status === "non_renewing") {
+    return {
+      success: true,
+      message: "Renewal is already stopped.",
+      accessUntil: subscription.currentPeriodEnd ?? null,
+    };
+  }
+
+  if (subscription.providerSubscriptionCode) {
+    try {
+      await paystackProvider.disableSubscription(
+        subscription.providerSubscriptionCode,
+      );
+    } catch (error) {
+      logger.error(
+        { err: error, tenantId },
+        "Paystack subscription could not be disabled",
+      );
+      return {
+        success: false,
+        status: 502,
+        message:
+          "The payment provider could not stop the renewal. Please try again or contact support.",
+      };
+    }
+  }
+
+  await cancelWorkflow(subscription.dunningWorkflowRunId);
+  await cancelWorkflow(subscription.trialWorkflowRunId);
+
+  subscription.willRenew = false;
+  subscription.status =
+    subscription.currentPeriodEnd &&
+    subscription.currentPeriodEnd > new Date()
+      ? "non_renewing"
+      : "expired";
+  await subscription.save();
+
+  logger.info({ tenantId }, "Subscription renewal cancelled");
+  return {
+    success: true,
+    message:
+      "Renewal stopped. You keep access until the end of the paid period.",
+    accessUntil: subscription.currentPeriodEnd ?? null,
   };
 };

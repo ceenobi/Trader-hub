@@ -1,21 +1,44 @@
-import type { IUser } from "@/types";
 import { useState } from "react";
-import { Sheet, SheetClose, SheetContent, SheetTrigger } from "./sheet";
-import { Menu, X } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Settings, X } from "lucide-react";
 import { NavLink } from "react-router";
+import { ROLE_LABELS, sideBarLinks } from "@/lib/constants";
+import { useNotifications } from "@/features/notifications/api";
+import { badgeCountForPath } from "@/lib/notifications";
+import { cn } from "@/lib/utils";
+import type { IUser } from "@/types";
 import { Avatar, AvatarFallback, AvatarImage } from "./avatar";
-import { ROLE_LABELS } from "@/lib/constants";
+import { NavBadge } from "./nav-badge";
+import { Sheet, SheetClose, SheetContent, SheetTrigger } from "./sheet";
 
-export default function Drawer({ session }: { session?: IUser }) {
+export default function Drawer({
+  session,
+  onLogout,
+}: {
+  session?: IUser;
+  onLogout?: () => void;
+}) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  const notificationsQuery = useNotifications();
+  const notifications = notificationsQuery.data?.body ?? [];
+
+  const initials =
+    session?.name
+      ?.split(" ")
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "U";
+
+  const close = () => setIsOpen(false);
+
   return (
-    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+    <Sheet onOpenChange={setIsOpen} open={isOpen}>
       <SheetTrigger
         render={
           <button
-            type="button"
             aria-label="Open navigation menu"
-            className="relative cursor-pointer flex flex-col items-center justify-center"
+            className="relative flex cursor-pointer flex-col items-center justify-center"
+            type="button"
           >
             <Menu />
             <span>Menu</span>
@@ -23,47 +46,140 @@ export default function Drawer({ session }: { session?: IUser }) {
         }
       />
       <SheetContent
-        side="bottom"
-        className="w-full sm:max-w-md border-white/10 border-l-0 p-0"
+        aria-describedby={undefined}
+        className="w-full rounded-t-[32px] border-l-0 border-white/10 p-0 sm:max-w-md"
         showCloseButton={false}
-        aria-describedby="drawer"
+        side="bottom"
       >
-        <div className="relative flex flex-col h-full p-4">
-          <div className="flex justify-between items-center h-12">
-            <NavLink to="/" className="flex gap-2 items-center">
-              <Avatar size="lg" className="bg-mainGreen border">
-                <AvatarImage src={""} />
-                <AvatarFallback className="bg-mainGreen text-white">
-                  {session?.name
-                    ?.split(" ")
-                    .map((n) => n[0])
-                    .join("")
-                    .toUpperCase() || "U"}
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <h1 className={`font-semibold text-lg text-mainBlack`}>
-                  {session?.name || "User"}
-                </h1>
-                {session && (
-                  <span className="py-1 text-xs font-semibold text-softGray sm:inline">
-                    {ROLE_LABELS[session.tenantRole]} -{" "}
-                    {session?.tenantName ?? "Your business"}
-                  </span>
-                )}
-              </div>
-            </NavLink>
+        <div className="max-h-[85dvh] overflow-y-auto bg-card px-4.5 pb-7.5 pt-3">
+          <div className="flex items-center gap-3">
+            <Avatar className="size-13 shrink-0 rounded-[26px] border-0 bg-mainGreen">
+              <AvatarImage src={""} />
+              <AvatarFallback className="bg-mainGreen text-base font-medium text-white">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-bold text-mainBlack">
+                {session?.name || "User"}
+              </p>
+              {session && (
+                <p className="truncate text-xs text-softGray">
+                  {ROLE_LABELS[session.tenantRole]} ·{" "}
+                  {session.tenantName ?? "Your business"}
+                </p>
+              )}
+            </div>
             <SheetClose
               render={
                 <button
-                  type="button"
                   aria-label="Close navigation menu"
-                  className="w-10 h-10 cursor-pointer"
+                  className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-subtle dark:bg-white/10 text-mainBlack focus-visible:ring-2 focus-visible:ring-mainGreen"
+                  type="button"
                 >
-                  <X />
+                  <X aria-hidden="true" className="size-4.5" />
                 </button>
               }
             />
+          </div>
+
+          {sideBarLinks.map((group) => (
+            <div className="mt-8" key={group.id}>
+              <p className="px-1 pb-1 text-sm font-medium text-softGray">
+                {group.title}
+              </p>
+              <div className="rounded-[22px] border border-[#eef0ef] bg-card px-3.5">
+                {group.children
+                  .filter(
+                    (child) =>
+                      child.href !== "/dashboard/reports" ||
+                      session?.tenantRole !== "staff",
+                  )
+                  .map((child) => (
+                  <NavLink
+                    className={({ isActive }) =>
+                      cn(
+                        "flex min-h-14 items-center gap-3.5 border-b border-[#eef0ef] py-3 text-mainBlack last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen",
+                        isActive && "text-mainGreen",
+                      )
+                    }
+                    end={child.href === "/dashboard"}
+                    key={child.name}
+                    onClick={close}
+                    prefetch="viewport"
+                    to={child.href}
+                  >
+                    <span
+                      className={cn(
+                        "grid size-9.5 shrink-0 place-items-center rounded-xl",
+                        group.id === "stock"
+                          ? "bg-surface-warm text-warm-ink"
+                          : "bg-brand-soft text-mainGreen dark:bg-mainGreen/15 dark:text-brand-soft",
+                      )}
+                    >
+                      {child.icon && (
+                        <child.icon aria-hidden="true" className="size-4.5" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-base font-medium">
+                      {child.name}
+                    </span>
+                    <NavBadge count={badgeCountForPath(child.href, notifications)} />
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4.5 shrink-0 text-[#5d6862]"
+                    />
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          <div className="mt-4">
+            <p className="px-1 pb-1 text-xs font-medium text-softGray">
+              Account
+            </p>
+            <div className="rounded-[22px] border border-[#eef0ef] bg-card px-3.5">
+              <NavLink
+                className={({ isActive }) =>
+                  cn(
+                    "flex min-h-14 items-center gap-3.5 border-b border-[#eef0ef] py-3 text-mainBlack focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen",
+                    isActive && "text-mainGreen",
+                  )
+                }
+                onClick={close}
+                to="/dashboard/settings"
+              >
+                <span className="grid size-9.5 shrink-0 place-items-center rounded-xl bg-surface-subtle text-mainBlack">
+                  <Settings aria-hidden="true" className="size-4.5" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-base font-medium">
+                  Settings
+                </span>
+                <NavBadge
+                  count={badgeCountForPath("/dashboard/settings", notifications)}
+                />
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4.5 shrink-0 text-[#5d6862]"
+                />
+              </NavLink>
+              <button
+                className="flex min-h-14 w-full items-center gap-3.5 py-3 text-[#b42318] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen"
+                onClick={() => {
+                  close();
+                  onLogout?.();
+                }}
+                type="button"
+              >
+                <span className="grid size-9.5 shrink-0 place-items-center rounded-xl bg-status-out-bg text-status-out">
+                  <LogOut aria-hidden="true" className="size-4.5" />
+                </span>
+                <span className="flex-1 text-left text-base font-medium">
+                  Log out
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </SheetContent>

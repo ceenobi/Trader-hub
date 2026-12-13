@@ -1,7 +1,21 @@
 import { Types } from "mongoose";
+import type { z } from "zod";
 import logger from "../config/logger.js";
+import { deleteFromCloudinary } from "../config/upload.js";
+import { bumpListGeneration } from "../libs/cache.js";
+import { getCache, setCache } from "../libs/cache.js";
+import { paystackProvider } from "./paystack.provider.js";
+import type {
+  payoutAccountSchema,
+  updateBusinessProfileSchema,
+} from "../libs/validations.js";
+import { logLocationActivity } from "./location-activity.service.js";
+import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
+import authUserModel from "../models/auth-user.model.js";
+import memberModel from "../models/member.model.js";
+import authSessionModel from "../models/auth-session.model.js";
+import { authDb } from "../config/auth.js";
 import type { TenantRole } from "../types/tenant.js";
 
 type ServiceError = { success: false; status: number; message: string };
@@ -27,6 +41,12 @@ type TenantSummaryResult =
         owner: string;
         role: TenantRole;
         memberCount: number;
+        payoutAccount: {
+          bankName: string;
+          bankCode?: string;
+          accountNumber: string;
+          accountName: string;
+        } | null;
       };
     }
   | ServiceError;
@@ -52,19 +72,19 @@ const toMember = (
     _id: Types.ObjectId;
     name: string;
     email: string;
-    phone: string;
-    tenantRole: TenantRole;
+    phone?: string;
     emailVerified: boolean;
     lastLoginAt?: Date;
     createdAt?: Date;
   },
+  role: TenantRole,
   actorId: string,
 ): TenantMember => ({
   _id: user._id.toString(),
   name: user.name,
   email: user.email,
-  phone: user.phone,
-  tenantRole: user.tenantRole,
+  phone: user.phone ?? "",
+  tenantRole: role,
   emailVerified: user.emailVerified,
   lastLoginAt: user.lastLoginAt,
   createdAt: user.createdAt,
@@ -75,17 +95,17 @@ export const getTenantSummaryService = async (
   tenantId: string,
   actorId: string,
 ): Promise<TenantSummaryResult> => {
-  const tenantObjectId = new Types.ObjectId(tenantId);
-  const [tenant, actor, memberCount] = await Promise.all([
-    tenantModel.findById(tenantObjectId).select("name owner").lean(),
-    userModel
-      .findOne({ _id: new Types.ObjectId(actorId), tenantId: tenantObjectId })
-      .select("tenantRole")
-      .lean(),
-    userModel.countDocuments({
-      tenantId: tenantObjectId,
-      membershipStatus: "active",
+  const [tenant, actor, memberCount, owner] = await Promise.all([
+    tenantModel.findById(tenantId).select("name owner payoutAccount").lean(),
+    memberModel.findOne({ userId: actorId }).lean(),
+    memberModel.countDocuments({
+      organizationId: tenantId,
+      status: "active",
     }),
+    memberModel
+      .findOne({ organizationId: tenantId, role: "owner" })
+      .select("userId")
+      .lean(),
   ]);
 
   if (!tenant || !actor) {
@@ -101,23 +121,125 @@ export const getTenantSummaryService = async (
     tenant: {
       _id: tenant._id.toString(),
       name: tenant.name,
-      owner: tenant.owner.toString(),
-      role: actor.tenantRole,
+      owner: owner?.userId?.toString() ?? tenant.owner.toString(),
+      role: actor.role,
       memberCount,
+      payoutAccount: tenant.payoutAccount ?? null,
     },
   };
+};
+
+/**
+ * Store (or clear) the regular bank account customers can pay into. Only the
+ * owner can change it; the route enforces that.
+ */
+export const setPayoutAccountService = async (
+  tenantId: string,
+  input: z.infer<typeof payoutAccountSchema> | null,
+): Promise<
+  | {
+      success: true;
+      payoutAccount: {
+        bankName: string;
+        bankCode?: string;
+        accountNumber: string;
+        accountName: string;
+      } | null;
+    }
+  | ServiceError
+> => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+
+  let payoutAccount: {
+    bankName: string;
+    bankCode: string;
+    accountNumber: string;
+    accountName: string;
+  } | null = null;
+
+  if (input) {
+    try {
+      // The official name comes from Paystack, never from the client.
+      const accountName = await paystackProvider.resolveAccount(
+        input.accountNumber,
+        input.bankCode,
+      );
+      payoutAccount = {
+        bankName: input.bankName,
+        bankCode: input.bankCode,
+        accountNumber: input.accountNumber,
+        accountName,
+      };
+    } catch (error) {
+      logger.warn({ err: error }, "Payout account could not be resolved");
+      return {
+        success: false,
+        status: 422,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Could not verify this account with Paystack.",
+      };
+    }
+  }
+
+  const update = payoutAccount
+    ? { $set: { payoutAccount } }
+    : { $unset: { payoutAccount: 1 } };
+  const tenant = await tenantModel.findByIdAndUpdate(tenantObjectId, update, {
+    returnDocument: "after",
+  });
+  if (!tenant) {
+    return { success: false, status: 404, message: "Business not found." };
+  }
+
+  logger.info(
+    { tenantId, removed: input === null },
+    input ? "Payout account saved" : "Payout account removed",
+  );
+  return { success: true, payoutAccount: tenant.payoutAccount ?? null };
+};
+
+const BANKS_CACHE_KEY = "ojahub:v1:paystack:banks:NGN";
+const BANKS_CACHE_SECONDS = 24 * 3600;
+
+/** Paystack's list repeats some codes; a select needs one option per code. */
+const dedupeBanks = (
+  banks: Array<{ name: string; code: string }>,
+): Array<{ name: string; code: string }> => {
+  const byCode = new Map<string, { name: string; code: string }>();
+  for (const bank of banks) {
+    if (bank.code && !byCode.has(bank.code)) byCode.set(bank.code, bank);
+  }
+  return [...byCode.values()];
+};
+
+/** Paystack's NGN bank list, cached for a day (falls back to a live call). */
+export const listBanksService = async (): Promise<
+  Array<{ name: string; code: string }>
+> => {
+  const cached = await getCache(BANKS_CACHE_KEY);
+  if (cached) {
+    try {
+      return dedupeBanks(
+        JSON.parse(cached) as Array<{ name: string; code: string }>,
+      );
+    } catch {
+      // Ignore a corrupt cache entry and fetch fresh data.
+    }
+  }
+
+  const banks = dedupeBanks(await paystackProvider.listBanks("NGN"));
+  await setCache(BANKS_CACHE_KEY, JSON.stringify(banks), BANKS_CACHE_SECONDS);
+  return banks;
 };
 
 export const listTenantMembersService = async (
   tenantId: string,
   actorId: string,
 ): Promise<ListMembersResult> => {
-  const members = await userModel
-    .find({
-      tenantId: new Types.ObjectId(tenantId),
-      membershipStatus: "active",
-    })
-    .select("name email phone tenantRole emailVerified lastLoginAt createdAt")
+  const members = await memberModel
+    .find({ organizationId: tenantId, status: "active" })
     .lean();
 
   if (members.length === 0) {
@@ -128,10 +250,19 @@ export const listTenantMembersService = async (
     };
   }
 
+  const users = await authUserModel
+    .find({ _id: { $in: members.map((member) => member.userId) } })
+    .select("name email phone emailVerified lastLoginAt createdAt")
+    .lean();
+  const usersById = new Map(users.map((user) => [user._id.toString(), user]));
+
   return {
     success: true,
     members: members
-      .map((member) => toMember(member, actorId))
+      .flatMap((member) => {
+        const user = usersById.get(member.userId.toString());
+        return user ? [toMember(user, member.role, actorId)] : [];
+      })
       .sort((first, second) => {
         const rankDifference =
           roleRank[second.tenantRole] - roleRank[first.tenantRole];
@@ -180,10 +311,10 @@ export const updateTenantMemberRoleService = async ({
     };
   }
 
-  const target = await userModel.findOne({
-    _id: new Types.ObjectId(targetUserId),
-    tenantId: new Types.ObjectId(tenantId),
-    membershipStatus: "active",
+  const target = await memberModel.findOne({
+    userId: targetUserId,
+    organizationId: tenantId,
+    status: "active",
   });
 
   if (!target) {
@@ -194,7 +325,7 @@ export const updateTenantMemberRoleService = async ({
     };
   }
 
-  if (target.tenantRole === "owner") {
+  if (target.role === "owner") {
     return {
       success: false,
       status: 403,
@@ -202,16 +333,21 @@ export const updateTenantMemberRoleService = async ({
     };
   }
 
-  target.tenantRole = role;
+  target.role = role;
   await target.save();
   logger.info(
     { tenantId, targetUserId, role, actorId },
     "Tenant member role updated",
   );
 
+  const user = await authUserModel.findById(targetUserId).lean();
+  if (!user) {
+    return { success: false, status: 404, message: "Team member not found." };
+  }
+
   return {
     success: true,
-    member: toMember(target, actorId),
+    member: toMember(user, target.role, actorId),
   };
 };
 
@@ -250,10 +386,10 @@ export const removeTenantMemberService = async ({
     };
   }
 
-  const target = await userModel.findOne({
-    _id: new Types.ObjectId(targetUserId),
-    tenantId: new Types.ObjectId(tenantId),
-    membershipStatus: "active",
+  const target = await memberModel.findOne({
+    userId: targetUserId,
+    organizationId: tenantId,
+    status: "active",
   });
 
   if (!target) {
@@ -264,7 +400,7 @@ export const removeTenantMemberService = async ({
     };
   }
 
-  if (target.tenantRole === "owner") {
+  if (target.role === "owner") {
     return {
       success: false,
       status: 403,
@@ -272,7 +408,7 @@ export const removeTenantMemberService = async ({
     };
   }
 
-  if (actorRole === "manager" && target.tenantRole !== "staff") {
+  if (actorRole === "manager" && target.role !== "staff") {
     return {
       success: false,
       status: 403,
@@ -280,8 +416,11 @@ export const removeTenantMemberService = async ({
     };
   }
 
-  target.membershipStatus = "removed";
+  target.status = "removed";
+  target.removedAt = new Date();
   await target.save();
+  // Access ends now, not when the cookie happens to expire.
+  await authSessionModel.deleteMany({ userId: targetUserId });
   logger.info(
     { tenantId, targetUserId, actorId },
     "Tenant member removed",
@@ -290,5 +429,137 @@ export const removeTenantMemberService = async ({
   return {
     success: true,
     message: "Team member removed.",
+  };
+};
+
+/**
+ * Business-level profile edit. Business data is duplicated on every store
+ * (existing readers assume that), so an update cascades to all stores and the
+ * tenant name in one operation. Owner-only at the route level.
+ */
+export const updateBusinessProfileService = async (
+  tenantId: string,
+  actorId: string,
+  input: z.infer<typeof updateBusinessProfileSchema>,
+): Promise<
+  | {
+      success: true;
+      profile: {
+        businessName: string;
+        category: string[];
+        address: string;
+        logo: { url: string; publicId: string } | null;
+      };
+    }
+  | ServiceError
+> => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const tenant = await tenantModel.findById(tenantObjectId);
+  if (!tenant) {
+    return { success: false, status: 404, message: "Business not found." };
+  }
+
+  const firstStore = await storeModel
+    .findOne({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+    .sort({ createdAt: 1, _id: 1 });
+  if (!firstStore) {
+    return {
+      success: false,
+      status: 404,
+      message: "No business location found.",
+    };
+  }
+
+  const oldLogoPublicId = firstStore.logo?.publicId;
+  const storeIds = await storeModel
+    .find({ tenantId: tenantObjectId })
+    .select("_id")
+    .lean();
+
+  const storeFields: Record<string, unknown> = {};
+  if (input.businessName !== undefined) {
+    storeFields.businessName = input.businessName;
+  }
+  if (input.category !== undefined) storeFields.category = input.category;
+  if (input.address !== undefined) storeFields.address = input.address;
+
+  if (input.logo !== undefined) {
+    if (input.logo === null) {
+      await storeModel.updateMany(
+        { tenantId: tenantObjectId },
+        { $unset: { logo: 1 } },
+      );
+    } else {
+      await storeModel.updateMany(
+        { tenantId: tenantObjectId },
+        { $set: { logo: input.logo } },
+      );
+    }
+  }
+  if (Object.keys(storeFields).length > 0) {
+    await storeModel.updateMany(
+      { tenantId: tenantObjectId },
+      { $set: storeFields },
+    );
+  }
+  if (input.businessName !== undefined) {
+    tenant.name = input.businessName;
+    await tenant.save();
+    // Better Auth's organization carries the same display name.
+    await authDb
+      .collection("organization")
+      .updateOne(
+        { _id: tenantObjectId },
+        { $set: { name: input.businessName } },
+      );
+  }
+
+  // Delete the replaced asset only after the database write succeeded.
+  if (
+    input.logo !== undefined &&
+    oldLogoPublicId &&
+    oldLogoPublicId !== input.logo?.publicId
+  ) {
+    try {
+      await deleteFromCloudinary(oldLogoPublicId);
+    } catch (error) {
+      logger.error(
+        { err: error, publicId: oldLogoPublicId },
+        "Replaced business logo could not be deleted",
+      );
+    }
+  }
+
+  await bumpListGeneration("stores");
+
+  const changed = [
+    input.businessName !== undefined && "name",
+    input.category !== undefined && "categories",
+    input.address !== undefined && "address",
+    input.logo !== undefined && (input.logo === null ? "logo removed" : "logo"),
+  ].filter((entry): entry is string => Boolean(entry));
+  if (changed.length > 0) {
+    await Promise.all(
+      storeIds.map((store) =>
+        logLocationActivity({
+          tenantId,
+          storeId: store._id.toString(),
+          actorId,
+          type: "location_update",
+          message: `Business profile updated: ${changed.join(", ")}`,
+        }),
+      ),
+    );
+  }
+
+  return {
+    success: true,
+    profile: {
+      businessName: input.businessName ?? firstStore.businessName,
+      category: input.category ?? firstStore.category,
+      address: input.address ?? firstStore.address,
+      logo:
+        input.logo === undefined ? (firstStore.logo ?? null) : input.logo,
+    },
   };
 };

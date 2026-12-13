@@ -275,6 +275,95 @@ class PaystackProvider implements PaymentProvider {
     }
   }
 
+  /**
+   * Stops a Paystack subscription from renewing. Paystack requires the
+   * subscription's email token, so it is read from the subscription first.
+   */
+  async disableSubscription(subscriptionCode: string): Promise<void> {
+    const secret = env.PAYSTACK_SECRET_KEY;
+    if (!secret) {
+      throw new Error("Paystack is not configured.");
+    }
+    const headers = { Authorization: `Bearer ${secret}` };
+
+    const details = await axios.get<
+      PaystackResponse<Record<string, unknown>>
+    >(
+      `${this.baseUrl}/subscription/${encodeURIComponent(subscriptionCode)}`,
+      { headers, timeout: this.requestTimeoutMs },
+    );
+    const emailToken = getString(details.data.data, "email_token");
+    if (!details.data.status || !emailToken) {
+      throw new Error(
+        details.data.message ||
+          "Paystack did not return the subscription email token.",
+      );
+    }
+
+    const response = await axios.post<
+      PaystackResponse<Record<string, unknown>>
+    >(
+      `${this.baseUrl}/subscription/disable`,
+      { code: subscriptionCode, token: emailToken },
+      {
+        headers: { ...headers, "Content-Type": "application/json" },
+        timeout: this.requestTimeoutMs,
+      },
+    );
+    if (!response.data.status) {
+      throw new Error(
+        response.data.message || "Paystack could not disable the subscription.",
+      );
+    }
+  }
+
+  /** Nigerian banks for the payout-account picker. */
+  async listBanks(currency = "NGN"): Promise<Array<{ name: string; code: string }>> {
+    const secret = env.PAYSTACK_SECRET_KEY;
+    if (!secret) throw new Error("Paystack is not configured.");
+
+    const response = await axios.get<
+      PaystackResponse<Array<{ name: string; code: string }>>
+    >(`${this.baseUrl}/bank?currency=${encodeURIComponent(currency)}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+      timeout: this.requestTimeoutMs,
+    });
+    if (!response.data.status) {
+      throw new Error(response.data.message || "Paystack could not list banks.");
+    }
+    return (response.data.data ?? []).map((bank) => ({
+      name: bank.name,
+      code: bank.code,
+    }));
+  }
+
+  /** Resolves the official account name for a bank code + account number. */
+  async resolveAccount(
+    accountNumber: string,
+    bankCode: string,
+  ): Promise<string> {
+    const secret = env.PAYSTACK_SECRET_KEY;
+    if (!secret) throw new Error("Paystack is not configured.");
+
+    const response = await axios.get<
+      PaystackResponse<Record<string, unknown>>
+    >(
+      `${this.baseUrl}/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+      {
+        headers: { Authorization: `Bearer ${secret}` },
+        timeout: this.requestTimeoutMs,
+      },
+    );
+    const accountName = getString(response.data.data, "account_name");
+    if (!response.data.status || !accountName) {
+      throw new Error(
+        response.data.message ||
+          "Paystack could not resolve this account. Check the bank and number.",
+      );
+    }
+    return accountName;
+  }
+
   async verifyTransaction(reference: string): Promise<VerifiedTransaction> {    const secret = env.PAYSTACK_SECRET_KEY;
     if (!secret) {
       throw new PaymentVerificationError(

@@ -1,4 +1,5 @@
 import mongoose, { type ConnectOptions } from "mongoose";
+import { shutdownAnalytics } from "./analytics.js";
 import { env } from "./keys.js";
 import logger from "./logger.js";
 
@@ -90,6 +91,8 @@ export const connectToDB = async (): Promise<void> => {
 export const gracefulShutdown = async (): Promise<void> => {
   try {
     logger.info("Received shutdown signal. Closing server...");
+    // Flush queued analytics before the process exits.
+    await shutdownAnalytics();
     // Close MongoDB connection
     if (mongoose.connection.readyState === 1) {
       await mongoose.connection.close();

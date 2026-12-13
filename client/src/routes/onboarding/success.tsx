@@ -176,7 +176,7 @@ export default function OnboardingSuccess() {
         </p>
 
         {trial && (
-          <div className="mt-8 w-full overflow-hidden rounded-3xl border border-border bg-white text-left shadow-sm">
+          <div className="mt-8 w-full overflow-hidden rounded-3xl border border-border bg-card text-left shadow-sm">
             <div className="flex items-center gap-3 border-b border-border px-6 py-4">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen/10">
                 <Clock aria-hidden="true" className="size-5 text-mainGreen" />
@@ -230,7 +230,7 @@ export default function OnboardingSuccess() {
           </Button>
           <ButtonLink
             variant="outline"
-            className="h-12 w-full rounded-full bg-white text-base sm:w-auto sm:min-w-40"
+            className="h-12 w-full rounded-full bg-card text-base sm:w-auto sm:min-w-40"
             to="/onboarding?step=4"
           >
             Choose a plan now
@@ -287,7 +287,7 @@ export default function OnboardingSuccess() {
       </p>
 
       {isConfirmed && checkout && (
-        <div className="mt-8 w-full overflow-hidden rounded-3xl border border-border bg-white text-left shadow-sm">
+        <div className="mt-8 w-full overflow-hidden rounded-3xl border border-border bg-card text-left shadow-sm">
           <div className="flex items-center gap-3 border-b border-border px-6 py-4">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen/10">
               <ReceiptText
@@ -363,7 +363,7 @@ export default function OnboardingSuccess() {
           <>
             <ButtonLink
               variant="outline"
-              className="h-12 w-full rounded-full bg-white text-base sm:w-auto sm:min-w-40"
+              className="h-12 w-full rounded-full bg-card text-base sm:w-auto sm:min-w-40"
               to="/"
             >
               Back to home

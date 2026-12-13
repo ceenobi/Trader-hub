@@ -3,6 +3,7 @@ import {
   archiveProductController,
   createProductController,
   getProductController,
+  getProductSalesController,
   listProductsController,
   restoreProductController,
   updateProductController,
@@ -25,6 +26,7 @@ import {
   validateParams,
   validateQuery,
 } from "../middlewares/schema.middleware.js";
+import { cacheMiddleware } from "../middlewares/cache.middleware.js";
 
 const router = Router();
 
@@ -34,6 +36,7 @@ router.get(
   requireVerifiedEmail,
   requireTenant,
   validateQuery(listProductsQuerySchema),
+  cacheMiddleware(60, { listNamespace: "products" }),
   listProductsController,
 );
 
@@ -44,6 +47,15 @@ router.get(
   requireTenant,
   validateParams(productIdParamSchema),
   getProductController,
+);
+
+router.get(
+  "/:productId/sales",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  validateParams(productIdParamSchema),
+  getProductSalesController,
 );
 
 router.patch(

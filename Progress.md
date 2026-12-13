@@ -33,8 +33,9 @@ described in [PRD.md](./PRD.md).
   the folder and public IDs are derived from the tenant, and deletion only accepts
   assets in that tenant's folder. Password-reset emails now link to the client's
   `/reset-password` route and a successful reset redirects to `/auth/login`.
-- Memcached client/cache utilities and GET-response cache middleware. The
-  middleware is available for route-level use; no current API route applies it.
+- Redis-backed cache utilities (Upstash) and GET-response cache middleware,
+  applied to the store and product list routes with generation-based
+  invalidation.
 - User and email-queue models.
 - Store profile model and `POST /v1/stores` endpoint. A store is linked to its
   owner with a non-unique owner index, so one user can create multiple stores.
@@ -96,6 +97,14 @@ described in [PRD.md](./PRD.md).
   (only its hash is stored), can take cash/manual payments or Paystack checkout, allocate
   payments to the oldest open bills first, and restore stock when voided. The public no-login
   bill page is served by the API at `/pay/:token`.
+- Upstash Workflow (QStash) runs the durable sequences: trial reminder/closure, payment-failure
+  dunning, and invoice reminders. The existing email queue remains the delivery path; each
+  workflow step re-reads the database so a payment wins over a queued email.
+- Payments have a read API: a paginated, searchable list with a tenant-wide summary (today,
+  month, total, pending, failed), a detail endpoint with receipt actions, and a streamed PDF
+  receipt. `/dashboard/payments` renders the metric cards, filters, and responsive table, and
+  `/dashboard/payments/:paymentId` shows the full payment with copy-link, WhatsApp share, and
+  PDF download.
 - Stock balance updates report failure honestly: Mongoose array filters cannot guard a
   quantity, so the guard lives in the document query and the update checks `modifiedCount`
   with timestamps disabled. Legacy stock rows without a `condition` are healed on write;
@@ -148,6 +157,9 @@ described in [PRD.md](./PRD.md).
   the section the current page belongs to (e.g. Products / Locations /
   Transfers while under Stock), highlighting the current path; the full
   sidebar remains the desktop navigation.
+- The dashboard home shows today's collected sales, a live setup checklist
+  (business details, location, products, payout account, customer, invoice),
+  a last-7-days sales bar chart and a "money owed to you" card.
 - Location management at `/dashboard/locations` supports adding the first
   location with validated business details, plus editing and guarded deletion.
   The responsive location cards show per-location item counts, retail stock

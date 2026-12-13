@@ -15,10 +15,13 @@ import invoiceModel, {
 import paymentModel from "../models/payment.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
+import authUserModel from "../models/auth-user.model.js";
 import type { ProviderPaymentEvent } from "../types/subscription.js";
 import { applyPaymentAllocation } from "./invoice.service.js";
 import { EmailService } from "./email.service.js";
+import { createNotification } from "./notification-feed.service.js";
+import { captureServerEvent } from "../config/analytics.js";
+import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import { paystackProvider } from "./paystack.provider.js";
 
 type ServiceError = { success: false; status: number; message: string };
@@ -29,13 +32,26 @@ const isPayable = (status: string): boolean =>
   PAYABLE_STATUSES.includes(status);
 
 const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
-  const tenant = await tenantModel.findById(tenantId).select("owner").lean();
-  if (!tenant?.owner) return { email: undefined, phone: undefined };
-  const owner = await userModel
+  const tenant = await tenantModel
+    .findById(tenantId)
+    .select("owner payoutAccount")
+    .lean();
+  if (!tenant?.owner) {
+    return {
+      email: undefined,
+      phone: undefined,
+      payoutAccount: tenant?.payoutAccount ?? null,
+    };
+  }
+  const owner = await authUserModel
     .findById(tenant.owner)
     .select("email phone")
     .lean();
-  return { email: owner?.email, phone: owner?.phone };
+  return {
+    email: owner?.email,
+    phone: owner?.phone,
+    payoutAccount: tenant.payoutAccount ?? null,
+  };
 };
 
 /**
@@ -54,7 +70,7 @@ const sendReceiptEmail = async (
     const [store, fresh] = await Promise.all([
       storeModel
         .findById(invoice.storeId)
-        .select("businessName")
+        .select("businessName logo")
         .lean(),
       invoiceModel.findById(invoice._id).select("balanceKobo").lean(),
     ]);
@@ -71,6 +87,7 @@ const sendReceiptEmail = async (
       balanceKobo: fresh?.balanceKobo ?? invoice.balanceKobo,
       paidAt,
       payLink: invoicePayUrl(token),
+      logoUrl: store?.logo?.url,
     });
   } catch (error) {
     logger.error(
@@ -78,6 +95,29 @@ const sendReceiptEmail = async (
       "Receipt email could not be queued",
     );
   }
+};
+
+/** In-app history entry for the team; never blocks the payment itself. */
+const notifyPayment = (
+  invoice: IInvoice,
+  amountKobo: number,
+  paymentId: string,
+  distinctId: string,
+) => {
+  captureServerEvent(distinctId, "payment_received", {
+    tenantId: invoice.tenantId.toString(),
+    invoiceId: invoice._id.toString(),
+    paymentId,
+    amountKobo,
+  });
+  return createNotification({
+    tenantId: invoice.tenantId,
+    type: "payment_received",
+    title: `${formatNairaFromKobo(amountKobo)} received`,
+    message: `${invoice.number} · ${invoice.customerSnapshot.name}`,
+    href: `/dashboard/invoices/${invoice._id.toString()}`,
+    dedupeKey: `payment_received:${paymentId}`,
+  });
 };
 
 export const recordInvoicePaymentService = async (
@@ -140,6 +180,7 @@ export const recordInvoicePaymentService = async (
   payment.paidAt = paidAt;
   await payment.save();
   await sendReceiptEmail(invoice, input.amountKobo, paidAt);
+  await notifyPayment(invoice, input.amountKobo, payment._id.toString(), userId);
 
   return {
     success: true,
@@ -149,9 +190,16 @@ export const recordInvoicePaymentService = async (
 };
 
 /**
- * Applies a provider payment to its invoice. The Payment reference is unique
- * and its status is checked first, so a repeated webhook is a no-op.
+ * Applies a provider payment to its invoice.
+ *
+ * Paystack can deliver the same event twice, and two deliveries can overlap.
+ * The claim lease is what makes that safe: only one delivery can move the
+ * payment out of `pending`, so the invoice is credited exactly once. If the
+ * process dies mid-allocation the lease expires and the next delivery retries
+ * instead of the payment being stuck forever.
  */
+const PAYMENT_CLAIM_MS = 2 * 60_000;
+
 export const processInvoicePaymentEvent = async (
   event: ProviderPaymentEvent,
 ): Promise<void> => {
@@ -162,7 +210,7 @@ export const processInvoicePaymentEvent = async (
     provider: "paystack",
   });
   if (!payment) return;
-  if (payment.status === "succeeded") return;
+  if (payment.status !== "pending") return;
 
   if (event.amount !== payment.amountKobo || event.currency !== "NGN") {
     logger.error(
@@ -185,6 +233,29 @@ export const processInvoicePaymentEvent = async (
     return;
   }
 
+  const now = new Date();
+  const claimToken = new Types.ObjectId().toString();
+  const claim = await paymentModel.findOneAndUpdate(
+    {
+      _id: payment._id,
+      status: "pending",
+      $or: [
+        { claimExpiresAt: { $exists: false } },
+        { claimExpiresAt: null },
+        { claimExpiresAt: { $lt: now } },
+      ],
+    },
+    {
+      $set: {
+        claimToken,
+        claimExpiresAt: new Date(now.getTime() + PAYMENT_CLAIM_MS),
+      },
+    },
+    { returnDocument: "after" },
+  );
+  // Another delivery already claimed (or finished) this payment.
+  if (!claim) return;
+
   await applyPaymentAllocation({
     tenantId: invoice.tenantId,
     invoice,
@@ -192,11 +263,24 @@ export const processInvoicePaymentEvent = async (
     source: "paystack",
   });
 
-  payment.status = "succeeded";
-  payment.paidAt = event.paidAt;
-  payment.channel = "paystack";
-  await payment.save();
+  await paymentModel.updateOne(
+    { _id: payment._id, claimToken },
+    {
+      $set: {
+        status: "succeeded",
+        paidAt: event.paidAt,
+        channel: "paystack",
+      },
+      $unset: { claimToken: 1, claimExpiresAt: 1 },
+    },
+  );
   await sendReceiptEmail(invoice, event.amount, event.paidAt);
+  await notifyPayment(
+    invoice,
+    event.amount,
+    payment._id.toString(),
+    payment.recordedBy?.toString() ?? `tenant:${invoice.tenantId.toString()}`,
+  );
 };
 
 export const getPublicInvoiceService = async (token: string) => {
@@ -207,7 +291,7 @@ export const getPublicInvoiceService = async (token: string) => {
 
   const store = await storeModel
     .findById(invoice.storeId)
-    .select("businessName store.location address")
+    .select("businessName store.location address logo")
     .lean();
   const contact = await ownerEmailAndPhone(invoice.tenantId);
   const [hasPendingPayment, lastPayment] = await Promise.all([
@@ -233,6 +317,8 @@ export const getPublicInvoiceService = async (token: string) => {
       location: store?.store.location ?? "",
       address: store?.address ?? "",
       phone: contact.phone ?? null,
+      logoUrl: store?.logo?.url ?? null,
+      bankAccount: contact.payoutAccount ?? null,
     },
     customerName: invoice.customerSnapshot.name,
     items: invoice.items.map((item: InvoiceItem) => ({
@@ -266,7 +352,9 @@ export const getPublicInvoiceService = async (token: string) => {
 export const initializeInvoicePaymentService = async (
   token: string,
   origin: string,
-): Promise<{ success: true; authorizationUrl: string } | ServiceError> => {
+): Promise<
+  { success: true; authorizationUrl: string; amountKobo: number } | ServiceError
+> => {
   const invoice = await invoiceModel.findOne({
     tokenHash: invoiceTokenHash(token),
   });
@@ -315,7 +403,7 @@ export const initializeInvoicePaymentService = async (
         paymentId: payment._id.toString(),
       },
     });
-    return { success: true, authorizationUrl: checkout.authorizationUrl };
+    return { success: true, authorizationUrl: checkout.authorizationUrl, amountKobo: invoice.balanceKobo };
   } catch (error) {
     payment.status = "failed";
     await payment.save();

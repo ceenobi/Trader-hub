@@ -34,6 +34,7 @@ import {
 import { useTransfers } from "@/features/transfers/api";
 import { getSessionQuery } from "@/middlewares/auth";
 import { createStoreSchema, STORE_CATEGORY_TYPES } from "@/lib/validations";
+import { STORE_CATEGORY_LABELS } from "@/lib/constants";
 import type { ProductListItem, StoreCategory, StoreSummary } from "@/types";
 
 type ShopType = StoreSummary["store"]["shop"];
@@ -123,39 +124,15 @@ function LocationCard({
   const isWarehouse = store.store.shop === "warehouse";
   const isArchived = Boolean(store.archivedAt);
   const Icon = isWarehouse ? Warehouse : Store;
-  const cardTone = isArchived
-    ? "archived"
-    : isMain
-      ? "primary"
-      : isWarehouse
-        ? "warehouse"
-        : "shop";
-  const cardClasses =
-    cardTone === "primary"
-      ? "border-brand-forest bg-brand-forest text-white"
-      : cardTone === "warehouse"
-        ? "border-surface-warm bg-surface-warm text-mainBlack"
-        : cardTone === "archived"
-          ? "border-dashed border-softGray/40 bg-surface-subtle text-mainBlack"
-          : "border-border-soft bg-white text-mainBlack";
-  const hoverClasses =
-    cardTone === "primary"
-      ? "hover:border-brand-forest-hover hover:bg-brand-forest-hover"
-      : "hover:border-brand-soft hover:bg-surface-subtle";
-  const iconClasses =
-    cardTone === "primary"
-      ? "bg-white/15 text-brand-soft"
-      : cardTone === "warehouse"
-        ? "bg-white text-warm-ink"
-        : "bg-brand-soft text-mainGreen";
-  const dividerClasses =
-    cardTone === "primary"
-      ? "border-white/20"
-      : cardTone === "warehouse"
-        ? "border-warm-ink/15"
-        : "border-border-soft";
-  const mutedClasses =
-    cardTone === "primary" ? "text-white/70" : "text-softGray";
+  const cardClasses = isArchived
+    ? "border-dashed border-softGray/40 bg-surface-subtle text-mainBlack"
+    : "border-border-soft bg-card text-mainBlack";
+  const hoverClasses = "hover:border-mainGreen/30 hover:bg-surface-subtle";
+  const iconClasses = isWarehouse
+    ? "bg-surface-warm text-warm-ink"
+    : "bg-brand-soft text-mainGreen";
+  const dividerClasses = "border-border-soft";
+  const mutedClasses = "text-ink-500";
   const metricValueClass = productsQuery.isPending
     ? "—"
     : formatCompactStockValue(metrics.stockValueKobo);
@@ -167,7 +144,7 @@ function LocationCard({
     <li className="space-y-2">
       <ButtonLink
         aria-label={`View ${store.store.location}`}
-        className={`flex min-h-52 w-full flex-col items-stretch justify-start rounded-3xl border p-5 text-left shadow-sm transition-colors ${hoverClasses} ${cardClasses}`}
+        className={`flex min-h-52 w-full flex-col items-stretch justify-start rounded-2xl border p-5 text-left transition-colors ${hoverClasses} ${cardClasses}`}
         to={`/dashboard/locations/${encodeURIComponent(store._id)}`}
         variant="ghost"
       >
@@ -180,11 +157,7 @@ function LocationCard({
           <span className="flex flex-wrap items-center justify-end gap-1.5">
             {incomingCount > 0 && (
               <span
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  cardTone === "primary"
-                    ? "bg-white/15 text-white"
-                    : "bg-status-low-bg text-status-low"
-                }`}
+                className="rounded-full bg-status-low-bg px-2.5 py-1 text-micro font-semibold text-status-low"
               >
                 {incomingCount} incoming
               </span>
@@ -203,10 +176,10 @@ function LocationCard({
           </span>
         </span>
         <span className="mt-4 min-w-0">
-          <span className="block truncate text-base font-semibold">
+          <span className="block truncate text-body-lg font-semibold">
             {store.store.location}
           </span>
-          <span className={`mt-1 block truncate text-xs ${mutedClasses}`}>
+          <span className={`mt-1 block truncate text-caption ${mutedClasses}`}>
             {isWarehouse ? "Warehouse" : "Shop"} · {store.store.landmark}
           </span>
         </span>
@@ -217,7 +190,7 @@ function LocationCard({
             <span className="block font-semibold">
               {productsQuery.isPending ? "—" : metrics.items.toLocaleString()}
             </span>
-            <span className={`mt-0.5 block text-[0.7rem] ${mutedClasses}`}>
+            <span className={`mt-0.5 block text-micro ${mutedClasses}`}>
               items
             </span>
           </span>
@@ -225,7 +198,7 @@ function LocationCard({
             <span className="block truncate font-semibold">
               {productsQuery.isError ? "—" : metricValueClass}
             </span>
-            <span className={`mt-0.5 block text-[0.7rem] ${mutedClasses}`}>
+            <span className={`mt-0.5 block text-micro ${mutedClasses}`}>
               value
             </span>
           </span>
@@ -233,14 +206,14 @@ function LocationCard({
             <span className="block font-semibold">
               {productsQuery.isError ? "—" : lowStockValue}
             </span>
-            <span className={`mt-0.5 block text-[0.7rem] ${mutedClasses}`}>
+            <span className={`mt-0.5 block text-micro ${mutedClasses}`}>
               running low
             </span>
           </span>
         </span>
       </ButtonLink>
       {productsQuery.isError && (
-        <p className="px-1 text-xs text-destructive" role="alert">
+        <p className="px-1 text-caption text-destructive" role="alert">
           Could not load this location’s stock summary.
         </p>
       )}
@@ -369,6 +342,7 @@ export default function Locations() {
   const [location, setLocation] = useState("");
   const [landmark, setLandmark] = useState("");
   const [threshold, setThreshold] = useState("10");
+  const [leadTime, setLeadTime] = useState("7");
   const [deleting, setDeleting] = useState<StoreSummary | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [businessCategories, setBusinessCategories] = useState<StoreCategory[]>(
@@ -382,6 +356,7 @@ export default function Locations() {
     setLocation("");
     setLandmark("");
     setThreshold("10");
+    setLeadTime("7");
     setBusinessName(stores[0]?.businessName ?? "");
     setBusinessCategories(stores[0]?.category ?? []);
     setBusinessAddress(stores[0]?.address ?? "");
@@ -394,6 +369,7 @@ export default function Locations() {
     setLocation(store.store.location);
     setLandmark(store.store.landmark);
     setThreshold(String(store.lowStockThreshold ?? 10));
+    setLeadTime(String(store.leadTimeDays ?? 7));
     setShowForm(true);
   };
 
@@ -405,6 +381,7 @@ export default function Locations() {
       address: stores[0]?.address ?? businessAddress,
       store: { shop, location, landmark },
       lowStockThreshold: Number(threshold),
+      leadTimeDays: Number(leadTime),
     });
     if (!parsed.success) {
       toast.error(
@@ -416,6 +393,7 @@ export default function Locations() {
     const payload = {
       store: parsed.data.store,
       lowStockThreshold: parsed.data.lowStockThreshold,
+      leadTimeDays: parsed.data.leadTimeDays,
     };
 
     if (editing) {
@@ -478,11 +456,13 @@ export default function Locations() {
   const busy = createLocation.isPending || updateStore.isPending;
 
   return (
-    <div className="container mx-auto px-4 pb-8 space-y-8">
-      <header className="hidden lg:flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-softGray">Inventory</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Inventory
+          </p>
+          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
             Locations
           </h1>
         </div>
@@ -505,7 +485,7 @@ export default function Locations() {
           />
           <Input
             aria-label="Search locations"
-            className="h-11 rounded-xl border-border-soft bg-white pl-10"
+            className="h-11 rounded-xl border-border-soft bg-card pl-10"
             onChange={(event) => updateParam("q", event.currentTarget.value)}
             placeholder="Search by name, landmark, or business"
             type="search"
@@ -516,7 +496,7 @@ export default function Locations() {
           {(["all", "shop", "warehouse"] as const).map((option) => (
             <Button
               aria-pressed={typeFilter === option}
-              className="h-11 rounded-full"
+              className="h-11 rounded-xl"
               key={option}
               onClick={() => updateParam("type", option)}
               type="button"
@@ -544,14 +524,14 @@ export default function Locations() {
       </div>
 
       {showForm && (
-        <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+        <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
           <h2 className="font-semibold text-mainBlack">
             {editing ? `Edit ${editing.store.location}` : "Add a location"}
           </h2>
           <form className="space-y-4" onSubmit={submit}>
             {stores.length === 0 && (
               <div className="space-y-4 border-b border-border-soft pb-5">
-                <h3 className="text-sm font-semibold text-mainBlack">
+                <h3 className="text-body font-semibold text-mainBlack">
                   Business details
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -560,7 +540,7 @@ export default function Locations() {
                       Business name
                     </Label>
                     <Input
-                      className="h-11 rounded-xl border-border-soft bg-white"
+                      className="h-11 rounded-xl border-border-soft bg-card"
                       id="location-business-name"
                       onChange={(event) =>
                         setBusinessName(event.currentTarget.value)
@@ -577,7 +557,7 @@ export default function Locations() {
                       Business address
                     </Label>
                     <Input
-                      className="h-11 rounded-xl border-border-soft bg-white"
+                      className="h-11 rounded-xl border-border-soft bg-card"
                       id="location-business-address"
                       onChange={(event) =>
                         setBusinessAddress(event.currentTarget.value)
@@ -588,7 +568,7 @@ export default function Locations() {
                   </div>
                 </div>
                 <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-mainBlack">
+                  <legend className="mb-2 text-body font-medium text-mainBlack">
                     What do you sell?
                   </legend>
                   <div className="flex flex-wrap gap-2">
@@ -613,7 +593,7 @@ export default function Locations() {
                           type="button"
                           variant={selected ? "default" : "outline"}
                         >
-                          {category.charAt(0).toUpperCase() + category.slice(1)}
+                          {STORE_CATEGORY_LABELS[category]}
                         </Button>
                       );
                     })}
@@ -623,7 +603,7 @@ export default function Locations() {
             )}
 
             <fieldset>
-              <legend className="mb-2 text-sm font-medium text-mainBlack">
+              <legend className="mb-2 text-body font-medium text-mainBlack">
                 Type of place
               </legend>
               <div className="flex flex-wrap gap-2">
@@ -647,13 +627,13 @@ export default function Locations() {
               </div>
             </fieldset>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label className="mb-1.5" htmlFor="location-name">
                   Location name
                 </Label>
                 <Input
-                  className="h-11 rounded-xl border-border-soft bg-white"
+                  className="h-11 rounded-xl border-border-soft bg-card"
                   id="location-name"
                   onChange={(event) => setLocation(event.currentTarget.value)}
                   placeholder="e.g. Balogun Main Stall"
@@ -666,7 +646,7 @@ export default function Locations() {
                   Landmark
                 </Label>
                 <Input
-                  className="h-11 rounded-xl border-border-soft bg-white"
+                  className="h-11 rounded-xl border-border-soft bg-card"
                   id="location-landmark"
                   onChange={(event) => setLandmark(event.currentTarget.value)}
                   placeholder="e.g. Beside the central gate"
@@ -679,7 +659,7 @@ export default function Locations() {
                   Low-stock threshold
                 </Label>
                 <Input
-                  className="h-11 rounded-xl border-border-soft bg-white tabular-nums"
+                  className="h-11 rounded-xl border-border-soft bg-card tabular-nums"
                   id="location-threshold"
                   min="0"
                   onChange={(event) => setThreshold(event.currentTarget.value)}
@@ -687,6 +667,24 @@ export default function Locations() {
                   type="number"
                   value={threshold}
                 />
+              </div>
+              <div>
+                <Label className="mb-1.5" htmlFor="location-lead-time">
+                  Restock lead time (days)
+                </Label>
+                <Input
+                  className="h-11 rounded-xl border-border-soft bg-card tabular-nums"
+                  id="location-lead-time"
+                  min="1"
+                  onChange={(event) => setLeadTime(event.currentTarget.value)}
+                  step="1"
+                  type="number"
+                  value={leadTime}
+                />
+                <p className="mt-1 text-caption text-ink-500">
+                  How long a new order takes to arrive. Stock that will run out
+                  sooner is flagged.
+                </p>
               </div>
             </div>
 
@@ -713,14 +711,14 @@ export default function Locations() {
       {storesQuery.isPending ? (
         <ProductPageSkeleton variant="locations" />
       ) : storesQuery.isError ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="text-body text-destructive" role="alert">
           Could not load your locations. Refresh and try again.
         </p>
       ) : stores.length === 0 && !showArchived ? (
-        <section className="flex min-h-104 flex-col items-center justify-center rounded-[2rem] border border-dashed border-softGray/40 bg-white px-6 py-10 text-center">
+        <section className="flex min-h-104 flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-card px-6 py-10 text-center">
           <div aria-hidden="true" className="relative mb-7 h-36 w-52">
             <div className="absolute left-3 top-5 h-28 w-36 -rotate-6 rounded-[1.75rem] bg-surface-warm" />
-            <div className="absolute left-12 top-1 h-28 w-36 rounded-[1.75rem] border border-border-soft bg-white p-5 shadow-sm">
+            <div className="absolute left-12 top-1 h-28 w-36 rounded-[1.75rem] border border-border-soft bg-card p-5 shadow-sm">
               <div className="space-y-2.5 pt-1">
                 <div className="h-3 w-20 rounded-full bg-border-soft" />
                 <div className="h-3 w-24 rounded-full bg-border-soft" />
@@ -731,15 +729,15 @@ export default function Locations() {
               <MapPin className="size-7" strokeWidth={2.2} />
             </div>
           </div>
-          <h2 className="text-xl font-semibold text-mainBlack">
+          <h2 className="text-title font-semibold text-mainBlack">
             No locations yet
           </h2>
-          <p className="mt-2 max-w-md text-sm leading-6 text-softGray sm:text-base">
+          <p className="mt-2 max-w-md text-body leading-6 text-ink-500">
             Add your warehouse or another stall to track stock in each place and
             move goods between them.
           </p>
           <Button
-            className="mt-6 h-12 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+            className="mt-6 h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
             onClick={openCreate}
             type="button"
           >
@@ -748,7 +746,7 @@ export default function Locations() {
           </Button>
         </section>
       ) : visibleStores.length === 0 ? (
-        <section className="rounded-3xl border border-dashed border-softGray/40 bg-white p-8 text-center text-sm text-softGray">
+        <section className="rounded-2xl border border-dashed border-softGray/40 bg-card p-8 text-center text-body text-ink-500">
           {showArchived
             ? "No archived locations."
             : "No locations match your search."}
@@ -777,7 +775,7 @@ export default function Locations() {
           {!showArchived && (
             <li>
             <Button
-              className="flex min-h-52 w-full flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-softGray/40 bg-transparent px-5 text-center text-mainBlack transition-colors hover:border-brand-soft hover:bg-white"
+              className="flex min-h-52 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-softGray/40 bg-transparent px-5 text-center text-mainBlack transition-colors hover:border-brand-soft hover:bg-card"
               onClick={openCreate}
               type="button"
               variant="ghost"
@@ -785,10 +783,10 @@ export default function Locations() {
               <span className="grid size-11 place-items-center rounded-full bg-brand-soft text-mainGreen">
                 <Plus aria-hidden="true" className="size-5" />
               </span>
-              <span className="text-sm font-semibold">
+              <span className="text-body font-semibold">
                 Add a stall or warehouse
               </span>
-              <span className="text-xs text-softGray">
+              <span className="text-caption text-ink-500">
                 Track stock separately at each place
               </span>
             </Button>

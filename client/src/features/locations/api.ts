@@ -12,6 +12,7 @@ import type {
 const invalidateLocationStock = (storeId?: string) => {
   void queryClient.invalidateQueries({ queryKey: ["products"] });
   void queryClient.invalidateQueries({ queryKey: ["tenant-stores"] });
+  void queryClient.invalidateQueries({ queryKey: ["notifications"] });
   if (storeId) {
     void queryClient.invalidateQueries({
       queryKey: ["location-activity", storeId],

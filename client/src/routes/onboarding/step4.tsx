@@ -147,7 +147,7 @@ export default function Step4({
 
   return (
     <>
-      <h1 className="text-center text-[40px] lg:text-[54px] leading-16.25 font-bold w-full max-w-100 mx-auto">
+      <h1 className="mx-auto w-full max-w-100 text-center text-display leading-tight font-semibold lg:text-display-lg">
         Pick your plan
       </h1>
       <p className="text-center text-base lg:text-lg text-softGray font-medium w-full max-w-120 mx-auto">
@@ -157,7 +157,7 @@ export default function Step4({
 
       {isTrialing && (
         <p
-          className="mt-6 rounded-lg bg-mainGreen/5 p-4 text-sm text-mainBlack"
+          className="mt-6 rounded-lg bg-mainGreen/5 p-4 text-body text-mainBlack"
           role="status"
         >
           Your free trial is active until{" "}
@@ -167,7 +167,7 @@ export default function Step4({
       )}
       {subscription?.status === "expired" && (
         <p
-          className="mt-6 rounded-lg bg-amber-50 p-4 text-sm text-amber-800"
+          className="mt-6 rounded-lg bg-amber-50 p-4 text-body text-amber-800"
           role="status"
         >
           Your free trial has ended. Choose a plan to keep using OjaHub.
@@ -175,7 +175,7 @@ export default function Step4({
       )}
       {hasPaidPlan && (
         <p
-          className="mt-6 rounded-lg bg-mainGreen/5 p-4 text-sm text-mainBlack"
+          className="mt-6 rounded-lg bg-mainGreen/5 p-4 text-body text-mainBlack"
           role="status"
         >
           Your business already has an active plan. No need to choose another
@@ -196,7 +196,7 @@ export default function Step4({
               className={`flex min-h-32 flex-row-reverse cursor-pointer justify-between gap-3 rounded-2xl border-2 p-4 transition-colors focus-within:ring-2 focus-within:ring-mainGreen/40 ${
                 selected
                   ? "border-mainGreen bg-mainGreen"
-                  : "border-border bg-white/80 hover:border-mainGreen/50 hover:bg-mainGreen/10"
+                  : "border-border bg-card hover:border-mainGreen/50 hover:bg-mainGreen/10"
               } ${checkoutStatus === "pending" ? "cursor-not-allowed opacity-50" : ""}`}
             >
               <input
@@ -217,7 +217,7 @@ export default function Step4({
                   {plan.name}
                 </span>
                 <span
-                  className={`mt-1 mb-6 block text-sm ${
+                  className={`mt-1 mb-6 block text-body ${
                     selected ? "text-white/80" : "text-softGray"
                   }`}
                 >
@@ -231,7 +231,7 @@ export default function Step4({
                   {formatNaira(plan.amount)}
                 </span>
                 <span
-                  className={`text-sm ${
+                  className={`text-body ${
                     selected ? "text-white/80" : "text-softGray"
                   }`}
                 >
@@ -243,7 +243,7 @@ export default function Step4({
                 </span>
                 {plan.savings && (
                   <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    className={`rounded-full px-2.5 py-1 text-micro font-semibold ${
                       selected
                         ? "bg-white/20 text-white"
                         : "bg-mainGreen/10 text-mainGreen"
@@ -258,12 +258,12 @@ export default function Step4({
         })}
       </fieldset>
       {plansQuery.isLoading && (
-        <p className="mt-4 text-sm text-softGray" role="status">
+        <p className="mt-4 text-body text-softGray" role="status">
           Loading plans…
         </p>
       )}
       {plansQuery.isError && (
-        <p className="mt-4 text-sm text-destructive" role="alert">
+        <p className="mt-4 text-body text-destructive" role="alert">
           We couldn’t load the subscription plans.
           <Button
             type="button"
@@ -276,7 +276,7 @@ export default function Step4({
         </p>
       )}
 
-      <p className="mt-5 text-sm leading-6 text-softGray">
+      <p className="mt-5 text-body leading-6 text-softGray">
         Your trial runs for 7 days. We’ll remind you when it ends, and nothing
         is charged automatically. Your subscription renews at the selected
         interval after you upgrade.
@@ -284,7 +284,7 @@ export default function Step4({
 
       {checkoutStatus === "pending" && !pollingTimedOut && (
         <p
-          className="mt-5 rounded-lg bg-mainGreen/5 p-4 text-sm text-mainBlack"
+          className="mt-5 rounded-lg bg-mainGreen/5 p-4 text-body text-mainBlack"
           role="status"
           aria-live="polite"
         >
@@ -292,21 +292,21 @@ export default function Step4({
         </p>
       )}
       {pollingTimedOut && (
-        <p className="mt-5 rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
+        <p className="mt-5 rounded-lg bg-destructive/10 p-4 text-body text-destructive">
           Your payment is still being confirmed. If you were debited, contact
           support with your payment reference before trying again.
         </p>
       )}
       {checkoutStatus === "failed" && (
         <p
-          className="mt-5 rounded-lg bg-destructive/10 p-4 text-sm text-destructive"
+          className="mt-5 rounded-lg bg-destructive/10 p-4 text-body text-destructive"
           role="alert"
         >
           We couldn’t confirm that payment. Choose a plan to try again.
         </p>
       )}
       {statusQuery.isError && (
-        <p className="mt-5 text-sm text-destructive" role="alert">
+        <p className="mt-5 text-body text-destructive" role="alert">
           We can’t check your payment right now. Try again shortly.
           <Button
             type="button"
@@ -322,7 +322,7 @@ export default function Step4({
       <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <Button
           type="button"
-          className="h-12 w-full rounded-full bg-white text-base text-black md:w-36.75"
+          className="h-12 w-full rounded-full bg-card text-base text-black md:w-36.75"
           variant="outline"
           onClick={onBack}
         >
@@ -334,7 +334,7 @@ export default function Step4({
             <Button
               type="button"
               variant="outline"
-              className="h-12 w-full rounded-full bg-white text-base text-black sm:w-auto"
+              className="h-12 w-full rounded-full bg-card text-base text-black sm:w-auto"
               disabled={busy}
               onClick={() => checkoutMutation.mutate(selectedPlan)}
             >

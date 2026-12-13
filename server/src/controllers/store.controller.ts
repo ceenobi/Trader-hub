@@ -12,6 +12,7 @@ import {
   setStoreArchivedService,
   updateStoreService,
 } from "../services/store.service.js";
+import { getLocationPerformanceService } from "../services/location-performance.service.js";
 
 export const listStoresController = tryCatchFn(
   async (req: Request, res: Response) => {
@@ -146,6 +147,28 @@ export const createStoreController = tryCatchFn(
       success: true,
       message: "Store created successfully.",
       body: store.toObject({ virtuals: true }),
+    });
+  },
+);
+
+export const getStorePerformanceController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await getLocationPerformanceService(
+      tenant.id,
+      req.params.storeId as string,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Location performance retrieved.",
+      body: result.performance,
     });
   },
 );

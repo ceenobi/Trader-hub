@@ -83,7 +83,7 @@ export function FormBox<T extends FieldValues>({
             disabled={disabled}
             placeholder={placeholder}
             className={cn(
-              "rounded-2xl border border-border-soft font-normal focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30",
+              "rounded-xl border border-border-soft font-normal focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30",
               errors ? "border-destructive dark:border-destructive" : "",
             )}
             defaultValue={
@@ -176,27 +176,27 @@ export function FormBox<T extends FieldValues>({
               >
                 <InputOTPGroup className="w-full flex gap-2">
                   <InputOTPSlot
-                    className="flex-1 h-14 rounded-md border text-lg"
+                    className="flex-1 h-14 rounded-xl border text-title"
                     index={0}
                   />
                   <InputOTPSlot
-                    className="flex-1 h-14 rounded-md border text-lg"
+                    className="flex-1 h-14 rounded-xl border text-title"
                     index={1}
                   />
                   <InputOTPSlot
-                    className="flex-1 h-14 rounded-md border text-lg"
+                    className="flex-1 h-14 rounded-xl border text-title"
                     index={2}
                   />
                   <InputOTPSlot
-                    className="flex-1 h-14 rounded-md border text-lg"
+                    className="flex-1 h-14 rounded-xl border text-title"
                     index={3}
                   />
                   <InputOTPSlot
-                    className="flex-1 h-14 rounded-md border text-lg"
+                    className="flex-1 h-14 rounded-xl border text-title"
                     index={4}
                   />
                   <InputOTPSlot
-                    className="flex-1 h-14 rounded-md border text-lg"
+                    className="flex-1 h-14 rounded-xl border text-title"
                     index={5}
                   />
                 </InputOTPGroup>
@@ -211,10 +211,10 @@ export function FormBox<T extends FieldValues>({
               type={isVisible ? "text" : type}
               placeholder={placeholder}
               className={cn(
-                "rounded-2xl bg-white/80 py-5.5 focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30 dark:bg-white/10",
+                "h-11 rounded-xl bg-card focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30",
                 errors
-                  ? "border-2 border-destructive"
-                  : "border-2 border-border",
+                  ? "border border-destructive"
+                  : "border border-border-soft",
               )}
               id={id}
               {...register(name, registerOptions)}
@@ -231,7 +231,7 @@ export function FormBox<T extends FieldValues>({
               <button
                 type="button"
                 aria-label={isVisible ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 px-3 text-xs border-0 focus:outline-none font-semibold cursor-pointer text-gray-500"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center border-0 text-micro font-semibold text-ink-500 focus:outline-none"
                 onClick={toggleVisibility}
               >
                 {isVisible ? <EyeOff /> : <Eye />}
@@ -249,7 +249,7 @@ export function FormBox<T extends FieldValues>({
           <Field>
             <FieldLabel
               htmlFor={id}
-              className={cn("text-sm", errors ? "text-destructive" : "")}
+              className={cn("text-body", errors ? "text-destructive" : "")}
             >
               {label}
             </FieldLabel>
@@ -258,7 +258,7 @@ export function FormBox<T extends FieldValues>({
         </FieldLegend>
       </FieldSet>
       {errors?.message && (
-        <FieldError className="text-xs text-destructive">
+        <FieldError className="text-micro text-destructive">
           {String(errors?.message)}
         </FieldError>
       )}

@@ -35,11 +35,11 @@ export default function DashboardMobileNav() {
   return (
     <nav
       aria-label={`${activeGroup?.title ?? "Dashboard"} sections`}
-      className="sticky top-14 z-20 border-b border-border-soft bg-white/95 py-2 backdrop-blur lg:hidden"
+      className="sticky top-14 z-20 border-b border-border-soft bg-background/95 py-2 backdrop-blur lg:hidden"
       ref={navRef}
     >
       <div className="overflow-x-auto px-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
-        <ul className="inline-flex min-w-full items-center gap-1 rounded-full bg-brand-soft p-1">
+        <ul className="inline-flex min-w-full items-center gap-1 rounded-full bg-brand-soft p-1 dark:bg-mainGreen/10">
           {navLinks.map((link) => (
             <li className="shrink-0 flex-1" key={link.href}>
               <NavLink

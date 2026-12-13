@@ -6,6 +6,7 @@ import type {
   CreateProductResponse,
   ProductDetailResponse,
   ProductListResponse,
+  ProductSalesResponse,
   ProductSellingUnit,
   ProductSortField,
   ProductStockFilter,
@@ -75,6 +76,13 @@ export const getAllProductsForStore = async (storeId: string) => {
   );
 };
 
+export const getProductsForStoreQuery = (storeId: string) =>
+  queryOptions({
+    queryKey: ["products", "location-detail", storeId],
+    queryFn: () => getAllProductsForStore(storeId),
+    enabled: Boolean(storeId),
+  });
+
 export const getProductsQuery = (params: ListProductsParams = {}) =>
   queryOptions({
     queryKey: ["products", params],
@@ -98,6 +106,19 @@ export const getProductQuery = (productId: string) =>
 export const useProduct = (productId: string) =>
   useQuery(getProductQuery(productId));
 
+export const getProductSalesQuery = (productId: string) =>
+  queryOptions({
+    queryKey: ["product", productId, "sales"],
+    queryFn: () =>
+      api.get<ProductSalesResponse["body"]>(
+        `/products/${encodeURIComponent(productId)}/sales`,
+      ),
+    enabled: Boolean(productId),
+  });
+
+export const useProductSales = (productId: string) =>
+  useQuery(getProductSalesQuery(productId));
+
 export type UpdateProductVariables = {
   productId: string;
   data: UpdateProductRequest;
@@ -117,6 +138,7 @@ export const useUpdateProduct = () =>
         queryKey: ["product", variables.productId],
       });
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 
@@ -135,6 +157,7 @@ export const useDeleteProduct = () =>
     mutationFn: deleteProduct,
     onSuccess: (_response, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       void queryClient.removeQueries({
         queryKey: ["product", variables.productId],
       });
@@ -153,5 +176,6 @@ export const useRestoreProduct = () =>
     onSuccess: (_response, productId) => {
       void queryClient.invalidateQueries({ queryKey: ["products"] });
       void queryClient.invalidateQueries({ queryKey: ["product", productId] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });

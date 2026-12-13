@@ -1,7 +1,13 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router'
+import { useEffect } from 'react'
+import { captureClientError } from '@/lib/sentry'
 
 export default function ErrorBoundary() {
   const error = useRouteError()
+
+  useEffect(() => {
+    if (error) captureClientError(error)
+  }, [error])
 
   if (isRouteErrorResponse(error)) {
     return (

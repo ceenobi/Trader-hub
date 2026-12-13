@@ -13,6 +13,8 @@ export interface InvoiceItem {
   catalogueUnitPriceKobo: number;
   unitPriceKobo: number;
   lineTotalKobo: number;
+  /** Cost when the invoice was issued; used for real profit per sale. */
+  costUnitPriceKobo?: number;
 }
 
 export interface InvoiceCustomerSnapshot {
@@ -25,6 +27,7 @@ export const INVOICE_EVENT_TYPES = [
   "sent",
   "payment",
   "paid",
+  "reminder",
   "void",
   "link_rotated",
 ] as const;
@@ -63,6 +66,7 @@ export interface IInvoice extends Document {
   sentAt?: Date;
   paidAt?: Date;
   lastReminderAt?: Date;
+  reminderWorkflowRunId?: string;
   events: InvoiceEvent[];
   createdAt: Date;
   updatedAt: Date;
@@ -78,6 +82,7 @@ const invoiceItemSchema = new Schema<InvoiceItem>(
     catalogueUnitPriceKobo: { type: Number, required: true, min: 0 },
     unitPriceKobo: { type: Number, required: true, min: 0 },
     lineTotalKobo: { type: Number, required: true, min: 0 },
+    costUnitPriceKobo: { type: Number, min: 0 },
   },
   { _id: false },
 );
@@ -139,6 +144,7 @@ const InvoiceSchema = new Schema<IInvoice>(
     sentAt: Date,
     paidAt: Date,
     lastReminderAt: Date,
+    reminderWorkflowRunId: String,
     events: { type: [invoiceEventSchema], default: [], required: true },
   },
   { timestamps: true },

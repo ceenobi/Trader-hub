@@ -9,6 +9,7 @@ import type {
   StockTransferDetailResponse,
   StockTransferListResponse,
   StockTransferResponse,
+  TransferSuggestionListResponse,
 } from "@/types";
 
 export const getTransfersQuery = () =>
@@ -19,6 +20,16 @@ export const getTransfersQuery = () =>
   });
 
 export const useTransfers = () => useQuery(getTransfersQuery());
+
+export const getTransferSuggestionsQuery = () =>
+  queryOptions({
+    queryKey: ["transfers", "suggestions"],
+    queryFn: () =>
+      api.get<TransferSuggestionListResponse["body"]>("/transfers/suggestions"),
+  });
+
+export const useTransferSuggestions = () =>
+  useQuery(getTransferSuggestionsQuery());
 
 export const getTransferQuery = (transferId: string) =>
   queryOptions({
@@ -37,6 +48,7 @@ const invalidateTransferQueries = () => {
   void queryClient.invalidateQueries({ queryKey: ["transfer"] });
   void queryClient.invalidateQueries({ queryKey: ["products"] });
   void queryClient.invalidateQueries({ queryKey: ["product"] });
+  void queryClient.invalidateQueries({ queryKey: ["notifications"] });
 };
 
 export const createTransfer = (data: CreateStockTransferRequest) =>

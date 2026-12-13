@@ -65,7 +65,7 @@ export default function EditProduct() {
   const returnToProduct = () => navigate(productPath);
 
   return (
-    <div className="container mx-auto space-y-6 px-4 pb-8">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex items-center gap-4">
         <ButtonLink
           aria-label={`Back to ${product.name}`}

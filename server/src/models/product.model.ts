@@ -60,6 +60,8 @@ export interface ProductVariant {
   priceBreaks: ProductPriceBreak[];
   stockByLocation: ProductLocationStock[];
   images: ProductImage[];
+  /** Optional override; falls back to the product's cost when unset. */
+  costPriceKobo?: number;
 }
 
 export interface IProduct extends Document {
@@ -74,6 +76,8 @@ export interface IProduct extends Document {
   priceBreaks: ProductPriceBreak[];
   stockByLocation: ProductLocationStock[];
   reorderPoints: ProductReorderPoint[];
+  // What the product costs to stock; profit is each selling price minus this.
+  costPriceKobo?: number;
   // Legacy price and total-stock fields; new writes mirror retail and total stock here.
   unitPriceKobo: number;
   currency: ProductCurrency;
@@ -84,6 +88,8 @@ export interface IProduct extends Document {
   images: ProductImage[];
   variantAxes: ProductVariantAxis[];
   variants: ProductVariant[];
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const productImageSchema = new Schema<ProductImage>(
@@ -206,6 +212,7 @@ const productVariantSchema = new Schema<ProductVariant>({
   priceBreaks: { type: [productPriceBreakSchema], default: [] },
   stockByLocation: { type: [productLocationStockSchema], required: true },
   images: { type: [productImageSchema], default: [] },
+  costPriceKobo: { type: Number, min: 0, max: MAX_PRODUCT_PRICE_KOBO },
 });
 
 const ProductSchema: Schema<IProduct> = new Schema(
@@ -275,6 +282,7 @@ const ProductSchema: Schema<IProduct> = new Schema(
         message: "A product can have one reorder point per location.",
       },
     },
+    costPriceKobo: { type: Number, min: 0, max: MAX_PRODUCT_PRICE_KOBO },
     unitPriceKobo: {
       type: Number,
       min: 0,

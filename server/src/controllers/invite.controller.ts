@@ -4,7 +4,7 @@ import {
   sendErrorResponse,
   sendSuccessResponse,
 } from "../libs/response-handlers.js";
-import { regenerateSession, saveSession } from "../libs/session.js";
+import { forwardAuthCookies } from "../libs/session.js";
 import {
   acceptTenantInviteService,
   getTenantInviteService,
@@ -58,12 +58,9 @@ export const acceptTenantInviteController = tryCatchFn(
     }
 
     if (result.user) {
-      await regenerateSession(req);
-      req.session.userId = result.user._id;
-      req.session.role = result.user.role;
-      req.session.tenantId = result.user.tenantId;
-      req.session.tenantRole = result.user.tenantRole;
-      await saveSession(req);
+      // The invite proves inbox control; forward the session Better Auth issued
+      // so a brand-new member lands signed in.
+      if (result.authResponse) forwardAuthCookies(res, result.authResponse);
     }
 
     return sendSuccessResponse(res, 200, {

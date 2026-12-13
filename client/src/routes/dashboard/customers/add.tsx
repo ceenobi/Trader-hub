@@ -10,8 +10,8 @@ export default function AddCustomer() {
   const createCustomer = useCreateCustomer();
 
   return (
-    <div className="container mx-auto space-y-6 px-4 pb-8">
-      <header className="hidden md:flex items-center gap-4">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
+      <header className="flex items-center gap-4">
         <ButtonLink
           aria-label="Back to customers"
           className="flex size-11 shrink-0 items-center justify-center rounded-full p-2"
@@ -20,15 +20,17 @@ export default function AddCustomer() {
         >
           <ArrowLeft aria-hidden="true" />
         </ButtonLink>
-        <div>
-          <p className="text-sm font-medium text-softGray">Clients</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+        <div className="min-w-0">
+          <p className="hidden text-caption font-medium text-ink-500 md:block">
+            Clients
+          </p>
+          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
             Add customer
           </h1>
         </div>
       </header>
 
-      <section className="rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+      <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
         <CustomerForm
           isSaving={createCustomer.isPending}
           onSubmit={(values) =>

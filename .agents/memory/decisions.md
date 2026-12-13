@@ -3,6 +3,25 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Workflow orchestration with Upstash Workflow — 2026-12-10
+
+- **Context:** The server had a durable email queue but no way to run multi-day
+  sequences (trial reminders, dunning, invoice follow-ups) without a cron
+  sweep. Upstash Redis/Workflow are now available in the account.
+- **Decision:** Keep the MongoDB email queue as the delivery mechanism. Use
+  `@upstash/workflow` (QStash) only for durable sequences: trial lifecycle
+  (remind 2 days before, close at end), payment-failure dunning (days 1/3/5
+  while `past_due`), and invoice reminders (days 3/7 while open). Runs are
+  singletons per entity (`trial-<tenantId>`, `dunning-<subscriptionId>`,
+  `invoice-reminder-<invoiceId>`); returned run ids are stored on
+  `Subscription`/`Invoice` so a successful payment cancels them. Endpoints live
+  at `/workflows` and are gated on configuration.
+- **Consequences:** Production needs `QSTASH_TOKEN`,
+  `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, and
+  `PUBLIC_API_URL`; `QSTASH_DEV=true` enables local runs with no credentials.
+  Every workflow step must be idempotent and re-read the database. The old cron
+  endpoints stay for schedules that don't need Workflow.
+
 ## Invoice receipts are best-effort side effects — 2026-12-10
 
 - **Context:** Payments were recorded server-side, but the customer got no
@@ -30,6 +49,10 @@ See `.agents/memory/index.md` for the format and rules.
   the app's rounded surfaces and green/cream palette, while dense inventory data
   stays on the more legible Inter. Switching the whole app to one family is a
   one-line `--font-sans` change. Documented in `DESIGN.md`.
+- **Update (2026-12-13):** The heading face is now **Bricolage Grotesque
+  Variable**; Plus Jakarta Sans was removed. Inter remains for body, forms,
+  tables, and numbers. This supersedes the pairing above; the reasoning is the
+  same (warmth + legibility) with a more distinctive heading voice.
 
 ## Stock transfer tracking — 2026-12-09
 
@@ -166,3 +189,228 @@ See `.agents/memory/index.md` for the format and rules.
   `requireActiveSubscription` (allowed: `trialing`, `active`, `non_renewing`,
   `past_due`), so an expired trial blocks those writes while reads stay open.
   The soft-prompt-only behavior still holds for the rest of the app.
+
+## Dashboard periods anchored to Lagos time — 2026-12-12
+
+- **Context:** The dashboard needed Today/Week/Month figures. The existing `todayKobo` used the
+  server process timezone, and the 7-day chart used UTC days, so a payment at 00:30 Lagos could
+  land in the wrong day depending on where the server runs.
+- **Decision:** The range summary buckets by a fixed `Africa/Lagos` offset (`LAGOS_OFFSET_MS`,
+  no DST in West Africa) and weeks start Monday. Ranges compare with the same elapsed length of
+  the previous period. The selected period lives in the URL (`?range=`), not component state.
+- **Consequences:** `payment-metrics.ts` is the single place to change when tenants get their own
+  timezone. The legacy payments list summary (`todayKobo`) is untouched and still uses the
+  process timezone; move it to the Lagos helpers if it ever disagrees with the dashboard.
+
+## Claim lease for provider payments — 2026-12-12
+
+- **Context:** Paystack retries webhooks and can deliver the same event twice concurrently. The
+  old handler read the payment, checked `status`, then allocated — two overlapping deliveries
+  could both credit the invoice.
+- **Decision:** The payment document is the lock. A delivery must atomically move the payment from
+  `pending` to claimed (`claimToken`, `claimExpiresAt` +2 minutes) before allocating, and clears
+  the lease when it marks the payment `succeeded`. Everything else is a no-op.
+- **Consequences:** The lease is a retry window, not a transaction: if a process dies after
+  allocating but before marking success, a later delivery can allocate again once the lease
+  expires. Preferring a rare double credit over permanently stuck payments is deliberate — a
+  `processing` status would trade one for the other. Revisit if a transaction-capable deployment
+  (replica set) is guaranteed.
+- **Also:** `todayKobo`/`monthKobo` in the payments list summary moved to the Lagos helpers, so
+  "today" means the same thing on every page and host timezone.
+
+## Sales velocity from issued invoices — 2026-12-12
+
+- **Context:** Low-stock alerts used a fixed per-store threshold, so a fast mover could run out
+  between two daily checks while a dead product never alerted. The PRD asks for demand-based
+  forecasting.
+- **Decision (with the owner):** "Sold" means issued, non-void invoice line items — the same event
+  that deducts stock — not paid value. No `Sale` collection is added; inventory history already
+  answers the question.
+- **Rules:** 30-day window; a product's real age caps the window; a rate needs ≥7 days of history
+  and ≥3 units, otherwise the estimate is withheld and the threshold still applies. Run-out is
+  `floor(stock / perDay)` so warnings arrive early. A location alerts when empty, at/under
+  threshold, or when run-out is within its `leadTimeDays` (default 7).
+- **Consequences:** Stock that is healthy by count can now alert, which is the point. `leadTimeDays`
+  is per store, so a market stall and a warehouse can differ. Suggested transfers can reuse the
+  same per-location velocity without new data.
+
+## Rebalance hints are advisory and velocity-based — 2026-12-12
+
+- **Context:** Stock could sit in a warehouse while a shop ran out, and the app only knew each
+  location's threshold.
+- **Decision:** `GET /v1/transfers/suggestions` pairs a location that will run out inside its
+  lead time with a location holding spare stock above its threshold, sized to cover the lead
+  time. Nothing moves automatically; the client prefills the move-stock form for the owner.
+  The picking rules are the pure `planRebalance` in `libs/sales-velocity.ts`.
+- **Consequences:** A source keeps its threshold in reserve and never promises the same units to
+  two destinations. Location performance (`GET /v1/stores/:storeId/performance`) shares the same
+  velocity code, so the product page, the location page, the alerts, and the hints always agree.
+
+## Loader policy: detail prefetch, list skeletons — 2026-12-12
+
+- **Context:** React Router data mode runs a static route loader in parallel with the lazy route
+  chunk (`Promise.all([runHandler, lazyHandlerPromise, lazyRoutePromise])`), but a loader also
+  blocks the navigation until it settles.
+- **Decision:** Detail routes preload their page query in a loader (page time becomes
+  `max(chunk, request)`, no skeleton flash). List routes keep component-level TanStack Query so a
+  skeleton paints immediately. Loader failures are swallowed; pages own their error states.
+- **Consequences:** Adding a loader to a list page would make the app feel slower, not faster.
+  If a detail page ever grows expensive secondary queries, keep only the page-defining one in
+  the loader.
+
+## Unknown URLs get a catch-all, errors keep the boundary — 2026-12-12
+
+- **Context:** An unmatched URL made the router throw a 404 route error, so the error boundary
+  rendered "404 / Not Found / Error: No route matches URL", which looks like a crash and leaks an
+  internal message.
+- **Decision:** Add `*` routes (root and inside `/dashboard`) rendering a friendly NotFound page,
+  with `noindex` since an SPA answers 200 for every path. Keep the ErrorBoundary for thrown
+  errors. Production static hosting must rewrite unknown paths to `index.html` for this to run.
+- **Consequences:** The two mechanisms now have distinct jobs; don't delete the boundary because
+  the catch-all exists.
+
+## Role capabilities live in context, not a page — 2026-12-12
+
+- **Context:** The owner asked whether the owner/manager/staff matrix needed its own client page.
+- **Decision:** No dedicated page. A compact collapsible summary sits on `/team` (where the
+  question arises), and hidden controls keep their contextual hints ("Ask the business owner").
+  The server's `requireTenantRole` checks remain the only source of truth.
+- **Consequences:** The copy is explanatory only and may lag the server; never enforce anything in
+  the client based on it.
+
+## Help page contact and legal links — 2026-12-12
+
+- **Context:** The Figma Help page has WhatsApp and phone cards with placeholder numbers, and
+  Terms/Privacy links, but the app has no support line and no legal pages.
+- **Decision (with the owner):** Ship email-only support using `SUPPORT_EMAIL`
+  (`lib/constants.ts`, currently the account email), keep the second card as practical guidance,
+  and link Privacy (`/privacy`, from `PRIVACY.md`) while deferring Terms until legal copy exists.
+- **Consequences:** Do not add WhatsApp/phone cards until a real support number exists; filling
+  the constants is a one-line change. The privacy page is a product policy, not legal advice.
+- **Update (2026-12-12):** the owner supplied a support phone, so a "Call us" card
+  (`tel:+2348090909090`) was added next to email. WhatsApp stays out until the number is
+  confirmed to be on WhatsApp.
+
+## Auth runs on Better Auth, contract preserved — 2026-12-12
+
+- **Context:** Pre-launch, the owner wanted Better Auth as the auth foundation. The app's whole
+  server depends on `req.session.userId` and `req.tenant`, and the client on `/v1/auth/*`.
+- **Decision:** Adopt Better Auth fully (user/account/session/verification + organization plugin)
+  while keeping the `/v1/auth` HTTP contract; controllers call Better Auth APIs. `Tenant` stays
+  the business profile with the same `_id` as `organization`; `member` is the source of truth for
+  roles. Existing bcrypt hashes are kept via custom hash/verify. ObjectIds are preserved so every
+  foreign key stays valid. The client needed no changes.
+- **Consequences:** Remove the legacy collections after a soak. Better Auth's `/api/auth`
+  endpoints are also exposed; the owner role is deliberately denied organization update/delete so
+  business deletion still goes through OjaHub's own flow. No per-account lockout anymore.
+
+## Legacy auth collections removed at infancy — 2026-12-12
+
+- **Context:** The owner is the only user and is still testing, so a rollback to the old auth is
+  not worth carrying dead collections and models.
+- **Decision:** Export the legacy `users`, `tenantinvites`, and express-session `sessions`
+  collections (Extended JSON, temp folder because they hold password hashes), then drop them.
+  Delete the legacy Mongoose models, the one-time migration scripts, and `migrate:tenants`.
+- **Consequences:** There is no code-level rollback to express-session anymore; recovery would be
+  a restore of the exported JSON. `tenants`, subscriptions, and business data remain live.
+
+## Google sign-in goes through Better Auth's native handler — 2026-12-12
+
+- **Context:** The owner wanted Google login. The app's own `/v1/auth` endpoints are wrappers,
+  but OAuth needs browser redirects and state cookies.
+- **Decision:** Use Better Auth's `/api/auth` handler for the OAuth flow (client
+  `authClient.signIn.social`), keep the app endpoints for everything else, and expose
+  `GET /v1/auth/providers` so the UI only offers providers that have credentials. A first Google
+  sign-in gets its workspace from an `account.create.after` hook.
+- **Consequences:** `/api/auth` must be reachable from the client in every environment (dev uses
+  the Vite proxy). Google credentials are owner-supplied; the UI stays hidden without them.
+
+## Notifications are derived from state, badges from notifications — 2026-12-12
+
+- **Context:** The sidebar/drawer needed badges for outstanding work, and the bell was a
+  placeholder. A stored notification feed would need producers, read state, and retention.
+- **Decision:** One derived source: `GET /v1/notifications` computes actionable items from
+  stock, transfers, overdue invoices, and billing. Badges are counts of those items mapped to
+  nav destinations; the bell lists the same items. No unread state, no stored events.
+- **Consequences:** Badges match reality and vanish when the work is done. A persisted inbox
+  was later added on top (see below) for history and unread state.
+
+## Persisted inbox alongside derived badges (same day)
+
+- **Context:** The owner wanted real notifications, not just badges. The derived list alone has no
+  history and no unread state.
+- **Decision:** Keep the derived list for badges, and add a stored `notifications` collection:
+  tenant-scoped rows with a per-user `readBy` array, produced by invoice payments and accepted
+  invitations. The bell dialog shows both "Needs attention" (derived) and "Recent" (stored).
+- **Consequences:** No per-user row fan-out and no notification preferences yet. Producers are
+  best-effort, so a missed notification never breaks the underlying action. Retention is 90 days.
+- **Update:** producers now also cover transfer dispatch/receipt/cancellation and subscription
+  payment success/failure. Each is guarded by the same idempotent state transition as the
+  underlying action, so webhook retries cannot duplicate a notification.
+
+## Notification gaps closed with per-user state and audience
+
+- **Context:** The first inbox had no pagination UI, no dedupe key, no per-user dismissal or mute,
+  no owner-only visibility, and no automated tests.
+- **Decision:** Add `audience` (`all`/`owner`), `dedupeKey` (partial unique index),
+  `dismissedBy`, and per-user mute preferences; poll every 60s rather than build realtime; add a
+  `/cron-notifications` job for overdue-invoice and weekly low-stock history.
+- **Consequences:** Billing notifications are owner-only, matching who can manage billing.
+  History for continuous states depends on the cron being scheduled. Realtime remains polling
+  until there is a concrete need for push.
+
+## SSE over MongoDB change streams for live notifications
+
+- **Context:** Polling every 60s was the only way the bell learned about changes. Upstash's REST
+  client cannot subscribe to pub/sub, and an in-process emitter breaks with more than one server.
+- **Decision:** One MongoDB change stream per server process (Atlas is a replica set) fans out
+  content-free SSE events to local subscribers. The client invalidates its notification queries
+  and refetches through the normal filtered endpoints. Polling stays as a fallback.
+- **Consequences:** SSE requires a long-running host, so it rules serverless functions in or out
+  for that feature. Events carry no business content by design. The stream re-checks the session
+  and membership every 5 minutes so a removed member cannot keep receiving.
+
+## Rate limits scale with the environment
+
+- **Context:** 100 requests per 15 minutes for `/v1` throttled normal SPA use; because the limiter
+  runs before session resolution, every tab and device behind one IP shared it.
+- **Decision:** Keep the limiter but raise production ceilings (600 global, 20 auth) and use much
+  higher values in development. Uploads keep their tight production limit.
+- **Consequences:** Limits are still per IP, not per user, until the limiter moves after session
+  resolution. Development no longer hides real 429 behavior since the same code path runs.
+- **Update (2026-12-13):** the global limiter now runs after `attachAuthSession`, so the key is
+  the user id for signed-in traffic and the IP only for anonymous requests. `verifySession`
+  reuses the resolved session instead of querying Better Auth twice.
+
+## Profit analytics from the cost snapshot
+
+- **Context:** Invoice lines now store the cost at issue time, so profit can be reported without
+  guessing from today's product cost.
+- **Decision:** A dedicated owner/manager report at `GET /v1/reports/profit` groups by product and
+  customer over the shared Lagos range windows. Uncosted lines stay in revenue but are excluded
+  from margin instead of being treated as pure profit.
+- **Consequences:** Profit is per issued invoice, not per collected payment; a partial payment
+  does not reduce reported profit. If cash-basis profit is needed later, weight lines by
+  amountPaid/total. Receivables aging and CSV export remain separate follow-ups.
+
+## Analytics is opt-in, named events only
+
+- **Context:** The owner wanted app-usage tracking without compromising customer data.
+- **Decision:** PostHog for funnel events (client + server for money events) and Sentry for
+  errors, both disabled unless keys are configured and never active in development.
+  Autocapture, session recording, and replay are off; identify is the internal user id plus
+  role; server events carry ids and amounts only. Error reports strip cookies, headers, and
+  bodies. Privacy docs were updated in the same change.
+- **Consequences:** Replay or richer properties would require a privacy review and masking
+  first. Analytics data lives in the PostHog/Sentry projects, so retention there is a project
+  setting, not a database cleanup job.
+
+## 2FA and session management through Better Auth
+
+- **Context:** The account page had no profile editing, no session revocation, and no second factor.
+- **Decision:** Use the Better Auth `twoFactor` plugin (TOTP) and its session APIs instead of
+  custom code; expose them through `/v1/auth` so the client contract stays consistent. Session
+  tokens never leave the server (revocation looks up the token by session id).
+- **Consequences:** 2FA is optional and TOTP-only (no SMS, no passkeys yet). Login must handle
+  `twoFactorRedirect` before the app session exists. Enabling 2FA on a live owner account should
+  be done by the owner with their authenticator, not by an agent.

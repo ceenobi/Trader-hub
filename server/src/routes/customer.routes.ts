@@ -3,6 +3,7 @@ import {
   createCustomerController,
   deleteCustomerController,
   getCustomerController,
+  getReceivablesAgingController,
   listCustomersController,
   updateCustomerController,
 } from "../controllers/customer.controller.js";
@@ -45,6 +46,14 @@ router.post(
   requireActiveSubscription,
   validateFormData(createCustomerSchema),
   createCustomerController,
+);
+
+router.get(
+  "/aging",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  getReceivablesAgingController,
 );
 
 router.get(

@@ -6,8 +6,11 @@ import {
 } from "../libs/response-handlers.js";
 import {
   getTenantSummaryService,
+  listBanksService,
   listTenantMembersService,
   removeTenantMemberService,
+  setPayoutAccountService,
+  updateBusinessProfileService,
   updateTenantMemberRoleService,
 } from "../services/tenant.service.js";
 import {
@@ -203,5 +206,94 @@ export const revokeTenantInviteController = tryCatchFn(
       message: result.message,
       body: { message: result.message },
     });
+  },
+);
+
+export const updateBusinessProfileController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await updateBusinessProfileService(
+      context.tenant.id,
+      context.userId,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Business profile updated.",
+      body: result.profile,
+    });
+  },
+);
+
+export const setPayoutAccountController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await setPayoutAccountService(
+      context.tenant.id,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Payout account saved.",
+      body: result.payoutAccount,
+    });
+  },
+);
+
+export const clearPayoutAccountController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await setPayoutAccountService(context.tenant.id, null);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Payout account removed.",
+      body: {},
+    });
+  },
+);
+
+export const listBanksController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    try {
+      const banks = await listBanksService();
+      return sendSuccessResponse(res, 200, {
+        success: true,
+        message: "Banks retrieved.",
+        body: banks,
+      });
+    } catch (error) {
+      return sendErrorResponse(
+        res,
+        502,
+        error instanceof Error ? error.message : "Could not load banks.",
+      );
+    }
   },
 );

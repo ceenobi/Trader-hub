@@ -3,6 +3,7 @@ import {
   createStoreController,
   deleteStoreController,
   listStoresController,
+  getStorePerformanceController,
   setDefaultStoreController,
   updateStoreController,
   archiveStoreController,
@@ -34,6 +35,7 @@ import {
   validateParams,
   validateQuery,
 } from "../middlewares/schema.middleware.js";
+import { cacheMiddleware } from "../middlewares/cache.middleware.js";
 
 const router = Router();
 
@@ -43,6 +45,7 @@ router.get(
   requireVerifiedEmail,
   requireTenant,
   validateQuery(listStoresQuerySchema),
+  cacheMiddleware(60, { listNamespace: "stores" }),
   listStoresController,
 );
 
@@ -112,6 +115,15 @@ router.get(
   validateParams(storeIdParamSchema),
   validateQuery(activityLimitQuerySchema),
   storeActivityController,
+);
+
+router.get(
+  "/:storeId/performance",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  validateParams(storeIdParamSchema),
+  getStorePerformanceController,
 );
 
 router.patch(

@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   server: {
@@ -17,11 +17,44 @@ export default defineConfig({
     open: true,
     allowedHosts: ['localhost', '0.0.0.0'],
     proxy: {
+      // Better Auth lives at /api/auth on the API, so keep the /api prefix.
+      '/api/auth': {
+        target: 'http://localhost:3800',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:3800',
         changeOrigin: true,
         secure: false,
-        rewrite: (path) => path.replace(/^\/api/, ''),
+        rewrite: (path) =>
+          path.startsWith('/api/auth') ? path : path.replace(/^\/api/, ''),
+      },
+    },
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Keep the framework in its own long-lived chunk so an app deploy
+        // doesn't invalidate React/Router/Query for returning visitors.
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 3,
+            },
+            {
+              name: "router",
+              test: /node_modules[\\/]react-router/,
+              priority: 2,
+            },
+            {
+              name: "query",
+              test: /node_modules[\\/]@tanstack/,
+              priority: 1,
+            },
+          ],
+        },
       },
     },
   },

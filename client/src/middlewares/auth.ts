@@ -65,28 +65,6 @@ export const requireAuth: MiddlewareFunction = async ({ request }, next) => {
   return await next();
 };
 
-export const sessionMiddleware: MiddlewareFunction = async (
-  { request },
-  next,
-) => {
-  try {
-    const session = await queryClient.query(getSessionQuery());
-    // // 1. Email Verification Check
-    const { pathname } = new URL(request.url);
-    if (session && !session?.emailVerified && pathname !== "/verify-account") {
-      return redirect(
-        `/verify-account?email=${encodeURIComponent(session.email)}`,
-      );
-    }
-    if (session) {
-      return session;
-    }
-  } catch {
-    // not authenticated — silently continue
-  }
-  return await next();
-};
-
 export const guestMiddleware: MiddlewareFunction = async (
   { request },
   next,

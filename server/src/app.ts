@@ -5,7 +5,6 @@ import compression from "compression";
 import helmet from "helmet";
 import type {} from "./types/express.js";
 import { env } from "./config/keys.js";
-import { createSessionMiddleware } from "./config/session.js";
 import {
   appErrorHandler,
   createExpressLogger,
@@ -15,6 +14,7 @@ import {
 import { compressionOptions, helmetOptions } from "./libs/options.js";
 import { globalLimiter } from "./middlewares/ratelimit.middleware.js";
 import {
+  attachAuthSession,
   requireTenant,
   requireVerifiedEmail,
   verifySession,
@@ -22,6 +22,7 @@ import {
 import emailRoutes from "./routes/email.routes.js";
 import cronRoutes from "./routes/cron.routes.js";
 import lowStockCronRoutes from "./routes/lowstock-cron.routes.js";
+import notificationCronRoutes from "./routes/notification-cron.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import storeRoutes from "./routes/store.routes.js";
 import productRoutes from "./routes/product.routes.js";
@@ -33,8 +34,16 @@ import tenantRoutes from "./routes/tenant.routes.js";
 import inviteRoutes from "./routes/invite.routes.js";
 import customerRoutes from "./routes/customer.routes.js";
 import invoiceRoutes from "./routes/invoice.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
+import reportRoutes from "./routes/report.routes.js";
 import publicInvoiceRoutes from "./routes/public-invoice.routes.js";
+import workflowRoutes from "./workflows/routes.js";
+import { isWorkflowConfigured } from "./workflows/client.js";
 import { paystackWebhookController } from "./controllers/subscription.controller.js";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./config/auth.js";
+import "./config/sentry.js";
 
 declare global {
   namespace Express {
@@ -59,9 +68,18 @@ app.use("/cron-email", emailRoutes);
 app.use("/cron-subscriptions", cronRoutes);
 app.use("/cron-uploads", uploadCronRoutes);
 app.use("/cron-low-stock", lowStockCronRoutes);
+app.use("/cron-notifications", notificationCronRoutes);
 
 //cors configuration
-const allowedOrigins: string[] = [env.CLIENT_URL].filter(Boolean) as string[];
+// The API also serves pages (the public invoice page) that post back to
+// itself, so its own origin must be allowed alongside the SPA.
+const allowedOrigins: string[] = [
+  env.CLIENT_URL,
+  env.PUBLIC_API_URL,
+  env.SERVER_URL,
+]
+  .filter(Boolean)
+  .map((origin) => origin.replace(/\/$/, ""));
 
 // Local dev origins for the Vite client. Never allow them in production.
 if (env.NODE_ENV !== "production") {
@@ -114,9 +132,13 @@ app.use(createExpressLogger());
 app.use(cors(corsOptions));
 app.use(helmet(helmetOptions));
 
-app.use(createSessionMiddleware());
-// Rate-limit API traffic only
-app.use("/v1", globalLimiter);
+// Better Auth reads the raw request stream, so its handler must run before
+// express.json(). It also brings its own rate limiting for auth endpoints.
+app.all("/api/auth/{*any}", toNodeHandler(auth));
+
+// Rate-limit API traffic only. The session is resolved first so the limiter
+// keys by user (falling back to IP for anonymous requests).
+app.use("/v1", attachAuthSession, globalLimiter);
 
 // Up to 5 images, each up to 5 MB, arrive as base64 (~35 MB worst case).
 // Authenticate first so anonymous requests cannot force 40 MB JSON parsing.
@@ -149,7 +171,23 @@ app.use("/v1/tenant", tenantRoutes);
 app.use("/v1/invites", inviteRoutes);
 app.use("/v1/customers", customerRoutes);
 app.use("/v1/invoices", invoiceRoutes);
+app.use("/v1/payments", paymentRoutes);
+app.use("/v1/notifications", notificationRoutes);
+app.use("/v1/reports", reportRoutes);
 app.use("/pay", publicInvoiceRoutes);
+app.use(
+  "/workflows",
+  (req, res, next) => {
+    if (!isWorkflowConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: "Workflows are not configured on this server.",
+      });
+    }
+    next();
+  },
+  workflowRoutes,
+);
 app.post("/webhooks/paystack", paystackWebhookController);
 
 //handle 404 and global app error

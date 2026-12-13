@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import pinoHttpModule, { pinoHttp } from "pino-http";
 import { env } from "../config/keys.js";
 import logger from "../config/logger.js";
+import { captureServerException } from "../config/sentry.js";
 import { sendErrorResponse } from "../libs/response-handlers.js";
 
 // const pinoHttp = pinoHttpModule.default || pinoHttpModule
@@ -104,6 +105,8 @@ export const appErrorHandler = (
   // Send the status and message. Unexpected 5xx details stay in the server log
   // so Mongo/Cloudinary/provider internals are never exposed to clients.
   const statusCode = (error as ErrorResponse).statusCode || 500;
+  // Only server faults are worth an error report; 4xx are expected outcomes.
+  if (statusCode >= 500) captureServerException(err);
   const clientMessage =
     statusCode >= 500 && isProduction
       ? "Something went wrong. Please try again later."

@@ -4,15 +4,18 @@ import { Toaster } from "sonner";
 import router from "./routes";
 import { queryClient } from "./lib/utils";
 import { TooltipProvider } from "./components/ui/tooltip";
+import ThemeProvider from "./components/provider/theme-provider";
 
 function App() {
   return (
     <>
       <Toaster position="top-center" richColors />
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-        </TooltipProvider>
+        <ThemeProvider>
+          <TooltipProvider>
+            <RouterProvider router={router} />
+          </TooltipProvider>
+        </ThemeProvider>
       </QueryClientProvider>
     </>
   );

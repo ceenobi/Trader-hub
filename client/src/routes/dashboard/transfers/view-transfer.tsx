@@ -57,8 +57,8 @@ import type {
   StockTransferEventType,
 } from "@/types";
 
-const CONTROL_CLASSES = "h-11 w-full rounded-xl border-border-soft bg-white";
-const TEXTAREA_CLASSES = "min-h-20 rounded-xl border-border-soft bg-white";
+const CONTROL_CLASSES = "h-11 w-full rounded-xl border-border-soft bg-card";
+const TEXTAREA_CLASSES = "min-h-20 rounded-xl border-border-soft bg-card";
 const CONDITION_LABELS: Record<string, string> = {
   new: "New",
   damaged: "Damaged",
@@ -84,7 +84,7 @@ const EVENT_TONES: Record<StockTransferEventType, string> = {
 function TransferStatusBadge({ transfer }: { transfer: StockTransferDetail }) {
   return (
     <span
-      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-xs font-semibold ${TRANSFER_STATUS_CLASSES[transfer.status]}`}
+      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-micro font-semibold ${TRANSFER_STATUS_CLASSES[transfer.status]}`}
     >
       {TRANSFER_STATUS_LABELS[transfer.status]}
     </span>
@@ -107,10 +107,10 @@ function EtaBanner({ transfer }: { transfer: StockTransferDetail }) {
     >
       <Clock aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
       <div className="min-w-0">
-        <p className="text-sm font-semibold">
+        <p className="text-body font-semibold">
           {overdue ? "Expected arrival has passed" : "Expected arrival"}
         </p>
-        <p className="mt-0.5 text-sm">
+        <p className="mt-0.5 text-body">
           {formatDateTime(transfer.expectedArrivalAt)} ·{" "}
           {formatRelativeTime(transfer.expectedArrivalAt)}
         </p>
@@ -121,10 +121,10 @@ function EtaBanner({ transfer }: { transfer: StockTransferDetail }) {
 
 function SummaryCard({ transfer }: { transfer: StockTransferDetail }) {
   return (
-    <section className="rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+    <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-softGray">
+          <p className="text-body font-medium text-softGray">
             {transfer.reference}
           </p>
           <h1 className="mt-1 truncate text-xl font-semibold text-mainBlack lg:text-2xl">
@@ -137,12 +137,12 @@ function SummaryCard({ transfer }: { transfer: StockTransferDetail }) {
         <TransferStatusBadge transfer={transfer} />
       </div>
 
-      <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
+      <dl className="mt-5 grid gap-4 text-body sm:grid-cols-2">
         <div>
           <dt className="text-softGray">Quantity</dt>
           <dd className="mt-1 font-semibold text-mainBlack">
             {transfer.quantity} × {transfer.sellingUnit}
-            <span className="ml-2 rounded-full bg-surface-subtle px-2 py-0.5 text-xs font-medium text-softGray">
+            <span className="ml-2 rounded-full bg-surface-subtle px-2 py-0.5 text-micro font-medium text-softGray">
               {CONDITION_LABELS[transfer.condition] ?? transfer.condition}
             </span>
           </dd>
@@ -155,12 +155,12 @@ function SummaryCard({ transfer }: { transfer: StockTransferDetail }) {
         </div>
       </dl>
 
-      <div className="mt-5 flex flex-col gap-2 rounded-2xl bg-surface-subtle p-4 text-sm sm:flex-row sm:items-center">
+      <div className="mt-5 flex flex-col gap-2 rounded-2xl bg-surface-subtle p-4 text-body sm:flex-row sm:items-center">
         <span className="flex min-w-0 items-center gap-2 font-medium text-mainBlack">
           <MapPin aria-hidden="true" className="size-4 shrink-0 text-softGray" />
           <span className="truncate">
             {transfer.fromStore.location}
-            <span className="ml-1 text-xs capitalize text-softGray">
+            <span className="ml-1 text-micro capitalize text-softGray">
               {transfer.fromStore.shop}
             </span>
           </span>
@@ -173,7 +173,7 @@ function SummaryCard({ transfer }: { transfer: StockTransferDetail }) {
           <MapPin aria-hidden="true" className="size-4 shrink-0 text-mainGreen" />
           <span className="truncate">
             {transfer.toStore.location}
-            <span className="ml-1 text-xs capitalize text-softGray">
+            <span className="ml-1 text-micro capitalize text-softGray">
               {transfer.toStore.shop}
             </span>
           </span>
@@ -234,9 +234,9 @@ function DispatchSection({ transfer }: { transfer: StockTransferDetail }) {
   };
 
   return (
-    <section className="rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+    <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
       <h2 className="font-semibold text-mainBlack">Start delivery</h2>
-      <p className="mt-1 text-sm text-softGray">
+      <p className="mt-1 text-body text-softGray">
         Stock leaves {transfer.fromStore.location} once you start the delivery.
       </p>
       <form className="mt-5 space-y-4" noValidate onSubmit={handleSubmit(onSubmit)}>
@@ -449,7 +449,7 @@ function ReceiveDialog({
             <FieldError className="mt-1" errors={[errors.damagedQuantity]} />
           </div>
         </div>
-        <p className="rounded-xl bg-surface-subtle px-3 py-2 text-sm text-softGray">
+        <p className="rounded-xl bg-surface-subtle px-3 py-2 text-body text-softGray">
           {shortfall > 0
             ? `${shortfall} ${transfer.sellingUnit} would be recorded as missing.`
             : "All sent units are accounted for."}
@@ -465,7 +465,7 @@ function ReceiveDialog({
             {...register("note")}
           />
         </div>
-        <p className="text-xs leading-5 text-softGray">
+        <p className="text-micro leading-5 text-softGray">
           Damaged units are added to this location&apos;s damaged stock. Missing
           units are recorded on this transfer, not added anywhere.
         </p>
@@ -576,9 +576,9 @@ function CourierCard({ transfer }: { transfer: StockTransferDetail }) {
     return null;
   }
   return (
-    <section className="rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+    <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
       <h2 className="font-semibold text-mainBlack">Delivery details</h2>
-      <ul className="mt-4 space-y-3 text-sm">
+      <ul className="mt-4 space-y-3 text-body">
         {transfer.carrier && (
           <li className="flex items-center gap-3">
             <Truck aria-hidden="true" className="size-4 text-softGray" />
@@ -628,34 +628,34 @@ function ReceiptCard({ transfer }: { transfer: StockTransferDetail }) {
   const missing = transfer.shortfallQuantity ?? 0;
   const damaged = transfer.damagedQuantity ?? 0;
   return (
-    <section className="rounded-3xl border border-status-healthy/25 bg-status-healthy-bg/60 p-5 sm:p-6">
+    <section className="rounded-2xl border border-status-healthy/25 bg-status-healthy-bg/60 p-5 sm:p-6">
       <h2 className="font-semibold text-status-healthy">Received</h2>
       <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
-        <div className="rounded-2xl bg-white/70 p-3">
-          <dt className="text-xs text-softGray">Arrived</dt>
+        <div className="rounded-2xl bg-surface-subtle p-3">
+          <dt className="text-micro text-softGray">Arrived</dt>
           <dd className="mt-1 text-lg font-semibold text-mainBlack">
             {transfer.receivedQuantity ?? 0}
           </dd>
         </div>
-        <div className="rounded-2xl bg-white/70 p-3">
-          <dt className="text-xs text-softGray">Damaged</dt>
+        <div className="rounded-2xl bg-surface-subtle p-3">
+          <dt className="text-micro text-softGray">Damaged</dt>
           <dd className="mt-1 text-lg font-semibold text-status-low">
             {damaged}
           </dd>
         </div>
-        <div className="rounded-2xl bg-white/70 p-3">
-          <dt className="text-xs text-softGray">Missing</dt>
+        <div className="rounded-2xl bg-surface-subtle p-3">
+          <dt className="text-micro text-softGray">Missing</dt>
           <dd className="mt-1 text-lg font-semibold text-status-out">
             {missing}
           </dd>
         </div>
       </dl>
       {transfer.receiveNote && (
-        <p className="mt-4 rounded-xl bg-white/70 px-3 py-2 text-sm text-mainBlack">
+        <p className="mt-4 rounded-xl bg-surface-subtle px-3 py-2 text-body text-mainBlack">
           {transfer.receiveNote}
         </p>
       )}
-      <p className="mt-3 text-xs text-softGray">
+      <p className="mt-3 text-micro text-softGray">
         Confirmed by {transfer.receivedByName ?? "a team member"} ·{" "}
         {formatDateTime(transfer.receivedAt)}
       </p>
@@ -666,12 +666,12 @@ function ReceiptCard({ transfer }: { transfer: StockTransferDetail }) {
 function CancelledCard({ transfer }: { transfer: StockTransferDetail }) {
   if (transfer.status !== "cancelled") return null;
   return (
-    <section className="rounded-3xl border border-status-out/25 bg-status-out-bg p-5 text-sm text-status-out sm:p-6">
+    <section className="rounded-2xl border border-status-out/25 bg-status-out-bg p-5 text-body text-status-out sm:p-6">
       <h2 className="font-semibold">Transfer cancelled</h2>
       <p className="mt-1">
         {transfer.cancelReason ?? "No reason recorded."}
       </p>
-      <p className="mt-2 text-xs">
+      <p className="mt-2 text-micro">
         {formatDateTime(transfer.cancelledAt)}
       </p>
     </section>
@@ -680,7 +680,7 @@ function CancelledCard({ transfer }: { transfer: StockTransferDetail }) {
 
 function Timeline({ transfer }: { transfer: StockTransferDetail }) {
   return (
-    <section className="rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+    <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
       <h2 className="font-semibold text-mainBlack">Tracking timeline</h2>
       <ol className="mt-5 space-y-0">
         {transfer.events.map((event, index) => {
@@ -700,14 +700,14 @@ function Timeline({ transfer }: { transfer: StockTransferDetail }) {
                 <Icon aria-hidden="true" className="size-4" />
               </span>
               <div className="min-w-0 pt-0.5">
-                <p className="text-sm font-medium text-mainBlack">
+                <p className="text-body font-medium text-mainBlack">
                   {TRANSFER_EVENT_LABELS[event.type]}
                 </p>
-                <p className="mt-0.5 text-xs text-softGray">
+                <p className="mt-0.5 text-micro text-softGray">
                   {event.byName} · {formatDateTime(event.at)}
                 </p>
                 {event.note && (
-                  <p className="mt-2 rounded-xl bg-surface-subtle px-3 py-2 text-sm text-mainBlack">
+                  <p className="mt-2 rounded-xl bg-surface-subtle px-3 py-2 text-body text-mainBlack">
                     {event.note}
                   </p>
                 )}
@@ -732,7 +732,7 @@ export default function ViewTransfer() {
       <div className="container mx-auto px-4 pb-8">
         <div
           aria-label="Loading transfer"
-          className="h-64 animate-pulse rounded-3xl bg-surface-subtle motion-reduce:animate-none"
+          className="h-64 animate-pulse rounded-2xl bg-surface-subtle motion-reduce:animate-none"
           role="status"
         />
       </div>
@@ -742,7 +742,7 @@ export default function ViewTransfer() {
   if (transferQuery.isError || !transfer) {
     return (
       <div className="container mx-auto px-4 pb-8">
-        <div className="rounded-3xl border border-status-out/30 bg-status-out-bg p-6 text-sm text-status-out">
+        <div className="rounded-2xl border border-status-out/30 bg-status-out-bg p-6 text-body text-status-out">
           This transfer could not be loaded. It may have been removed, or the
           link is wrong.
         </div>
@@ -762,7 +762,7 @@ export default function ViewTransfer() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          className="inline-flex min-h-11 items-center gap-2 rounded-full text-sm font-medium text-softGray transition-colors hover:text-mainBlack focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full text-body font-medium text-softGray transition-colors hover:text-mainBlack focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
           to="/dashboard/transfers"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -786,12 +786,12 @@ export default function ViewTransfer() {
       <DispatchSection transfer={transfer} />
       <CourierCard transfer={transfer} />
       {transfer.status === "in_transit" && (
-        <section className="flex flex-col gap-3 rounded-3xl border border-border-soft bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <section className="flex flex-col gap-3 rounded-2xl border border-border-soft bg-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
             <h2 className="font-semibold text-mainBlack">
               Confirm the delivery
             </h2>
-            <p className="mt-1 text-sm text-softGray">
+            <p className="mt-1 text-body text-softGray">
               {transfer.toStore.location} confirms what actually arrived.
             </p>
           </div>

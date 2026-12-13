@@ -1,18 +1,16 @@
-import { hashPassword } from "../libs/password.js";
 import { Types } from "mongoose";
 import { env } from "../config/keys.js";
 import logger from "../config/logger.js";
-import {
-  generateResetToken,
-  getTokenExpiry,
-  hashToken,
-} from "../libs/utils.js";
-import tenantInviteModel from "../models/tenant-invite.model.js";
+import { auth } from "../config/auth.js";
+import { generateResetToken, hashToken } from "../libs/utils.js";
+import authUserModel from "../models/auth-user.model.js";
+import invitationModel from "../models/invitation.model.js";
+import memberModel from "../models/member.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
 import type { InvitableTenantRole, TenantRole } from "../types/tenant.js";
 import type { UserRole } from "../types/auth.js";
 import { EmailService } from "./email.service.js";
+import { createNotification } from "./notification-feed.service.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -76,24 +74,35 @@ type AcceptInviteResult =
       requiresLogin: boolean;
       alreadyMember: boolean;
       user: AcceptedUser | null;
+      authResponse?: globalThis.Response;
     }
   | ServiceError;
 
-const escapeRegex = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const emailMatcher = (email: string) =>
-  new RegExp(`^${escapeRegex(email.trim())}$`, "i");
-
-const findUserByEmail = (email: string) =>
-  userModel.findOne({ email: emailMatcher(email) });
-
-const pendingInviteExpiry = () => getTokenExpiry(7 * 24 * 60);
+const pendingInviteExpiry = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
 const inviteLinkFor = (token: string) => {
   const link = new URL("/invite/accept", env.CLIENT_URL);
   link.searchParams.set("token", token);
   return link.toString();
+};
+
+const findUserByEmail = (email: string) =>
+  authUserModel.findOne({ email: email.trim().toLowerCase() });
+
+const toAcceptedUser = async (userId: string): Promise<AcceptedUser | null> => {
+  const user = await authUserModel.findById(userId).lean();
+  if (!user) return null;
+  const member = await memberModel.findOne({ userId }).lean();
+  return {
+    _id: user._id.toString(),
+    role: (user.role as UserRole) ?? "user",
+    email: user.email,
+    emailVerified: user.emailVerified,
+    isOnboarded: user.isOnboarded ?? false,
+    tenantId: member?.organizationId?.toString() ?? "",
+    tenantRole: member?.role ?? "staff",
+    membershipStatus: "active",
+  };
 };
 
 export const createTenantInviteService = async ({
@@ -125,61 +134,50 @@ export const createTenantInviteService = async ({
     };
   }
 
-  const tenantObjectId = new Types.ObjectId(tenantId);
   const normalizedEmail = email.trim().toLowerCase();
   const [tenant, inviter, existingUser] = await Promise.all([
-    tenantModel.findById(tenantObjectId).select("name").lean(),
-    userModel
-      .findOne({
-        _id: new Types.ObjectId(invitedById),
-        tenantId: tenantObjectId,
-        membershipStatus: "active",
-      })
-      .select("name")
-      .lean(),
-    findUserByEmail(normalizedEmail)
-      .select("tenantId tenantRole membershipStatus")
-      .lean(),
+    tenantModel.findById(tenantId).select("name").lean(),
+    authUserModel.findById(invitedById).select("name").lean(),
+    findUserByEmail(normalizedEmail).lean(),
   ]);
 
   if (!tenant || !inviter) {
-    return {
-      success: false,
-      status: 404,
-      message: "Business not found.",
-    };
+    return { success: false, status: 404, message: "Business not found." };
   }
 
-  if (
-    existingUser &&
-    existingUser.membershipStatus === "active" &&
-    existingUser.tenantId?.toString() === tenantId
-  ) {
-    return {
-      success: false,
-      status: 409,
-      message: "This person is already on your team.",
-    };
-  }
-
-  if (existingUser && existingUser.membershipStatus === "active") {
-    return {
-      success: false,
-      status: 409,
-      message:
-        "This email already belongs to another business. A person can only belong to one business.",
-    };
+  if (existingUser) {
+    const membership = await memberModel
+      .findOne({ userId: existingUser._id.toString() })
+      .lean();
+    if (
+      membership?.status === "active" &&
+      membership.organizationId.toString() === tenantId
+    ) {
+      return {
+        success: false,
+        status: 409,
+        message: "This person is already on your team.",
+      };
+    }
+    if (membership?.status === "active") {
+      return {
+        success: false,
+        status: 409,
+        message:
+          "This email already belongs to another business. A person can only belong to one business.",
+      };
+    }
   }
 
   const now = new Date();
-  let invite = await tenantInviteModel.findOne({
-    tenant: tenantObjectId,
+  let invite = await invitationModel.findOne({
+    organizationId: tenantId,
     email: normalizedEmail,
     status: "pending",
   });
 
   if (invite && invite.expiresAt <= now) {
-    invite.status = "expired";
+    invite.status = "canceled";
     await invite.save();
     invite = null;
   }
@@ -190,37 +188,21 @@ export const createTenantInviteService = async ({
   const resent = Boolean(invite);
 
   if (invite) {
-    invite.tokenHash = tokenHash;
     invite.role = role;
-    invite.invitedBy = new Types.ObjectId(invitedById);
+    invite.inviterId = new Types.ObjectId(invitedById);
     invite.expiresAt = expiresAt;
+    invite.set("tokenHash", tokenHash);
     await invite.save();
   } else {
-    try {
-      invite = await tenantInviteModel.create({
-        tenant: tenantObjectId,
-        email: normalizedEmail,
-        role,
-        tokenHash,
-        invitedBy: new Types.ObjectId(invitedById),
-        status: "pending",
-        expiresAt,
-      });
-    } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === 11000
-      ) {
-        return {
-          success: false,
-          status: 409,
-          message: "An invitation is already pending for this email.",
-        };
-      }
-      throw error;
-    }
+    invite = await invitationModel.create({
+      organizationId: new Types.ObjectId(tenantId),
+      email: normalizedEmail,
+      role,
+      inviterId: new Types.ObjectId(invitedById),
+      status: "pending",
+      expiresAt,
+      tokenHash,
+    });
   }
 
   await EmailService.sendTenantInviteEmail({
@@ -251,26 +233,21 @@ export const createTenantInviteService = async ({
 export const listTenantInvitesService = async (
   tenantId: string,
 ): Promise<ListInvitesResult> => {
-  const tenantObjectId = new Types.ObjectId(tenantId);
   const now = new Date();
 
-  await tenantInviteModel.updateMany(
-    {
-      tenant: tenantObjectId,
-      status: "pending",
-      expiresAt: { $lte: now },
-    },
-    { $set: { status: "expired" } },
+  await invitationModel.updateMany(
+    { organizationId: tenantId, status: "pending", expiresAt: { $lte: now } },
+    { $set: { status: "canceled" } },
   );
 
-  const invites = await tenantInviteModel
-    .find({ tenant: tenantObjectId, status: "pending" })
+  const invites = await invitationModel
+    .find({ organizationId: tenantId, status: "pending" })
     .sort({ createdAt: -1 })
     .lean();
 
-  const inviterIds = [...new Set(invites.map((invite) => invite.invitedBy))];
-  const inviters = await userModel
-    .find({ _id: { $in: inviterIds } })
+  const inviterIds = [...new Set(invites.map((invite) => invite.inviterId))];
+  const inviters = await authUserModel
+    .find({ _id: { $in: inviterIds.map((id) => new Types.ObjectId(id)) } })
     .select("name")
     .lean();
   const inviterNames = new Map(
@@ -283,8 +260,7 @@ export const listTenantInvitesService = async (
       _id: invite._id.toString(),
       email: invite.email,
       role: invite.role,
-      invitedByName:
-        inviterNames.get(invite.invitedBy.toString()) ?? "A team member",
+      invitedByName: inviterNames.get(invite.inviterId.toString()) ?? "A team member",
       expiresAt: invite.expiresAt,
       createdAt: invite.createdAt,
     })),
@@ -299,20 +275,16 @@ export const revokeTenantInviteService = async ({
   inviteId: string;
 }): Promise<RevokeInviteResult> => {
   if (!Types.ObjectId.isValid(inviteId)) {
-    return {
-      success: false,
-      status: 400,
-      message: "Invalid invitation.",
-    };
+    return { success: false, status: 400, message: "Invalid invitation." };
   }
 
-  const invite = await tenantInviteModel.findOneAndUpdate(
+  const invite = await invitationModel.findOneAndUpdate(
     {
       _id: new Types.ObjectId(inviteId),
-      tenant: new Types.ObjectId(tenantId),
+      organizationId: tenantId,
       status: "pending",
     },
-    { $set: { status: "revoked" } },
+    { $set: { status: "canceled" } },
     { returnDocument: "after" },
   );
 
@@ -324,28 +296,23 @@ export const revokeTenantInviteService = async ({
     };
   }
 
-  return {
-    success: true,
-    message: "Invitation revoked.",
-  };
+  return { success: true, message: "Invitation revoked." };
 };
+
+const findByToken = (token: string) =>
+  invitationModel.findOne({
+    tokenHash: hashToken(token.trim()),
+    status: "pending",
+  });
 
 export const getTenantInviteService = async (
   token: string,
 ): Promise<GetInviteResult> => {
   if (!token.trim()) {
-    return {
-      success: false,
-      status: 400,
-      message: "Invitation token is required.",
-    };
+    return { success: false, status: 400, message: "Invitation token is required." };
   }
 
-  const invite = await tenantInviteModel.findOne({
-    tokenHash: hashToken(token.trim()),
-    status: "pending",
-  });
-
+  const invite = await findByToken(token);
   if (!invite) {
     return {
       success: false,
@@ -355,7 +322,7 @@ export const getTenantInviteService = async (
   }
 
   if (invite.expiresAt <= new Date()) {
-    invite.status = "expired";
+    invite.status = "canceled";
     await invite.save();
     return {
       success: false,
@@ -365,8 +332,8 @@ export const getTenantInviteService = async (
   }
 
   const [tenant, inviter, existingUser] = await Promise.all([
-    tenantModel.findById(invite.tenant).select("name").lean(),
-    userModel.findById(invite.invitedBy).select("name").lean(),
+    tenantModel.findById(invite.organizationId).select("name").lean(),
+    authUserModel.findById(invite.inviterId).select("name").lean(),
     findUserByEmail(invite.email).select("_id").lean(),
   ]);
 
@@ -384,12 +351,8 @@ export const getTenantInviteService = async (
 };
 
 const claimInvite = async (inviteId: Types.ObjectId) => {
-  const claimed = await tenantInviteModel.findOneAndUpdate(
-    {
-      _id: inviteId,
-      status: "pending",
-      expiresAt: { $gt: new Date() },
-    },
+  const claimed = await invitationModel.findOneAndUpdate(
+    { _id: inviteId, status: "pending", expiresAt: { $gt: new Date() } },
     { $set: { status: "accepted", acceptedAt: new Date() } },
     { returnDocument: "after" },
   );
@@ -397,33 +360,34 @@ const claimInvite = async (inviteId: Types.ObjectId) => {
 };
 
 const releaseInvite = async (inviteId: Types.ObjectId) => {
-  await tenantInviteModel.updateOne(
+  await invitationModel.updateOne(
     { _id: inviteId, status: "accepted" },
-    {
-      $set: { status: "pending" },
-      $unset: { acceptedAt: 1, acceptedBy: 1 },
-    },
+    { $set: { status: "pending" }, $unset: { acceptedAt: 1 } },
   );
 };
 
-const toAcceptedUser = (user: {
-  _id: Types.ObjectId;
-  role: UserRole;
-  email: string;
-  emailVerified: boolean;
-  isOnboarded?: boolean;
-  tenantId: Types.ObjectId;
-  tenantRole: TenantRole;
-}): AcceptedUser => ({
-  _id: user._id.toString(),
-  role: user.role,
-  email: user.email,
-  emailVerified: user.emailVerified,
-  isOnboarded: user.isOnboarded ?? false,
-  tenantId: user.tenantId.toString(),
-  tenantRole: user.tenantRole,
-  membershipStatus: "active",
-});
+/** One business per user: creates the row, or reactivates a removed one. */
+const upsertMember = async (
+  organizationId: Types.ObjectId,
+  userId: string,
+  role: TenantRole,
+) => {
+  const existing = await memberModel.findOne({ userId });
+  if (existing) {
+    existing.organizationId = organizationId;
+    existing.role = role;
+    existing.status = "active";
+    existing.removedAt = undefined;
+    await existing.save();
+    return;
+  }
+  await memberModel.create({
+    organizationId,
+    userId,
+    role,
+    status: "active",
+  });
+};
 
 export const acceptTenantInviteService = async ({
   token,
@@ -438,11 +402,7 @@ export const acceptTenantInviteService = async ({
   password?: string;
   sessionUserId?: string;
 }): Promise<AcceptInviteResult> => {
-  const invite = await tenantInviteModel.findOne({
-    tokenHash: hashToken(token.trim()),
-    status: "pending",
-  });
-
+  const invite = await findByToken(token);
   if (!invite) {
     return {
       success: false,
@@ -452,7 +412,7 @@ export const acceptTenantInviteService = async ({
   }
 
   if (invite.expiresAt <= new Date()) {
-    invite.status = "expired";
+    invite.status = "canceled";
     await invite.save();
     return {
       success: false,
@@ -472,23 +432,20 @@ export const acceptTenantInviteService = async ({
   }
 
   if (existingUser) {
+    const userId = existingUser._id.toString();
+    const membership = await memberModel.findOne({ userId }).lean();
     const alreadyMember =
-      existingUser.membershipStatus === "active" &&
-      existingUser.tenantId?.toString() === invite.tenant.toString();
+      membership?.status === "active" &&
+      membership.organizationId === invite.organizationId;
 
     if (alreadyMember) {
-      const claimed = await claimInvite(invite._id);
-      if (!claimed) {
+      if (!(await claimInvite(invite._id))) {
         return {
           success: false,
           status: 409,
           message: "This invitation has already been used.",
         };
       }
-      await tenantInviteModel.updateOne(
-        { _id: invite._id },
-        { $set: { acceptedBy: existingUser._id } },
-      );
       return {
         success: true,
         requiresLogin: true,
@@ -497,10 +454,7 @@ export const acceptTenantInviteService = async ({
       };
     }
 
-    if (
-      existingUser.membershipStatus === "active" &&
-      existingUser.tenantId
-    ) {
+    if (membership?.status === "active") {
       return {
         success: false,
         status: 409,
@@ -509,7 +463,7 @@ export const acceptTenantInviteService = async ({
       };
     }
 
-    if (sessionUserId !== existingUser._id.toString()) {
+    if (sessionUserId !== userId) {
       return {
         success: false,
         status: 401,
@@ -517,8 +471,7 @@ export const acceptTenantInviteService = async ({
       };
     }
 
-    const claimed = await claimInvite(invite._id);
-    if (!claimed) {
+    if (!(await claimInvite(invite._id))) {
       return {
         success: false,
         status: 409,
@@ -527,31 +480,34 @@ export const acceptTenantInviteService = async ({
     }
 
     try {
-      existingUser.tenantId = invite.tenant;
-      existingUser.tenantRole = invite.role;
-      existingUser.membershipStatus = "active";
-      existingUser.isOnboarded = true;
-      existingUser.emailVerified = true;
-      await existingUser.save();
+      await upsertMember(invite.organizationId, userId, invite.role);
+      await authUserModel.updateOne(
+        { _id: existingUser._id },
+        { $set: { isOnboarded: true, emailVerified: true } },
+      );
     } catch (error) {
       await releaseInvite(invite._id);
       throw error;
     }
 
-    await tenantInviteModel.updateOne(
-      { _id: invite._id },
-      { $set: { acceptedBy: existingUser._id } },
-    );
     logger.info(
-      { tenantId: invite.tenant.toString(), userId: existingUser._id },
+      { tenantId: invite.organizationId, userId },
       "Existing user joined tenant",
     );
+    await createNotification({
+      tenantId: invite.organizationId,
+      type: "member_joined",
+      title: `${existingUser.name} joined your team`,
+      message: `They accepted the invitation as ${invite.role}.`,
+      href: "/team",
+      dedupeKey: `member_joined:${invite._id.toString()}:${userId}`,
+    });
 
     return {
       success: true,
       requiresLogin: false,
       alreadyMember: false,
-      user: toAcceptedUser(existingUser),
+      user: await toAcceptedUser(userId),
     };
   }
 
@@ -564,7 +520,7 @@ export const acceptTenantInviteService = async ({
     };
   }
 
-  const phoneInUse = await userModel.findOne({ phone }).select("_id").lean();
+  const phoneInUse = await authUserModel.findOne({ phone }).select("_id").lean();
   if (phoneInUse) {
     return {
       success: false,
@@ -574,8 +530,7 @@ export const acceptTenantInviteService = async ({
     };
   }
 
-  const claimed = await claimInvite(invite._id);
-  if (!claimed) {
+  if (!(await claimInvite(invite._id))) {
     return {
       success: false,
       status: 409,
@@ -583,51 +538,57 @@ export const acceptTenantInviteService = async ({
     };
   }
 
-  let user;
+  let userId: string;
   try {
-    const hashedPassword = await hashPassword(password);
-    user = await userModel.create({
-      name: name.trim(),
-      email: invite.email,
-      phone,
-      password: hashedPassword,
-      emailVerified: true,
-      tenantId: invite.tenant,
-      tenantRole: invite.role,
-      membershipStatus: "active",
-      isOnboarded: true,
+    const created = await auth.api.signUpEmail({
+      body: {
+        name: name.trim(),
+        email: invite.email,
+        phone,
+        password,
+      },
     });
+    userId = created.user.id;
+    await upsertMember(invite.organizationId, userId, invite.role);
+    await authUserModel.updateOne(
+      { _id: new Types.ObjectId(userId) },
+      { $set: { emailVerified: true, isOnboarded: true } },
+    );
   } catch (error) {
     await releaseInvite(invite._id);
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      return {
-        success: false,
-        status: 409,
-        message:
-          "An account with this email or phone already exists. Try logging in instead.",
-      };
-    }
-    throw error;
+    logger.error({ err: error }, "Invited account creation failed");
+    return {
+      success: false,
+      status: 409,
+      message:
+        "An account with this email or phone already exists. Try logging in instead.",
+    };
   }
 
-  await tenantInviteModel.updateOne(
-    { _id: invite._id },
-    { $set: { acceptedBy: user._id } },
-  );
   logger.info(
-    { tenantId: invite.tenant.toString(), userId: user._id },
+    { tenantId: invite.organizationId, userId },
     "Invited user account created",
   );
+  await createNotification({
+    tenantId: invite.organizationId,
+    type: "member_joined",
+    title: `${name.trim()} joined your team`,
+    message: `They accepted the invitation as ${invite.role}.`,
+    href: "/team",
+    dedupeKey: `member_joined:${invite._id.toString()}:${userId}`,
+  });
+
+  // The invitation proves inbox control, so sign the new member in directly.
+  const authResponse = await auth.api.signInEmail({
+    body: { email: invite.email, password },
+    asResponse: true,
+  });
 
   return {
     success: true,
     requiresLogin: false,
     alreadyMember: false,
-    user: toAcceptedUser(user),
+    user: await toAcceptedUser(userId),
+    ...(authResponse.ok && { authResponse }),
   };
 };

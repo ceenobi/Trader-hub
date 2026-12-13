@@ -1,10 +1,22 @@
 import logger from "../config/logger.js";
+import {
+  describeRunOut,
+  isStockAtRisk,
+  velocityWindowStart,
+} from "../libs/sales-velocity.js";
 import productModel from "../models/product.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
-import userModel from "../models/user.model.js";
+import authUserModel from "../models/auth-user.model.js";
 import { queueEmail } from "../services/email.service.js";
-import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
+import {
+  estimateProductLocations,
+  getSoldIndex,
+} from "../services/sales-velocity.service.js";
+import {
+  DEFAULT_LEAD_TIME_DAYS,
+  DEFAULT_LOW_STOCK_THRESHOLD,
+} from "../types/store.js";
 
 const ALERT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -16,9 +28,11 @@ type LowStockCronResult = {
 };
 
 /**
- * Threshold-based low-stock alerts. True velocity/lead-time predictions need
- * sales history, which is not modelled yet. A product gets at most one email
- * per day, tracked by lastLowStockAlertAt.
+ * Low-stock alerts with a sales-velocity escape hatch. A location alerts when
+ * it is empty, when it sits at or under its threshold, or when the current
+ * sales rate will exhaust it before a restock arrives (the location's lead
+ * time). Products without enough history still use the plain threshold.
+ * A product gets at most one email per day, tracked by lastLowStockAlertAt.
  */
 export const startLowStockCron = async (): Promise<LowStockCronResult> => {
   const result: LowStockCronResult = {
@@ -31,7 +45,7 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
   try {
     const stores = await storeModel
       .find({})
-      .select("tenantId _id lowStockThreshold")
+      .select("tenantId _id lowStockThreshold leadTimeDays")
       .lean();
     const thresholds = new Map<string, number>(
       stores.map((store) => [
@@ -41,13 +55,25 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
           : DEFAULT_LOW_STOCK_THRESHOLD,
       ]),
     );
+    const leadTimes = new Map<string, number>(
+      stores.map((store) => [
+        store._id.toString(),
+        typeof store.leadTimeDays === "number" && store.leadTimeDays > 0
+          ? store.leadTimeDays
+          : DEFAULT_LEAD_TIME_DAYS,
+      ]),
+    );
 
     const products = await productModel
       .find({ archivedAt: { $exists: false } })
       .select(
-        "_id tenantId name stockByLocation reorderPoints quantityInStock lastLowStockAlertAt",
+        "_id tenantId name sellingUnit stockByLocation reorderPoints quantityInStock lastLowStockAlertAt createdAt",
       )
       .lean();
+
+    // Units sold per product and location over the velocity window, in one
+    // pass rather than one aggregation per product.
+    const soldIndex = await getSoldIndex({ since: velocityWindowStart() });
 
     const ownerEmails = new Map<string, string | null>();
     const cutoff = Date.now() - ALERT_INTERVAL_MS;
@@ -65,25 +91,29 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
           point.value,
         ]) ?? [],
       );
-      const rows = (product.stockByLocation ?? []) as Array<{
-        storeId: { toString(): string };
-        quantity: number;
-        condition?: string;
-      }>;
+      // A per-product reorder point overrides the store threshold.
+      const productThresholds = new Map([...thresholds, ...reorderPoints]);
 
       let needsAttention = false;
       const detailLines: string[] = [];
-      for (const row of rows) {
-        if ((row.condition ?? "new") !== "new") continue;
-        const storeId = row.storeId.toString();
-        const threshold =
-          reorderPoints.get(storeId) ??
-          thresholds.get(storeId) ??
-          DEFAULT_LOW_STOCK_THRESHOLD;
-        if (row.quantity === 0 || row.quantity <= threshold) {
+      for (const location of estimateProductLocations({
+        product,
+        soldIndex,
+        thresholds: productThresholds,
+        leadTimes,
+      })) {
+        const { storeId, quantity, threshold, leadTimeDays, estimate } =
+          location;
+
+        if (isStockAtRisk({ quantity, threshold, leadTimeDays, estimate })) {
           needsAttention = true;
           detailLines.push(
-            `<li>Location ${storeId}: ${row.quantity} left (threshold ${threshold})</li>`,
+            `<li>Location ${storeId}: ${quantity} left (${describeRunOut(
+              estimate,
+              product.sellingUnit ?? "unit",
+            )}, threshold ${threshold}, restock takes ${leadTimeDays} day${
+              leadTimeDays === 1 ? "" : "s"
+            })</li>`,
           );
         }
       }
@@ -106,7 +136,7 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
           .select("owner")
           .lean();
         const owner = tenant
-          ? await userModel.findById(tenant.owner).select("email").lean()
+          ? await authUserModel.findById(tenant.owner).select("email").lean()
           : null;
         ownerEmails.set(tenantId, owner?.email ?? null);
       }

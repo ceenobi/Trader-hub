@@ -5,6 +5,7 @@ import DataTable from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input } from "@/components/ui/input";
+import StatBlock from "@/components/ui/stat-block";
 import {
   Select,
   SelectContent,
@@ -17,6 +18,7 @@ import ProductPageSkeleton from "@/features/products/product-page-skeleton";
 import { api } from "@/lib/api";
 import { formatKobo } from "@/lib/utils";
 import { STOCK_TONE_CLASSES } from "@/lib/status";
+import { getSessionQuery } from "@/middlewares/auth";
 import type {
   ProductListItem,
   ProductStockFilter,
@@ -113,6 +115,9 @@ export default function Products() {
     queryKey: ["tenant-stores"],
     queryFn: () => api.get<StoreListResponse["body"]>("/stores"),
   });
+  const sessionQuery = useQuery(getSessionQuery());
+  // Cost and margin are owner/manager information; the server omits them for staff.
+  const canSeeCost = sessionQuery.data?.tenantRole !== "staff";
   const products = productsQuery.data?.body.items ?? [];
   const listedProducts = productsListQuery.data?.body.items ?? [];
   const pagination = productsListQuery.data?.body.pagination;
@@ -233,38 +238,73 @@ export default function Products() {
           </span>
         ),
       },
-      ...(storesQuery.data?.body ?? []).map((store) => ({
-        id: `location-${store._id}`,
-        header: () => (
-          <span className="block max-w-28 truncate text-center">
-            {store.store.location}
-          </span>
-        ),
-        cell: ({ row }: { row: { original: ProductListItem } }) => {
-          const stock = row.original.stockByLocation.find(
-            (item) => item.storeId === store._id,
-          );
-          return (
-            <span
-              className={`block text-center tabular-nums ${
-                stock?.status === "low"
-                  ? "font-semibold text-status-low"
-                  : stock?.status === "out"
-                    ? "text-softGray"
-                    : "text-mainBlack"
-              }`}
-            >
-              {stock?.quantity ? stock.quantity : "—"}
-            </span>
-          );
-        },
-      })),
+      ...(canSeeCost
+        ? [
+            {
+              id: "profit",
+              header: () => (
+                <span className="block text-right">Profit</span>
+              ),
+              cell: ({ row }: { row: { original: ProductListItem } }) => {
+                const cost = row.original.costPriceKobo;
+                const { prices } = row.original;
+                if (cost === undefined) {
+                  return (
+                    <span className="block text-right text-softGray">—</span>
+                  );
+                }
+                const profitFor = (price: number) => price - cost;
+                const retailProfit = profitFor(prices.retailPriceKobo);
+                const margin =
+                  prices.retailPriceKobo > 0
+                    ? Math.round(
+                        (retailProfit / prices.retailPriceKobo) * 100,
+                      )
+                    : null;
+                return (
+                  <span className="block text-right">
+                    <span
+                      className={`block font-medium tabular-nums ${
+                        retailProfit < 0
+                          ? "text-status-out"
+                          : "text-mainBlack"
+                      }`}
+                    >
+                      {formatKobo(retailProfit)}
+                      {margin !== null && (
+                        <span className="ml-1 text-xs font-normal text-softGray">
+                          {margin}%
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-[11px] text-softGray">
+                      W {formatKobo(profitFor(prices.semiWholesalePriceKobo))} ·
+                      B {formatKobo(profitFor(prices.bulkImporterPriceKobo))}
+                    </span>
+                  </span>
+                );
+              },
+            },
+          ]
+        : []),
       {
         id: "total",
         header: () => <span className="block text-center">Total</span>,
         cell: ({ row }) => (
           <span className="block text-center font-medium tabular-nums text-mainBlack">
             {row.original.quantityInStock}
+          </span>
+        ),
+      },
+      {
+        id: "stockValue",
+        header: () => <span className="block text-right">Stock value</span>,
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums text-mainBlack">
+            {formatKobo(
+              row.original.quantityInStock *
+                row.original.prices.retailPriceKobo,
+            )}
           </span>
         ),
       },
@@ -279,11 +319,16 @@ export default function Products() {
         ),
       },
     ],
-    [handleRestore, locationNames, restoreProduct.isPending, storesQuery.data],
+    [
+      handleRestore,
+      locationNames,
+      restoreProduct.isPending,
+      canSeeCost,
+    ],
   );
 
   const renderMobileProduct = (product: ProductListItem) => (
-    <article className="space-y-4 rounded-2xl border border-border-soft bg-white p-4">
+    <article className="space-y-4 rounded-2xl border border-border-soft bg-card p-4">
       <div className="flex min-w-0 items-start gap-3">
         {product.images[0] ? (
           <img
@@ -299,10 +344,10 @@ export default function Products() {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold text-mainBlack">
+          <h2 className="truncate text-body font-semibold text-mainBlack">
             {product.name}
-          </h3>
-          <p className="text-sm capitalize text-softGray">
+          </h2>
+          <p className="text-caption capitalize text-ink-500">
             {product.category} · per {product.sellingUnit}
           </p>
           {(product.hasVariants ||
@@ -345,24 +390,27 @@ export default function Products() {
           {formatKobo(product.prices.retailPriceKobo)}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        {product.stockByLocation.map((stock) => (
-          <div
-            key={stock.storeId}
-            className="flex min-w-0 items-center justify-between gap-2 text-sm"
+      {canSeeCost && product.costPriceKobo !== undefined && (
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-softGray">Profit (retail)</span>
+          <span
+            className={`font-semibold tabular-nums ${
+              product.prices.retailPriceKobo - product.costPriceKobo < 0
+                ? "text-status-out"
+                : "text-mainBlack"
+            }`}
           >
-            <span className="truncate text-softGray">
-              {locationNames.get(stock.storeId) ?? "Location"}
-            </span>
-            <span
-              className={`font-semibold tabular-nums ${
-                stock.status === "low" ? "text-status-low" : "text-mainBlack"
-              }`}
-            >
-              {stock.quantity || "—"}
-            </span>
-          </div>
-        ))}
+            {formatKobo(product.prices.retailPriceKobo - product.costPriceKobo)}
+          </span>
+        </div>
+      )}
+      <div className="flex justify-between text-sm">
+        <span className="text-softGray">Stock value</span>
+        <span className="font-semibold tabular-nums text-mainBlack">
+          {formatKobo(
+            product.quantityInStock * product.prices.retailPriceKobo,
+          )}
+        </span>
       </div>
       <div className="flex justify-between rounded-xl bg-surface-subtle px-3 py-2 text-sm">
         <span className="text-softGray">Total stock</span>
@@ -374,15 +422,23 @@ export default function Products() {
   );
 
   return (
-    <div className="container mx-auto px-4 pb-8 space-y-8">
+    <div
+      className={
+        isProductsSubpage
+          ? ""
+          : "container mx-auto space-y-5 px-4 pb-8"
+      }
+    >
       {isProductsSubpage ? (
         <Outlet />
       ) : (
         <>
-          <div className="hidden lg:flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div>
-              <p className="text-sm font-medium text-softGray">Stock</p>
-              <h1 className="text-xl lg:text-3xl font-semibold text-mainBlack truncate">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <p className="hidden text-caption font-medium text-ink-500 md:block">
+                Stock
+              </p>
+              <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
                 Products
               </h1>
             </div>
@@ -436,14 +492,14 @@ export default function Products() {
                   className="h-32 w-auto"
                   src="/no-product.png"
                 />
-                <h2 className="text-lg font-semibold text-mainBlack">
+                <h2 className="text-title font-semibold text-mainBlack">
                   {showArchived
                     ? "No archived products"
                     : archivedCount > 0
                       ? "All your products are archived"
                       : "No products yet"}
                 </h2>
-                <p className="w-full max-w-112.5 text-center text-sm font-medium text-softGray">
+                <p className="w-full max-w-md text-center text-body text-ink-500">
                   {showArchived
                     ? "Archive a product from its detail page and it will show up here."
                     : archivedCount > 0
@@ -475,87 +531,47 @@ export default function Products() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  <section
-                    aria-label="Inventory stock value"
-                    className="relative isolate min-h-32 overflow-hidden rounded-3xl bg-brand-forest p-5 text-white sm:p-6"
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-8 -top-14 -z-10 size-40 rounded-full border border-white/10"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-1 -top-10 -z-10 size-28 rounded-full border border-white/10"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute right-6 -top-6 -z-10 size-16 rounded-full border border-white/10"
-                    />
-                    <p className="text-sm font-medium text-white/75">
-                      Stock value
-                    </p>
-                    <p className="mt-2 text-2xl font-bold tracking-tight sm:text-[1.75rem]">
-                      {stockValue === null ? "—" : formatKobo(stockValue)}
-                    </p>
-                    <p className="mt-2 text-sm text-white/75">
-                      {productSummary?.totalProducts ?? 0}{" "}
-                      {productSummary?.totalProducts === 1
-                        ? "product"
-                        : "products"}
-                      {" · "}
-                      {storesQuery.isPending
-                        ? "Loading locations"
-                        : storesQuery.isError
-                          ? "Locations unavailable"
-                          : `${locationsCount} ${
-                              locationsCount === 1 ? "location" : "locations"
-                            }`}
-                    </p>
-                    {stockValue === null &&
-                      (productsQuery.data?.body.pagination.total ?? 0) >
-                        100 && (
-                        <p className="mt-1 text-xs text-white/60">
-                          Value available for catalogs of up to 100 products.
-                        </p>
-                      )}
-                  </section>
+                  <StatBlock
+                    hint={
+                      stockValue === null
+                        ? "Value covers catalogs of up to 100 products"
+                        : `${productSummary?.totalProducts ?? 0} ${
+                            productSummary?.totalProducts === 1
+                              ? "product"
+                              : "products"
+                          }`
+                    }
+                    label="Stock value"
+                    tone="brand"
+                    value={stockValue === null ? "—" : formatKobo(stockValue)}
+                  />
 
-                  <section
-                    aria-label="Products running low"
-                    className="min-h-32 rounded-3xl bg-surface-warm p-5 text-warm-ink sm:p-6"
-                  >
-                    <p className="text-sm font-medium">Running low</p>
-                    <p className="mt-2 text-2xl font-bold tracking-tight text-mainBlack sm:text-[1.75rem]">
-                      {productSummary?.lowStock ?? 0}{" "}
-                      {(productSummary?.lowStock ?? 0) === 1 ? "item" : "items"}
-                    </p>
-                    <p className="mt-2 text-sm text-status-low">
-                      {(productSummary?.lowStock ?? 0) > 0
+                  <StatBlock
+                    hint={
+                      (productSummary?.lowStock ?? 0) > 0
                         ? "Across your locations"
-                        : "No products running low"}
-                    </p>
-                  </section>
+                        : "No products running low"
+                    }
+                    label="Running low"
+                    tone="low"
+                    value={`${productSummary?.lowStock ?? 0} ${
+                      (productSummary?.lowStock ?? 0) === 1 ? "item" : "items"
+                    }`}
+                  />
 
-                  <section
-                    aria-label="Stock transfers"
-                    className="min-h-32 rounded-3xl border border-border-soft bg-white p-5 sm:p-6"
-                  >
-                    <p className="text-sm font-medium text-softGray">
-                      Stock on the move
-                    </p>
-                    <p className="mt-2 text-2xl font-bold tracking-tight text-mainBlack sm:text-[1.75rem]">
-                      — bundles
-                    </p>
-                    <ButtonLink
-                      className="mt-2 h-9 w-full rounded-full px-3 text-xs"
-                      to="/dashboard/transfers"
-                      variant="outline"
-                    >
-                      Move stock
-                    </ButtonLink>
-                  </section>
+                  <StatBlock
+                    hint="Shops and warehouses"
+                    label="Locations"
+                    value={
+                      storesQuery.isPending
+                        ? "…"
+                        : storesQuery.isError
+                          ? "—"
+                          : locationsCount
+                    }
+                  />
                 </div>
 
                 <section aria-label="Product inventory" className="space-y-4">
@@ -563,12 +579,12 @@ export default function Products() {
                     <div className="relative min-w-0 flex-1">
                       <Search
                         aria-hidden="true"
-                        className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-softGray"
+                        className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-softGray"
                       />
                       <span className="sr-only">Search products</span>
                       <Input
                         aria-label="Search products"
-                        className="h-12 rounded-2xl border-border-soft bg-surface-subtle pl-11 pr-4"
+                        className="h-11 rounded-xl border-border-soft bg-card pl-9 pr-4"
                         onChange={(event) =>
                           setSearchInput(event.currentTarget.value)
                         }
@@ -588,7 +604,7 @@ export default function Products() {
                     >
                       <SelectTrigger
                         aria-label="Filter by location"
-                        className="h-12 py-5.5 w-full rounded-2xl border-border-soft bg-white sm:w-44"
+                        className="py-5 w-full rounded-xl border-border-soft bg-card sm:w-44"
                       >
                         <SelectValue>
                           {storesQuery.isError
@@ -617,10 +633,10 @@ export default function Products() {
                           <Button
                             key={filter}
                             aria-pressed={selected}
-                            className={`h-12 flex-1 rounded-2xl px-5 sm:flex-none ${
+                            className={`h-11 flex-1 rounded-xl px-5 sm:flex-none ${
                               selected
                                 ? "bg-mainGreen text-white hover:bg-mainGreen/90"
-                                : "border border-border-soft bg-white text-mainBlack hover:bg-surface-subtle"
+                                : "border border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"
                             }`}
                             onClick={() => {
                               setStockStatus(filter);
@@ -637,10 +653,10 @@ export default function Products() {
 
                     <Button
                       aria-pressed={showArchived}
-                      className={`h-12 rounded-2xl px-5 ${
+                      className={`h-11 rounded-xl px-5 ${
                         showArchived
                           ? "bg-status-healthy-bg text-status-healthy hover:bg-status-healthy/10"
-                          : "border border-border-soft bg-white text-mainBlack hover:bg-surface-subtle"
+                          : "border border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"
                       }`}
                       onClick={toggleArchived}
                       type="button"

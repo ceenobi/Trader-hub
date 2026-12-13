@@ -58,7 +58,8 @@ const ensureIndex = (): void => {
  * The default express-rate-limit store is per-process: with two instances the
  * effective limit doubles, and on serverless it can reset on every cold start.
  * Mongo is already a hard dependency, so this keeps limits consistent across
- * every instance without adding Redis/Memcached infrastructure.
+ * every instance without requiring Redis. Upstash Redis is preferred when
+ * configured (see upstash-rate-limit-store.ts).
  */
 export class MongoRateLimitStore implements Store {
   windowMs = 60_000;

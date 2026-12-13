@@ -7,7 +7,7 @@ export default function VerifyLayout() {
     <div className="container mx-auto p-4 flex flex-col">
       <nav className="flex justify-between items-center">
         <Link to="/">
-          <img src="/logo-green.svg" alt="ojahub logo" />
+          <img src="/logo-green.svg" alt="ojahub logo" className="dark:brightness-0 dark:invert" />
         </Link>
         <ButtonLink variant="secondary" to="/auth/login">
           <ChevronLeft />

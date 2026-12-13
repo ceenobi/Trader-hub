@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { z } from "zod";
 import {
   ArrowLeft,
+  ChevronDown,
   Clock,
   Crown,
   Loader2,
@@ -19,7 +20,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormBox } from "@/components/ui/formbox";
 import { FormSelect } from "@/components/ui/form-select";
+import RoleBadge from "@/components/ui/role-badge";
 import { api } from "@/lib/api";
+import { track } from "@/lib/analytics";
+import { ROLE_LABELS } from "@/lib/constants";
 import { queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
 import type {
@@ -28,7 +32,6 @@ import type {
   TenantInvitesResponse,
   TenantMember,
   TenantMembersResponse,
-  TenantRole,
 } from "@/types";
 
 const inviteSchema = z.object({
@@ -37,18 +40,6 @@ const inviteSchema = z.object({
 });
 
 type InviteFormData = z.infer<typeof inviteSchema>;
-
-const ROLE_LABELS: Record<TenantRole, string> = {
-  owner: "Owner",
-  manager: "Manager",
-  staff: "Staff",
-};
-
-const ROLE_BADGE_CLASSES: Record<TenantRole, string> = {
-  owner: "bg-mainGreen/10 text-mainGreen",
-  manager: "bg-blue-50 text-blue-700",
-  staff: "bg-muted text-softGray",
-};
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -68,17 +59,6 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
-
-function RoleBadge({ role }: { role: TenantRole }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_BADGE_CLASSES[role]}`}
-    >
-      {role === "owner" && <Crown aria-hidden="true" className="size-3" />}
-      {ROLE_LABELS[role]}
-    </span>
-  );
-}
 
 function MemberRow({
   member,
@@ -237,6 +217,7 @@ export default function TeamPage() {
     onSuccess: (response) => {
       toast.success(response.message);
       reset({ email: "", role: "staff" });
+      track("invite_sent", { role: response.body?.role ?? "staff" });
       void queryClient.invalidateQueries({ queryKey: ["tenant-invites"] });
     },
     onError: (error) => toast.error(error.message),
@@ -309,7 +290,7 @@ export default function TeamPage() {
           Loading your team…
         </div>
       ) : !canManage ? (
-        <div className="mt-8 rounded-3xl border border-border bg-white p-6">
+        <div className="mt-8 rounded-3xl border border-border bg-card p-6">
           <h2 className="font-semibold text-mainBlack">Team management</h2>
           <p className="mt-2 text-sm leading-6 text-softGray">
             You’re signed in as a {ROLE_LABELS[session?.tenantRole ?? "staff"]}.
@@ -319,7 +300,7 @@ export default function TeamPage() {
         </div>
       ) : (
         <>
-          <section className="mt-8 rounded-3xl border border-border bg-white p-5 shadow-sm sm:p-6">
+          <section className="mt-8 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div className="flex items-start gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen/10">
                 <UserPlus aria-hidden="true" className="size-5 text-mainGreen" />
@@ -335,7 +316,7 @@ export default function TeamPage() {
             </div>
 
             <form
-              className="mt-5 grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-end"
+              className="mt-5 grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start"
               noValidate
               onSubmit={handleSubmit((values) => inviteMutation.mutate(values))}
             >
@@ -367,22 +348,32 @@ export default function TeamPage() {
                     : [{ id: "staff", name: "Staff" }]
                 }
               />
-              <Button
-                type="submit"
-                className="h-12 rounded-full bg-mainGreen text-base hover:bg-mainGreen/90"
-                disabled={inviteMutation.isPending}
-              >
-                {inviteMutation.isPending ? (
-                  <Loader2 aria-hidden="true" className="animate-spin" />
-                ) : (
-                  <Mail aria-hidden="true" />
-                )}
-                {inviteMutation.isPending ? "Sending…" : "Send invite"}
-              </Button>
+              {/* Top-aligned row: the spacer keeps the button on the input line
+                  while an error message under a field only grows that column. */}
+              <div className="flex flex-col gap-3">
+                <span
+                  aria-hidden="true"
+                  className="hidden text-sm font-medium leading-snug sm:block"
+                >
+                  &nbsp;
+                </span>
+                <Button
+                  type="submit"
+                  className="h-12 rounded-full bg-mainGreen text-base hover:bg-mainGreen/90"
+                  disabled={inviteMutation.isPending}
+                >
+                  {inviteMutation.isPending ? (
+                    <Loader2 aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <Mail aria-hidden="true" />
+                  )}
+                  {inviteMutation.isPending ? "Sending…" : "Send invite"}
+                </Button>
+              </div>
             </form>
           </section>
 
-          <section className="mt-6 rounded-3xl border border-border bg-white p-5 shadow-sm sm:p-6">
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-mainBlack">Members</h2>
@@ -439,7 +430,7 @@ export default function TeamPage() {
             )}
           </section>
 
-          <section className="mt-6 rounded-3xl border border-border bg-white p-5 shadow-sm sm:p-6">
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div>
               <h2 className="font-semibold text-mainBlack">
                 Pending invitations
@@ -490,6 +481,60 @@ export default function TeamPage() {
         </>
       )}
 
+      <details className="group mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="block font-semibold text-mainBlack">
+              What each role can do
+            </span>
+            <span className="mt-1 block text-sm text-softGray">
+              The server enforces these; the app only hides controls you
+              couldn’t use.
+            </span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-5 shrink-0 text-softGray transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <dl className="mt-4 space-y-3 border-t border-border-soft pt-4">
+          <div>
+            <dt className="flex items-center gap-2 text-sm font-semibold text-mainBlack">
+              <Crown aria-hidden="true" className="size-4 text-status-low" />
+              Owner
+            </dt>
+            <dd className="mt-0.5 pl-6 text-sm leading-6 text-softGray">
+              Everything a manager can do, plus billing and subscription,
+              business profile, payout account, changing team roles, and
+              choosing the default location. Only one owner exists per
+              business.
+            </dd>
+          </div>
+          <div>
+            <dt className="flex items-center gap-2 text-sm font-semibold text-mainBlack">
+              <ShieldCheck aria-hidden="true" className="size-4 text-mainGreen" />
+              Manager
+            </dt>
+            <dd className="mt-0.5 pl-6 text-sm leading-6 text-softGray">
+              Everything staff can do, plus creating, editing and removing
+              locations, voiding invoices, rotating payment links, and inviting
+              or removing staff.
+            </dd>
+          </div>
+          <div>
+            <dt className="flex items-center gap-2 text-sm font-semibold text-mainBlack">
+              <Users aria-hidden="true" className="size-4 text-softGray" />
+              Staff
+            </dt>
+            <dd className="mt-0.5 pl-6 text-sm leading-6 text-softGray">
+              Run the shop day to day: create invoices and record payments,
+              manage products and stock, adjust or count stock, move stock
+              between locations, and manage customers.
+            </dd>
+          </div>
+        </dl>
+      </details>
+
       {pendingRemoval && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -497,7 +542,7 @@ export default function TeamPage() {
           aria-modal="true"
           aria-labelledby="remove-member-title"
         >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-3xl bg-card p-6 shadow-xl">
             <h2
               id="remove-member-title"
               className="text-lg font-bold text-mainBlack"

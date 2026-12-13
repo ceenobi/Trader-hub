@@ -5,6 +5,22 @@ export const STORE_CATEGORY_TYPES = [
   "electronics",
   "phones",
   "provision",
+  "fashion",
+  "footwear",
+  "bags",
+  "cosmetics",
+  "jewelry",
+  "foodstuff",
+  "beverages",
+  "home",
+  "furniture",
+  "hardware",
+  "building",
+  "automotive",
+  "pharmacy",
+  "stationery",
+  "agriculture",
+  "services",
 ] as const;
 
 export const STORE_TYPES = ["shop", "warehouse"] as const;
@@ -67,6 +83,12 @@ export const createStoreSchema = z.strictObject({
     .int({ message: "Low-stock threshold must be a whole number" })
     .min(0, { message: "Low-stock threshold cannot be negative" })
     .max(1_000_000, { message: "Low-stock threshold is too large" })
+    .optional(),
+  leadTimeDays: z
+    .number({ message: "Enter a valid restock lead time" })
+    .int({ message: "Restock lead time must be a whole number of days" })
+    .min(1, { message: "Restock lead time must be at least 1 day" })
+    .max(365, { message: "Restock lead time is too long" })
     .optional(),
 });
 
@@ -157,6 +179,7 @@ export const variantRequestSchema = z.strictObject({
       }),
     )
     .max(MAX_PRODUCT_IMAGES),
+  costPriceKobo: koboPriceSchema.optional(),
 });
 
 export const variantPayloadSchema = z
@@ -198,6 +221,8 @@ export const createProductSchema = z.strictObject({
   retailPrice: productPriceSchema,
   semiWholesalePrice: productPriceSchema.optional(),
   bulkImporterPrice: productPriceSchema.optional(),
+  // What the product costs to stock; shown as profit beside each price.
+  costPrice: productPriceSchema.optional(),
   priceBreaks: z
     .array(productPriceBreakSchema)
     .max(MAX_PRODUCT_PRICE_BREAKS, {
@@ -440,4 +465,20 @@ export const invoicePaymentFormSchema = z.strictObject({
     }),
   method: z.enum(["cash", "manual"]),
   note: z.string().trim().max(280),
+});
+
+export const businessProfileFormSchema = z.strictObject({
+  businessName: createStoreSchema.shape.businessName,
+  address: createStoreSchema.shape.address,
+  category: createStoreSchema.shape.category,
+});
+
+export const payoutAccountFormSchema = z.strictObject({
+  bankCode: z
+    .string({ message: "Choose a bank" })
+    .min(1, { message: "Choose a bank" }),
+  accountNumber: z
+    .string({ message: "Account number is required" })
+    .trim()
+    .regex(/^\d{10}$/, { message: "Enter a 10-digit account number" }),
 });

@@ -1,6 +1,7 @@
 import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 import type { z } from "zod";
 import logger from "../config/logger.js";
+import { bumpListGeneration } from "../libs/cache.js";
 import { deleteFromCloudinary } from "../config/upload.js";
 import type {
   createProductSchema,
@@ -69,6 +70,8 @@ export type ListedProductVariant = {
   stockByLocation: ListedProductStock[];
   stockStatus: ProductStockStatus;
   images: ProductImage[];
+  /** Effective cost: the variant override, else the product's cost. */
+  costPriceKobo?: number;
 };
 
 export type ListedProduct = {
@@ -90,6 +93,8 @@ export type ListedProduct = {
   variants: ListedProductVariant[];
   hasVariants: boolean;
   reorderPoints: Array<{ storeId: string; value: number }>;
+  /** Omitted for roles that may not see cost prices. */
+  costPriceKobo?: number;
   archivedAt?: Date;
   createdAt: Date;
 };
@@ -138,6 +143,7 @@ type LeanProduct = {
     condition?: ProductStockCondition;
   }>;
   reorderPoints?: Array<{ storeId: Types.ObjectId; value: number }>;
+  costPriceKobo?: number;
   unitPriceKobo: number;
   damagedQuantity: number;
   currency: ProductCurrency;
@@ -151,7 +157,7 @@ type LeanProduct = {
 };
 
 const PRODUCT_LIST_FIELDS =
-  "_id name category sellingUnit prices priceBreaks stockByLocation reorderPoints " +
+  "_id name category sellingUnit prices priceBreaks stockByLocation reorderPoints costPriceKobo " +
   "unitPriceKobo damagedQuantity currency quantityInStock storeId images variantAxes variants archivedAt createdAt";
 
 const PRODUCT_DETAIL_FIELDS = `${PRODUCT_LIST_FIELDS} updatedAt`;
@@ -396,6 +402,7 @@ const toListedStock = (
 const toListItem = (
   product: LeanProduct,
   thresholds: Map<string, number>,
+  canSeeCost = true,
 ): ListedProduct => {
   const reorderPoints = new Map(
     (product.reorderPoints ?? []).map((point) => [
@@ -430,6 +437,9 @@ const toListItem = (
           variantStock.map((stock) => stock.status),
         ),
         images: variant.images ?? [],
+        ...(canSeeCost && {
+          costPriceKobo: variant.costPriceKobo ?? product.costPriceKobo,
+        }),
       };
     },
   );
@@ -444,6 +454,7 @@ const toListItem = (
       stockByLocation,
       stockStatus,
       images: product.images ?? [],
+      ...(canSeeCost && { costPriceKobo: product.costPriceKobo }),
     });
   }
 
@@ -469,6 +480,10 @@ const toListItem = (
       storeId: point.storeId.toString(),
       value: point.value,
     })),
+    ...(canSeeCost &&
+      product.costPriceKobo !== undefined && {
+        costPriceKobo: product.costPriceKobo,
+      }),
     ...(product.archivedAt && { archivedAt: product.archivedAt }),
     createdAt: product.createdAt,
   };
@@ -612,6 +627,9 @@ const normalizeProductVariants = (
       priceBreaks: item.priceBreaks ?? [],
       stockByLocation: buildOrderedStock(item.stockByLocation, storeIds),
       images: item.images ?? [],
+      ...(item.costPriceKobo !== undefined && {
+        costPriceKobo: item.costPriceKobo,
+      }),
     });
   }
 
@@ -654,6 +672,7 @@ const cleanupUploadedProductImages = async (
 export const createProductService = async (
   tenantId: string,
   input: CreateProductInput,
+  canSeeCost = true,
 ): Promise<CreateProductResult> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const stores = await storeModel
@@ -702,6 +721,9 @@ export const createProductService = async (
       priceBreaks: summaries.priceBreaks,
       stockByLocation: summaries.stockByLocation,
       reorderPoints: input.reorderPoints ?? [],
+      ...(input.costPriceKobo !== undefined && {
+        costPriceKobo: input.costPriceKobo,
+      }),
       unitPriceKobo: summaries.unitPriceKobo,
       currency: PRODUCT_CURRENCY,
       quantityInStock: summaries.quantityInStock,
@@ -711,6 +733,13 @@ export const createProductService = async (
       variantAxes: normalized.variantAxes,
       variants: normalized.variants,
     });
+    await bumpListGeneration("products");
+    if (!canSeeCost) {
+      product.costPriceKobo = undefined;
+      for (const variant of product.variants ?? []) {
+        variant.costPriceKobo = undefined;
+      }
+    }
     return { success: true, product };
   } catch (error) {
     // Images were uploaded before the product was created. Remove them so a
@@ -738,6 +767,7 @@ const getTenantStockThresholds = async (tenantId: Types.ObjectId) => {
 export const getProductsService = async (
   tenantId: string,
   query: ListProductsQuery,
+  canSeeCost = true,
 ): Promise<ProductListResult> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const filter = buildProductFilter(query, tenantObjectId);
@@ -766,7 +796,11 @@ export const getProductsService = async (
   // One streaming pass builds both the stock summary (all filter matches) and
   // the requested page, so paging never loads the whole catalog into memory.
   for await (const document of cursor) {
-    const item = toListItem(document as unknown as LeanProduct, thresholds);
+    const item = toListItem(
+      document as unknown as LeanProduct,
+      thresholds,
+      canSeeCost,
+    );
 
     summary.totalProducts++;
     summary.totalUnits += item.quantityInStock;
@@ -795,6 +829,7 @@ export const getProductsService = async (
 export const getProductService = async (
   tenantId: string,
   productId: string,
+  canSeeCost = true,
 ): Promise<GetProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -815,7 +850,11 @@ export const getProductService = async (
   }
 
   const thresholds = await getTenantStockThresholds(tenantObjectId);
-  const item = toListItem(product as unknown as LeanProduct, thresholds);
+  const item = toListItem(
+    product as unknown as LeanProduct,
+    thresholds,
+    canSeeCost,
+  );
 
   return {
     success: true,
@@ -827,6 +866,7 @@ export const updateProductService = async (
   tenantId: string,
   productId: string,
   input: UpdateProductInput,
+  canSeeCost = true,
 ): Promise<UpdateProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -920,6 +960,9 @@ export const updateProductService = async (
   update.$set!.images = summaries.images;
   update.$set!.variantAxes = variantAxes;
   update.$set!.variants = variants;
+  if (input.costPriceKobo !== undefined) {
+    update.$set!.costPriceKobo = input.costPriceKobo;
+  }
   if (input.reorderPoints !== undefined) {
     update.$set!.reorderPoints = input.reorderPoints;
   }
@@ -938,6 +981,13 @@ export const updateProductService = async (
       await cleanupUploadedProductImages(removedIds, "product image removal");
     }
 
+    await bumpListGeneration("products");
+    if (!canSeeCost) {
+      product.costPriceKobo = undefined;
+      for (const variant of product.variants ?? []) {
+        variant.costPriceKobo = undefined;
+      }
+    }
     return { success: true, product };
   } catch (error) {
     await cleanupUploadedProductImages(newlyAddedIds, "product update failed");
@@ -979,6 +1029,7 @@ export const archiveProductService = async (
       tenantId: tenantObjectId,
     });
     await cleanupUploadedProductImages(publicIds, "product purge");
+    await bumpListGeneration("products");
     return { success: true, archived: false };
   }
 
@@ -986,6 +1037,7 @@ export const archiveProductService = async (
     { _id: productObjectId, tenantId: tenantObjectId },
     { $set: { archivedAt: new Date() } },
   );
+  await bumpListGeneration("products");
   return { success: true, archived: true };
 };
 
@@ -1015,5 +1067,6 @@ export const restoreProductService = async (
       message: "Archived product not found.",
     };
   }
+  await bumpListGeneration("products");
   return { success: true, product };
 };

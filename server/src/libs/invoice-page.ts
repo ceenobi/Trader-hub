@@ -20,12 +20,13 @@ const formatDate = (value: string | Date): string =>
     year: "numeric",
   });
 
-const layout = (title: string, content: string): string => `<!doctype html>
+const layout = (title: string, content: string, headExtra = ""): string => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
+${headExtra}
 <title>${escapeHtml(title)} | OjaHub</title>
 <style>
   :root { color-scheme: light; }
@@ -41,6 +42,10 @@ const layout = (title: string, content: string): string => `<!doctype html>
     border: 1px solid #dce4df; border-radius: 20px; overflow: hidden;
   }
   .head { padding: 20px 20px 0; }
+  .logo {
+    display: block; height: 40px; width: auto; max-width: 160px;
+    object-fit: contain; margin-bottom: 10px; border-radius: 8px;
+  }
   .brand { font-size: 18px; font-weight: 700; margin: 0; }
   .muted { color: #727e79; font-size: 13px; margin: 4px 0 0; }
   .chip {
@@ -102,9 +107,37 @@ const layout = (title: string, content: string): string => `<!doctype html>
   }
   .receipt .row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
   .receipt .ref { overflow-wrap: anywhere; text-align: right; }
+  .transfer {
+    margin-top: 14px; padding: 12px 14px; border: 1px solid #dce4df;
+    border-radius: 14px; font-size: 13px;
+  }
+  .transfer .row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+  .transfer .value { font-weight: 600; overflow-wrap: anywhere; text-align: right; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; }
+    body { background: #101612; color: #e9eeea; }
+    .card { background: #161e19; border-color: #2b3830; }
+    .muted, .item .meta, .foot { color: #9dab9f; }
+    .item { border-bottom-color: #232e27; }
+    .sum { border-top-color: #2b3830; }
+    .chip { background: #122b1d; color: #5cc98f; }
+    .chip.partial { background: #2c1f12; color: #e89a52; }
+    .chip.void { background: #2c1513; color: #e8837a; }
+    .btn.secondary { background: transparent; color: #7cc79d; border-color: #3d5a49; }
+    .notice { background: #2a2118; color: #e3c7a8; }
+    .paid { background: #122b1d; color: #5cc98f; }
+    .receipt, .transfer { border-color: #2b3830; }
+    .foot a { color: #7cc79d; }
+  }
   @media print {
-    body { background: #fff; padding: 0; }
-    .card { border: 0; }
+    :root { color-scheme: light; }
+    body { background: #fff; color: #1f2a24; padding: 0; }
+    .card { border: 0; background: #fff; }
+    .chip { background: #e8f4ec; color: #167344; }
+    .chip.partial { background: #fff0e3; color: #b34b00; }
+    .chip.void { background: #fde9e8; color: #a52b23; }
+    .notice { background: #f8f1e8; color: #74431d; }
+    .paid { background: #e7f6ec; color: #167344; }
     .btn, form, .foot { display: none !important; }
   }
 </style>
@@ -124,6 +157,12 @@ type PublicInvoiceData = {
     location: string;
     address: string;
     phone: string | null;
+    logoUrl: string | null;
+    bankAccount: {
+      bankName: string;
+      accountNumber: string;
+      accountName: string;
+    } | null;
   };
   customerName: string;
   items: Array<{
@@ -220,8 +259,20 @@ export const renderInvoicePage = (
             <div class="notice">Pay only through the checkout opened by this page. OjaHub confirms transfers automatically, so no screenshot is needed.</div>`
           : `<div class="notice">This bill is not open for payment right now.</div>`;
 
-  const receipt = invoice.lastPayment
-    ? `<div class="receipt">
+  const bank = invoice.business.bankAccount;
+  const transferBlock =
+    invoice.payable && bank
+      ? `<div class="transfer">
+          <div class="row"><span>Bank</span><span class="value">${escapeHtml(bank.bankName)}</span></div>
+          <div class="row"><span>Account number</span><span class="value">${escapeHtml(bank.accountNumber)}</span></div>
+          <div class="row"><span>Account name</span><span class="value">${escapeHtml(bank.accountName)}</span></div>
+          <div class="row"><span>Amount</span><span class="value">${formatNaira(invoice.balanceKobo)}</span></div>
+          <div class="row"><span>Reference</span><span class="value">${escapeHtml(invoice.number)}</span></div>
+          <p class="muted" style="margin:8px 0 0;">Or transfer to this account and use the invoice number as the reference.</p>
+        </div>`
+      : "";
+
+  const receipt = invoice.lastPayment    ? `<div class="receipt">
         <div class="row"><span>Last payment</span><span>${formatNaira(invoice.lastPayment.amountKobo)}</span></div>
         ${
           invoice.lastPayment.paidAt
@@ -237,6 +288,11 @@ export const renderInvoicePage = (
     `Invoice ${invoice.number}`,
     `<main class="card">
       <div class="head">
+        ${
+          invoice.business.logoUrl
+            ? `<img alt="" class="logo" height="40" src="${escapeHtml(invoice.business.logoUrl)}" />`
+            : ""
+        }
         <h1 class="brand">${escapeHtml(invoice.business.name)}</h1>
         <p class="muted">${escapeHtml(
           [invoice.business.location, invoice.business.address]
@@ -264,6 +320,8 @@ export const renderInvoicePage = (
 
         ${invoice.note ? `<div class="notice">${escapeHtml(invoice.note)}</div>` : ""}
 
+        ${transferBlock}
+
         ${action}
         ${contactBlock(invoice.business.phone)}
       </div>
@@ -288,3 +346,25 @@ export const renderInvoiceError = (message: string): string =>
       <p class="muted">${escapeHtml(message)}</p>
     </div></main>`,
   );
+
+/**
+ * Hand off to the provider checkout with a normal navigation. A redirect from
+ * the form POST would be checked against the page's `form-action` CSP and
+ * blocked, so the customer follows a link (with a meta refresh for convenience).
+ */
+export const renderCheckoutRedirect = (
+  authorizationUrl: string,
+  amountKobo: number,
+): string => {
+  const url = escapeHtml(authorizationUrl);
+  return layout(
+    "Continue to payment",
+    `<main class="card"><div class="body">
+      <h2>Continue to payment</h2>
+      <p class="muted">You are paying ${formatNaira(amountKobo)}. The secure checkout opens next.</p>
+      <a class="btn" href="${url}">Continue to payment</a>
+      <p class="muted" style="margin-top:12px;">If nothing opens, use the button above. Paystack handles the card or transfer.</p>
+    </div></main>`,
+    `<meta http-equiv="refresh" content="0;url=${url}" />`,
+  );
+};

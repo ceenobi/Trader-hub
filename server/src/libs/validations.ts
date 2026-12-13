@@ -18,7 +18,9 @@ import {
 } from "../types/product.js";
 import {
   CATEGORY_TYPES,
+  DEFAULT_LEAD_TIME_DAYS,
   DEFAULT_LOW_STOCK_THRESHOLD,
+  MAX_LEAD_TIME_DAYS,
   MAX_LOW_STOCK_THRESHOLD,
   STORE_TYPES,
 } from "../types/store.js";
@@ -27,13 +29,29 @@ import { INVITABLE_TENANT_ROLES } from "../types/tenant.js";
 import {
   CUSTOMER_PRICE_PROFILES,
 } from "../types/customer.js";
-import { INVOICE_STATUSES } from "../types/invoice.js";
+import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from "../types/invoice.js";
+import { NOTIFICATION_CATEGORIES } from "./notification-types.js";
+import { PAYMENT_RANGES } from "./payment-metrics.js";
 
 export const subscriptionCheckoutSchema = z.strictObject({
   planId: z.enum(BILLING_PLAN_IDS, {
     message: "Choose a valid subscription plan.",
   }),
+  // Relative path to return to after checkout (never an open redirect).
+  returnTo: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^\/(?!\/)/, { message: "Return path must be a relative path" })
+    .optional(),
 });
+
+export const leadTimeDaysField = z
+  .number({ message: "Enter a valid restock lead time" })
+  .int({ message: "Restock lead time must be a whole number of days" })
+  .min(1, { message: "Restock lead time must be at least 1 day" })
+  .max(MAX_LEAD_TIME_DAYS, { message: "Restock lead time is too long" })
+  .default(DEFAULT_LEAD_TIME_DAYS);
 
 export const createStoreSchema = z.strictObject({
   businessName: z
@@ -72,8 +90,8 @@ export const createStoreSchema = z.strictObject({
       message: "Low-stock threshold is too large",
     })
     .default(DEFAULT_LOW_STOCK_THRESHOLD),
+  leadTimeDays: leadTimeDaysField,
 });
-
 export const storeIdParamSchema = z.strictObject({
   storeId: z
     .string()
@@ -126,6 +144,29 @@ export const stocktakeSchema = z.strictObject({
 
 export const activityLimitQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+export const notificationInboxQuerySchema = z.strictObject({
+  unread: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const notificationIdParamSchema = z.strictObject({
+  notificationId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid notification" }),
+});
+
+export const notificationPreferencesSchema = z.strictObject({
+  mutedCategories: z
+    .array(z.enum(NOTIFICATION_CATEGORIES), {
+      message: "Choose valid notification types",
+    })
+    .max(NOTIFICATION_CATEGORIES.length),
 });
 
 const emptyToUndefined = (value: unknown) =>
@@ -260,6 +301,40 @@ export const recordInvoicePaymentSchema = z.strictObject({
   note: z.string().trim().max(280).optional(),
 });
 
+export const paymentIdParamSchema = z.strictObject({
+  paymentId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid payment" }),
+});
+
+export const listPaymentsQuerySchema = z
+  .strictObject({
+    search: z.string().trim().max(120).optional(),
+    status: z.enum(PAYMENT_STATUSES).optional(),
+    provider: z.enum(PAYMENT_METHODS).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine((query) => !query.from || !query.to || query.from <= query.to, {
+    message: "The start date must be before the end date",
+    path: ["to"],
+  });
+
+export const paymentRangeQuerySchema = z.strictObject({
+  range: z.enum(PAYMENT_RANGES).default("today"),
+});
+
+export const profitReportQuerySchema = z.strictObject({
+  range: z.enum(PAYMENT_RANGES).default("month"),
+});
+
+export const reportExportQuerySchema = z.strictObject({
+  dataset: z.enum(["invoices", "payments"]).default("invoices"),
+  range: z.enum(PAYMENT_RANGES).default("month"),
+});
+
 export const updateStoreSchema = z
   .strictObject({
     businessName: createStoreSchema.shape.businessName.optional(),
@@ -268,6 +343,24 @@ export const updateStoreSchema = z
     store: createStoreSchema.shape.store.optional(),
     lowStockThreshold: createStoreSchema.shape.lowStockThreshold
       .unwrap()
+      .optional(),
+    leadTimeDays: leadTimeDaysField.unwrap().optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const updateBusinessProfileSchema = z  .strictObject({
+    businessName: createStoreSchema.shape.businessName.optional(),
+    category: createStoreSchema.shape.category.optional(),
+    address: createStoreSchema.shape.address.optional(),
+    // null removes the logo
+    logo: z
+      .strictObject({
+        url: z.url({ message: "Upload a valid logo" }),
+        publicId: z.string().trim().min(1),
+      })
+      .nullable()
       .optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {
@@ -467,6 +560,12 @@ const productVariantSchema = z.strictObject({
   priceBreaks: productPriceBreaksSchema.default([]),
   stockByLocation: productStockByLocationSchema,
   images: productImagesSchema,
+  costPriceKobo: z
+    .number({ message: "Enter a valid cost price" })
+    .int({ message: "Cost price must be in kobo" })
+    .min(0, { message: "Cost price cannot be negative" })
+    .max(MAX_PRODUCT_PRICE_KOBO, { message: "Cost price is too large" })
+    .optional(),
 });
 
 const createProductBaseSchema = z.strictObject({
@@ -485,6 +584,12 @@ const createProductBaseSchema = z.strictObject({
   }),
   prices: productPricesSchema.optional(),
   priceBreaks: productPriceBreaksSchema.optional(),
+  costPriceKobo: z
+    .number({ message: "Enter a valid cost price" })
+    .int({ message: "Cost price must be in kobo" })
+    .min(0, { message: "Cost price cannot be negative" })
+    .max(MAX_PRODUCT_PRICE_KOBO, { message: "Cost price is too large" })
+    .optional(),
   stockByLocation: productStockByLocationSchema.optional(),
   reorderPoints: productReorderPointsSchema.optional(),
   images: productImagesSchema,
@@ -538,6 +643,7 @@ export const updateProductSchema = z
     sellingUnit: createProductBaseSchema.shape.sellingUnit.optional(),
     prices: createProductBaseSchema.shape.prices.optional(),
     priceBreaks: createProductBaseSchema.shape.priceBreaks.optional(),
+    costPriceKobo: createProductBaseSchema.shape.costPriceKobo,
     stockByLocation: createProductBaseSchema.shape.stockByLocation.optional(),
     reorderPoints: createProductBaseSchema.shape.reorderPoints.optional(),
     images: createProductBaseSchema.shape.images.optional(),
@@ -833,4 +939,70 @@ export const DeleteMediaSchema = z.strictObject({
     .max(MAX_PRODUCT_IMAGES * 4, {
       message: "Too many media ids in one request.",
     }),
+});
+
+export const payoutAccountSchema = z.strictObject({
+  bankName: z
+    .string({ message: "Bank name is required" })
+    .trim()
+    .min(2, { message: "Bank name must be at least 2 characters" })
+    .max(80, { message: "Bank name is too long" }),
+  bankCode: z
+    .string({ message: "Choose a bank" })
+    .trim()
+    .min(1, { message: "Choose a bank" })
+    .max(10),
+  accountNumber: z
+    .string({ message: "Account number is required" })
+    .trim()
+    .regex(/^\d{10}$/, { message: "Enter a 10-digit account number" }),
+});
+
+
+export const updateProfileSchema = z
+  .strictObject({
+    name: z
+      .string({ message: "Enter your name" })
+      .trim()
+      .min(2, { message: "Name must be at least 2 characters" })
+      .max(120, { message: "Name must be at most 120 characters" })
+      .optional(),
+    phone: z
+      .string({ message: "Enter a valid phone number" })
+      .trim()
+      .regex(/^\+\d{10,15}$/, {
+        message: "Use a country code, e.g. +2348012345678",
+      })
+      .optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: "Change a field to save.",
+  });
+
+export const twoFactorPasswordSchema = z.strictObject({
+  password: z.string({ message: "Password is required" }).min(1, {
+    message: "Password is required",
+  }),
+});
+
+export const twoFactorCodeSchema = z.strictObject({
+  code: z
+    .string({ message: "Enter the 6-digit code" })
+    .trim()
+    .regex(/^\d{6}$/, { message: "Enter the 6-digit code" }),
+});
+
+export const sessionIdParamSchema = z.strictObject({
+  sessionId: z
+    .string()
+    .min(1, { message: "Invalid session" })
+    .max(200, { message: "Invalid session" }),
+});
+
+export const twoFactorLoginCodeSchema = z.strictObject({
+  code: z
+    .string({ message: "Enter the 6-digit code" })
+    .trim()
+    .regex(/^\d{6}$/, { message: "Enter the 6-digit code" }),
+  method: z.enum(["totp", "otp"]).default("totp"),
 });

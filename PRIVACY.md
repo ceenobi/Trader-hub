@@ -46,6 +46,23 @@ Passwords are hashed with bcrypt. Sessions are HTTP-only cookies, regenerated on
 sign-in, and revoked when a password is reset or an account is deleted. Access
 to business data is always scoped to the signed-in user's business.
 
+## Analytics and error monitoring
+
+Both are optional and only enabled when the deployment configures them.
+
+- **Product analytics (PostHog).** We send page paths, a small set of named
+  events (registration, email verification, onboarding step, product created,
+  invoice issued, payment received, invitation sent, subscription started), and
+  your internal user id with your team role. We do not send names, emails, phone
+  numbers, customer details, amounts tied to a person, or any invoice content.
+  Autocapture and session recording are disabled.
+- **Error monitoring (Sentry).** On a crash we send the error and stack trace,
+  the page or endpoint, and the user id. Cookies, request headers, and request
+  bodies are stripped before sending.
+
+Neither is used for advertising, and neither is shared beyond operating the
+service.
+
 ## Contact
 
 For privacy requests, contact the address published on the OjaHub website.

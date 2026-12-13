@@ -1,0 +1,45 @@
+/** Groups of stored notification types the UI lets a user mute. */
+export const NOTIFICATION_CATEGORIES = [
+  "payments",
+  "transfers",
+  "team",
+  "stock",
+  "invoices",
+] as const;
+
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+
+export const NOTIFICATION_TYPES: Record<NotificationCategory, string[]> = {
+  payments: [
+    "payment_received",
+    "subscription_payment",
+    "subscription_payment_failed",
+  ],
+  transfers: [
+    "transfer_dispatched",
+    "transfer_received",
+    "transfer_cancelled",
+  ],
+  team: ["member_joined"],
+  stock: ["low_stock"],
+  invoices: ["invoice_overdue"],
+};
+
+/** Every type a notification can have, for validation and docs. */
+export const ALL_NOTIFICATION_TYPES = Object.values(NOTIFICATION_TYPES).flat();
+
+/** The category a stored type belongs to, if it is known. */
+export const categoryForType = (
+  type: string,
+): NotificationCategory | undefined =>
+  NOTIFICATION_CATEGORIES.find((category) =>
+    NOTIFICATION_TYPES[category].includes(type),
+  );
+
+/** Expands muted categories into the type list used by inbox filters. */
+export const typesForCategories = (categories: string[]): string[] =>
+  categories.flatMap((category) =>
+    NOTIFICATION_CATEGORIES.includes(category as NotificationCategory)
+      ? NOTIFICATION_TYPES[category as NotificationCategory]
+      : [],
+  );

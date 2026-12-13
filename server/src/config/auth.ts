@@ -1,0 +1,301 @@
+import { betterAuth } from "better-auth";
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { createAccessControl } from "better-auth/plugins/access";
+import { emailOTP } from "better-auth/plugins/email-otp";
+import { organization } from "better-auth/plugins/organization";
+import { twoFactor } from "better-auth/plugins/two-factor";
+import mongoose from "mongoose";
+import { env } from "./keys.js";
+import { hashPassword, verifyPassword } from "../libs/password.js";
+import { EmailService, queueEmail } from "../services/email.service.js";
+import tenantModel from "../models/tenant.model.js";
+import { businessSlug } from "../libs/slug.js";
+
+// Better Auth talks to the database through the native driver, while the rest
+// of the app keeps using Mongoose on the same connection string. The client is
+// lazy: it connects on the first query, like Mongoose does.
+const mongoClient = new mongoose.mongo.MongoClient(env.MONGO_URI);
+const db = mongoClient.db(env.DB_NAME);
+
+/**
+ * A Google sign-up has no OjaHub registration step, so it gets its workspace
+ * here. Idempotent: an existing membership (an invited or returning user) is
+ * left alone.
+ */
+const ensureWorkspace = async (userId: string): Promise<void> => {
+  const userObjectId = new mongoose.mongo.ObjectId(userId);
+  const member = await db.collection("member").findOne({ userId: userObjectId });
+  if (member) return;
+
+  const user = await db.collection("user").findOne({ _id: userObjectId });
+  if (!user) return;
+
+  const organizationId = new mongoose.mongo.ObjectId();
+  const businessName = `${String(user.name)}'s business`;
+  await db.collection("organization").insertOne({
+    _id: organizationId,
+    name: businessName,
+    slug: businessSlug(businessName, organizationId.toString()),
+    createdAt: new Date(),
+  });
+  await db.collection("member").insertOne({
+    _id: new mongoose.mongo.ObjectId(),
+    organizationId,
+    userId: userObjectId,
+    role: "owner",
+    status: "active",
+    createdAt: new Date(),
+  });
+  await tenantModel.updateOne(
+    { _id: organizationId },
+    {
+      $setOnInsert: {
+        name: businessName,
+        owner: userObjectId,
+        isActive: true,
+      },
+    },
+    { upsert: true },
+  );
+};
+
+/**
+ * What a role may do inside a business. The Express route guards still decide
+ * access for the app's own endpoints; these permissions protect the Better Auth
+ * organization endpoints (invite, remove, change role) and encode the same
+ * intent as `requireTenantRole`.
+ */
+const statement = {
+  organization: ["read", "update", "delete"],
+  member: ["create", "update", "delete"],
+  invitation: ["create", "cancel"],
+  billing: ["manage"],
+  store: ["create", "update", "delete"],
+  product: ["create", "update", "delete"],
+  customer: ["create", "update", "delete"],
+  invoice: ["create", "void"],
+  payment: ["create"],
+  transfer: ["create"],
+} as const;
+
+const ac = createAccessControl(statement);
+
+const owner = ac.newRole({
+  // Organization rename/delete must go through OjaHub's own endpoints, which
+  // keep the Tenant record and its business data in sync.
+  organization: ["read"],
+  member: ["update", "delete"],
+  invitation: ["create", "cancel"],
+  billing: ["manage"],
+  store: ["create", "update", "delete"],
+  product: ["create", "update", "delete"],
+  customer: ["create", "update", "delete"],
+  invoice: ["create", "void"],
+  payment: ["create"],
+  transfer: ["create"],
+});
+
+const manager = ac.newRole({
+  organization: ["read"],
+});
+
+const staff = ac.newRole({
+  organization: ["read"],
+});
+
+export const TENANT_ROLE_NAMES = ["owner", "manager", "staff"] as const;
+
+export const auth = betterAuth({
+  appName: "OjaHub",
+  baseURL: env.BETTER_AUTH_URL || `http://localhost:${process.env.PORT ?? 3800}`,
+  basePath: "/api/auth",
+  secret: env.BETTER_AUTH_SECRET,
+  database: mongodbAdapter(db, { client: mongoClient }),
+  trustedOrigins: [env.CLIENT_URL, env.PUBLIC_API_URL].filter(Boolean),
+  emailAndPassword: {
+    enabled: true,
+    // The app keeps its own "unverified users may sign in, then are routed to
+    // verification" behavior, so this stays false.
+    requireEmailVerification: false,
+    // Registration does not sign anyone in; verifying the OTP does.
+    autoSignIn: false,
+    password: {
+      hash: hashPassword,
+      verify: ({ hash, password }) => verifyPassword(password, hash),
+    },
+    sendResetPassword: async ({ user, token }) => {
+      await EmailService.sendPasswordResetEmail({
+        user,
+        resetLink: `${env.CLIENT_URL}/reset-password?token=${token}`,
+      });
+    },
+    revokeSessionsOnPasswordReset: true,
+  },
+  emailVerification: {
+    // The 6-digit OTP proves inbox control, so verifying signs the user in
+    // (the old flow did the same) and the controller forwards the cookie.
+    autoSignInAfterVerification: true,
+  },
+  socialProviders: {
+    // Only registered when both values exist; /v1/auth/providers tells the
+    // client whether to show the Google button.
+    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      ? {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+            prompt: "select_account" as const,
+          },
+        }
+      : {}),
+  },
+  user: {
+    additionalFields: {
+      phone: { type: "string", required: false },
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "user",
+        input: false,
+      },
+      isOnboarded: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+      isSuspended: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+      lastLoginAt: { type: "date", required: false, input: false },
+    },
+  },
+  session: {
+    // Matches the old `_ojahub` cookie lifetime.
+    expiresIn: 60 * 60 * 24,
+    updateAge: 60 * 60,
+  },
+  rateLimit: {
+    enabled: true,
+    // Shared across instances through MongoDB; Upstash is optional in this app.
+    storage: "database",
+  },
+  advanced: {
+    cookiePrefix: "ojahub",
+    useSecureCookies: env.NODE_ENV === "production",
+  },
+  databaseHooks: {
+    account: {
+      create: {
+        after: async (account) => {
+          // A first Google sign-in has no registration step to create the
+          // business; invited or returning Google users already have a member
+          // row and are left alone.
+          if (account.providerId === "google") {
+            await ensureWorkspace(account.userId);
+          }
+        },
+      },
+    },
+    session: {
+      create: {
+        // One business per user for now: the session always starts scoped to
+        // the user's single organization.
+        before: async (session) => {
+          const userId =
+            typeof session.userId === "string"
+              ? new mongoose.mongo.ObjectId(session.userId)
+              : session.userId;
+          const member = await db
+            .collection("member")
+            .findOne(
+              { userId },
+              { projection: { organizationId: 1 } },
+            );
+          return {
+            data: {
+              ...session,
+              activeOrganizationId: member?.organizationId?.toString(),
+            },
+          };
+        },
+      },
+    },
+  },
+  plugins: [
+    twoFactor({
+      issuer: "OjaHub",
+      otpOptions: {
+        async sendOTP({ user, otp }) {
+          await queueEmail(
+            user.email,
+            "Your OjaHub sign-in code",
+            `<p>Your OjaHub sign-in code is <strong>${otp}</strong>. It expires in a few minutes.</p><p>If this wasn't you, change your password.</p>`,
+          );
+        },
+      },
+    }),
+    emailOTP({
+      otpLength: 6,
+      expiresIn: 60 * 15,
+      allowedAttempts: 5,
+      async sendVerificationOTP({ email, otp, type }) {
+        const user = await db
+          .collection("user")
+          .findOne({ email: email.toLowerCase() });
+        const payload = { email, name: user?.name ?? "there" };
+        if (type === "email-verification") {
+          await EmailService.sendVerifyAccountEmail({
+            user: payload,
+            otp,
+            link: `${env.CLIENT_URL}/verify-account?email=${encodeURIComponent(email)}`,
+          });
+          return;
+        }
+        // Sign-in and password OTPs are not exposed by the app yet; send the
+        // code plainly so an accidental trigger is never silent.
+        await queueEmail(
+          email,
+          "Your OjaHub verification code",
+          `<p>Your OjaHub code is <strong>${otp}</strong>. It expires in 15 minutes.</p>`,
+        );
+      },
+    }),
+    organization({
+      ac,
+      roles: { owner, manager, staff },
+      creatorRole: "owner",
+      organizationLimit: 1,
+      invitationExpiresIn: 60 * 60 * 24 * 7,
+      sendInvitationEmail: async ({ email, organization: org, inviter, invitation }) => {
+        await EmailService.sendTenantInviteEmail({
+          email,
+          inviteLink: `${env.CLIENT_URL}/invite/accept?inviteId=${invitation.id}`,
+          inviterName: inviter.user.name,
+          tenantName: org.name,
+          role: invitation.role,
+        });
+      },
+      schema: {
+        member: {
+          additionalFields: {
+            // Removed members keep their row so /access-removed can explain
+            // what happened; they are excluded from active access.
+            status: {
+              type: "string",
+              required: false,
+              defaultValue: "active",
+              input: false,
+            },
+            removedAt: { type: "date", required: false, input: false },
+          },
+        },
+      },
+    }),
+  ],
+});
+
+export { db as authDb };

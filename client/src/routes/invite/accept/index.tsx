@@ -40,16 +40,16 @@ const ROLE_LABELS = {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f6f8f6]">
-      <header className="border-b border-border/70 bg-white/80 backdrop-blur">
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="border-b border-border/70 bg-card/80 backdrop-blur">
         <div className="container mx-auto flex h-16 items-center px-4">
           <Link to="/" aria-label="OjaHub home">
-            <img src="/logo-green.svg" alt="OjaHub" className="h-8 w-auto" />
+            <img src="/logo-green.svg" alt="OjaHub" className="h-8 w-auto dark:brightness-0 dark:invert" />
           </Link>
         </div>
       </header>
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-lg rounded-3xl border border-border bg-white p-6 shadow-sm sm:p-8">
+        <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
           {children}
         </div>
       </main>

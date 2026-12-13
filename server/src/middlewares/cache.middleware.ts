@@ -9,8 +9,11 @@ import { generateCacheKey, generateVersionedKey, getCache, setCache } from '../l
  *   router.get('/lists', cacheMiddleware(300, { listNamespace: 'events' }), controller)
  *
  * With `listNamespace`, the key embeds a generation counter, so writers can
- * invalidate a whole parameterized list family by bumping one counter
- * (memcached has no prefix scan). Without it, keys are exact and deletable.
+ * invalidate a whole parameterized list family by bumping one counter instead
+ * of scanning and deleting every variant. Without it, keys are exact and
+ * deletable.
+ *
+ * Keys are tenant-scoped, so mount this after `requireTenant`.
  *
  * Cached responses include an `x-cache` header: HIT or MISS.
  */

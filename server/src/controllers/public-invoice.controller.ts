@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import tryCatchFn from "../libs/tryCatchFn.js";
 import {
+  renderCheckoutRedirect,
   renderInvoiceError,
   renderInvoiceNotFound,
   renderInvoicePage,
@@ -35,7 +36,10 @@ export const publicInvoicePaymentController = tryCatchFn(
     if (!result.success) {
       return res.status(result.status).send(renderInvoiceError(result.message));
     }
-    // 303 so the browser follows with a GET to the provider checkout.
-    return res.redirect(303, result.authorizationUrl);
+    // A 303 from a form POST is subject to form-action CSP, so hand off with a
+    // normal navigation instead.
+    return res
+      .status(200)
+      .send(renderCheckoutRedirect(result.authorizationUrl, result.amountKobo));
   },
 );

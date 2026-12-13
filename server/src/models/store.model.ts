@@ -1,7 +1,9 @@
 import mongoose, { Document, Schema } from "mongoose";
 import {
   CATEGORY_TYPES,
+  DEFAULT_LEAD_TIME_DAYS,
   DEFAULT_LOW_STOCK_THRESHOLD,
+  MAX_LEAD_TIME_DAYS,
   MAX_LOW_STOCK_THRESHOLD,
   STORE_TYPES,
   type CategoryType,
@@ -24,12 +26,13 @@ export interface IStore extends Document {
     landmark: string;
   };
   lowStockThreshold: number;
+  leadTimeDays: number;
   isDefault: boolean;
+  logo?: { url: string; publicId: string };
   archivedAt?: Date;
 }
 
-const StoreLocationSchema = new Schema<IStore["store"]>(
-  {
+const StoreLocationSchema = new Schema<IStore["store"]>(  {
     shop: {
       type: String,
       enum: [...STORE_TYPES],
@@ -45,6 +48,14 @@ const StoreLocationSchema = new Schema<IStore["store"]>(
       required: true,
       trim: true,
     },
+  },
+  { _id: false },
+);
+
+const StoreLogoSchema = new Schema<NonNullable<IStore["logo"]>>(
+  {
+    url: { type: String, required: true, trim: true },
+    publicId: { type: String, required: true, trim: true },
   },
   { _id: false },
 );
@@ -86,11 +97,19 @@ const StoreSchema: Schema<IStore> = new Schema(
       max: MAX_LOW_STOCK_THRESHOLD,
       required: true,
     },
+    leadTimeDays: {
+      type: Number,
+      default: DEFAULT_LEAD_TIME_DAYS,
+      min: 1,
+      max: MAX_LEAD_TIME_DAYS,
+      required: true,
+    },
     isDefault: {
       type: Boolean,
       default: false,
     },
     archivedAt: Date,
+    logo: { type: StoreLogoSchema },
   },
   {
     timestamps: true,

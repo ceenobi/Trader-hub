@@ -20,15 +20,18 @@ import DataTable, {
 } from "@/components/ui/data-table";
 import AdjustStockDialog from "@/features/locations/adjust-stock-dialog";
 import LocationActivityLog from "@/features/locations/location-activity";
+import LocationPerformance from "@/features/locations/location-performance";
+import { runOutLabel } from "@/lib/run-out";
 import StocktakeDialog from "@/features/locations/stocktake-dialog";
-import { getAllProductsForStore } from "@/features/products/api";
+import { getProductsForStoreQuery } from "@/features/products/api";
 import ProductPageSkeleton from "@/features/products/product-page-skeleton";
-import { useSetDefaultStore, useStores } from "@/features/stores/api";
+import { useSetDefaultStore, useStores, useLocationPerformance } from "@/features/stores/api";
 import { useTransfers } from "@/features/transfers/api";
 import { getSessionQuery } from "@/middlewares/auth";
 import { formatKobo } from "@/lib/utils";
 import { STOCK_TONE_CLASSES } from "@/lib/status";
 import type {
+  LocationPerformanceProduct,
   ProductListItem,
   ProductLocationStockWithStatus,
   StoreSummary,
@@ -84,7 +87,7 @@ function StockStatus({
 
   return (
     <span
-      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-xs font-medium ${classes}`}
+      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-micro font-medium ${classes}`}
     >
       {label}
     </span>
@@ -94,16 +97,18 @@ function StockStatus({
 function ProductStockCard({
   product,
   storeId,
+  runOut,
 }: {
   product: ProductListItem;
   storeId: string;
+  runOut?: LocationPerformanceProduct;
 }) {
   const stock = getLocationStock(product, storeId);
   const damaged = stock?.damagedQuantity ?? 0;
   const quantity = getAvailableQuantity(product, storeId);
 
   return (
-    <div className="w-full rounded-2xl border border-border-soft bg-white p-4 text-left">
+    <div className="w-full rounded-2xl border border-border-soft bg-card p-4 text-left">
       <div className="flex w-full min-w-0 items-center gap-3">
         {product.images[0] ? (
           <img
@@ -120,14 +125,14 @@ function ProductStockCard({
           <span className="block truncate font-semibold text-mainBlack">
             {product.name}
           </span>
-          <span className="block text-xs capitalize text-softGray">
+          <span className="block text-micro capitalize text-softGray">
             per {product.sellingUnit}
             {product.hasVariants
               ? ` · ${product.variants.length} variants`
               : ""}
           </span>
           {damaged > 0 && (
-            <span className="mt-1 block text-xs text-status-low">
+            <span className="mt-1 block text-micro text-status-low">
               {damaged} damaged
             </span>
           )}
@@ -136,18 +141,12 @@ function ProductStockCard({
           <span className="block font-semibold text-mainBlack">
             {quantity.toLocaleString()}
           </span>
-          <span className="text-xs text-softGray">in stock</span>
+          <span className="text-micro text-softGray">in stock</span>
         </span>
       </div>
       <div className="mt-4 flex w-full flex-wrap items-center justify-between gap-2 border-t border-border-soft pt-3">
         <StockStatus stock={stock} />
-        <span
-          aria-label="Sales history not available to estimate time until stock runs out"
-          className="text-xs text-softGray"
-          title="Sales history is not available for a run-out estimate."
-        >
-          Run-out estimate unavailable
-        </span>
+        <span className="text-micro text-softGray">{runOutLabel(runOut)}</span>
       </div>
     </div>
   );
@@ -158,12 +157,9 @@ export default function ViewLocation() {
   const storesQuery = useStores();
   const sessionQuery = useQuery(getSessionQuery());
   const setDefaultStore = useSetDefaultStore();
-  const productsQuery = useQuery({
-    queryKey: ["products", "location-detail", locationId],
-    queryFn: () => getAllProductsForStore(locationId),
-    enabled: Boolean(locationId),
-  });
+  const productsQuery = useQuery(getProductsForStoreQuery(locationId));
   const transfersQuery = useTransfers();
+  const performanceQuery = useLocationPerformance(locationId);
   const location = storesQuery.data?.body.find(
     (store) => store._id === locationId,
   );
@@ -178,6 +174,16 @@ export default function ViewLocation() {
   const transfers = useMemo(
     () => transfersQuery.data?.body ?? [],
     [transfersQuery.data],
+  );
+  const performanceByProduct = useMemo(
+    () =>
+      new Map(
+        (performanceQuery.data?.body.products ?? []).map((row) => [
+          row.productId,
+          row,
+        ]),
+      ),
+    [performanceQuery.data],
   );
 
   const productColumns = useMemo<DataTableColumn<ProductListItem>[]>(
@@ -195,7 +201,7 @@ export default function ViewLocation() {
           return (
             <span className="block text-right font-semibold text-mainBlack">
               {getAvailableQuantity(product, locationId).toLocaleString()}{" "}
-              <span className="text-xs font-normal capitalize text-softGray">
+              <span className="text-micro font-normal capitalize text-softGray">
                 {product.sellingUnit}
               </span>
             </span>
@@ -205,7 +211,11 @@ export default function ViewLocation() {
       {
         id: "runOut",
         header: "Run-out estimate",
-        cell: () => <span className="text-sm text-softGray">Unavailable</span>,
+        cell: ({ row }) => (
+          <span className="text-body text-softGray">
+            {runOutLabel(performanceByProduct.get(row.original._id))}
+          </span>
+        ),
       },
       {
         id: "status",
@@ -215,7 +225,7 @@ export default function ViewLocation() {
         ),
       },
     ],
-    [locationId],
+    [locationId, performanceByProduct],
   );
 
   const metrics = useMemo(() => {
@@ -286,7 +296,7 @@ export default function ViewLocation() {
   if (storesQuery.isError || productsQuery.isError || transfersQuery.isError) {
     return (
       <section
-        className="rounded-3xl border border-status-out/30 bg-status-out-bg p-6 text-sm text-status-out"
+        className="container mx-auto rounded-2xl border border-status-out/30 bg-status-out-bg p-6 text-body text-status-out"
         role="alert"
       >
         We couldn’t load this location. Please try again.
@@ -296,11 +306,11 @@ export default function ViewLocation() {
 
   if (!location) {
     return (
-      <section className="space-y-4 rounded-3xl border border-border-soft bg-white p-6">
+      <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-6">
         <h1 className="text-lg font-semibold text-mainBlack">
           Location not found
         </h1>
-        <p className="text-sm text-softGray">
+        <p className="text-body text-softGray">
           This location may have been removed or may no longer be available.
         </p>
         <ButtonLink
@@ -323,7 +333,7 @@ export default function ViewLocation() {
   )}`;
 
   return (
-    <div className="container mx-auto px-4 pb-8 space-y-8">
+    <div className="container mx-auto space-y-5 px-4 pb-8">
       <LocationHeader
         canSetDefault={isOwner}
         directionsUrl={directionsUrl}
@@ -349,6 +359,8 @@ export default function ViewLocation() {
         totalUnits={metrics.totalUnits}
       />
 
+      <LocationPerformance storeId={location._id} />
+
       {incomingTransfers.length > 0 && (
         <section className="flex flex-col gap-4 rounded-2xl border border-status-low/25 bg-amberLight p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="flex min-w-0 items-start gap-3">
@@ -363,7 +375,7 @@ export default function ViewLocation() {
                   ?.sellingUnit.toLowerCase() ?? "units"}
                 {incomingTransfers[0].quantity === 1 ? "" : "s"} on the way
               </p>
-              <p className="mt-1 text-sm text-softGray">
+              <p className="mt-1 text-body text-softGray">
                 {productsById.get(incomingTransfers[0].productId)?.name ??
                   "Stock transfer"}{" "}
                 from{" "}
@@ -375,7 +387,7 @@ export default function ViewLocation() {
             </div>
           </div>
           <ButtonLink
-            className="h-11 shrink-0 rounded-full border-status-low/30 bg-white"
+            className="h-11 shrink-0 rounded-full border-status-low/30 bg-card"
             to="/dashboard/transfers"
             variant="outline"
           >
@@ -390,7 +402,7 @@ export default function ViewLocation() {
             <h2 className="text-lg font-semibold text-mainBlack">
               Stock at this location
             </h2>
-            <p className="mt-1 text-sm text-softGray">
+            <p className="mt-1 text-body text-softGray">
               {products.length} {products.length === 1 ? "product" : "products"}{" "}
               · select a product to view its details
             </p>
@@ -418,7 +430,7 @@ export default function ViewLocation() {
             <h3 className="mt-4 font-semibold text-mainBlack">
               No products at this location yet
             </h3>
-            <p className="mt-1 text-sm text-softGray">
+            <p className="mt-1 text-body text-softGray">
               Add products and assign their opening stock to this location.
             </p>
             <ButtonLink
@@ -437,7 +449,11 @@ export default function ViewLocation() {
             getRowId={(product) => product._id}
             getRowLabel={(product) => product.name}
             renderMobileCard={(product) => (
-              <ProductStockCard product={product} storeId={locationId} />
+              <ProductStockCard
+                product={product}
+                runOut={performanceByProduct.get(product._id)}
+                storeId={locationId}
+              />
             )}
           />
         )}
@@ -492,11 +508,11 @@ function LocationHeader({
           <ArrowLeft aria-hidden="true" />
         </ButtonLink>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-softGray">Location</p>
+          <p className="text-body font-medium text-softGray">Location</p>
           <h1 className="flex items-center gap-2 truncate text-xl font-semibold text-mainBlack lg:text-2xl">
             {location.store.location}
             {location.isDefault && (
-              <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-status-healthy">
+              <span className="rounded-full bg-brand-soft px-3 py-1 text-micro font-semibold text-status-healthy">
                 Main
               </span>
             )}
@@ -506,7 +522,7 @@ function LocationHeader({
       <div className="flex flex-wrap gap-2">
         {canSetDefault && !location.isDefault && (
           <Button
-            className="h-11 rounded-full border-border-soft bg-white text-mainGreen hover:bg-surface-subtle"
+            className="h-11 rounded-full border-border-soft bg-card text-mainGreen hover:bg-surface-subtle"
             disabled={isSettingDefault}
             onClick={onSetDefault}
             type="button"
@@ -517,7 +533,7 @@ function LocationHeader({
           </Button>
         )}
         <Button
-          className="h-11 rounded-full border-border-soft bg-white text-mainBlack hover:bg-surface-subtle"
+          className="h-11 rounded-full border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"
           onClick={onAdjust}
           type="button"
           variant="outline"
@@ -526,7 +542,7 @@ function LocationHeader({
           Adjust
         </Button>
         <Button
-          className="h-11 rounded-full border-border-soft bg-white text-mainBlack hover:bg-surface-subtle"
+          className="h-11 rounded-full border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"
           onClick={onCount}
           type="button"
           variant="outline"
@@ -535,7 +551,7 @@ function LocationHeader({
           Count
         </Button>
         <ButtonLink
-          className="h-11 rounded-full border-status-low/30 bg-white text-status-low hover:bg-status-low-bg"
+          className="h-11 rounded-full border-status-low/30 bg-card text-status-low hover:bg-status-low-bg"
           to={`/dashboard/transfers/move-stock?toStoreId=${encodeURIComponent(location._id)}`}
           variant="outline"
         >
@@ -552,6 +568,7 @@ function LocationHeader({
         <Button
           aria-label="Open this location in Maps"
           className="h-11 rounded-full"
+          nativeButton={false}
           render={
             <a href={directionsUrl} rel="noreferrer" target="_blank" />
           }
@@ -563,6 +580,7 @@ function LocationHeader({
         <Button
           aria-label="Share this location summary on WhatsApp"
           className="h-11 rounded-full"
+          nativeButton={false}
           render={<a href={shareUrl} rel="noreferrer" target="_blank" />}
           variant="outline"
         >
@@ -588,7 +606,7 @@ function LocationOverview({
   lowStockCount: number;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-brand-forest p-5 text-white sm:p-6">
+    <section className="relative overflow-hidden rounded-2xl bg-brand-forest p-5 text-white sm:p-6">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border border-white/10"
@@ -599,15 +617,17 @@ function LocationOverview({
       />
       <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)] lg:items-center">
         <div className="min-w-0">
-          <span className="inline-flex min-h-7 items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-status-healthy">
+          <span className="inline-flex min-h-7 items-center rounded-full bg-brand-soft px-3 py-1 text-micro font-semibold text-status-healthy">
             {location.store.shop === "warehouse" ? "Warehouse" : "Shop"}
           </span>
-          <p className="mt-3 flex items-start gap-2 text-sm text-white/85">
+          <p className="mt-3 flex items-start gap-2 text-body text-white/85">
             <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>{location.store.landmark}</span>
           </p>
-          <p className="mt-1 text-xs text-white/65">
-            Low-stock alert at {location.lowStockThreshold ?? 10} units
+          <p className="mt-1 text-micro text-white/65">
+            Low-stock alert at {location.lowStockThreshold ?? 10} units · restock
+            takes {location.leadTimeDays ?? 7} day
+            {(location.leadTimeDays ?? 7) === 1 ? "" : "s"}
           </p>
         </div>
         <div className="grid grid-cols-3 gap-3 border-t border-white/15 pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
@@ -615,10 +635,10 @@ function LocationOverview({
             <p className="truncate text-2xl font-semibold sm:text-3xl">
               {productCount.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-white/70">
+            <p className="mt-1 text-micro text-white/70">
               {productCount === 1 ? "product" : "products"}
             </p>
-            <p className="mt-2 text-[0.7rem] text-white/55">
+            <p className="mt-2 text-micro text-white/55">
               {totalUnits.toLocaleString()} units
             </p>
           </div>
@@ -626,15 +646,15 @@ function LocationOverview({
             <p className="truncate text-xl font-semibold sm:text-2xl">
               {formatKobo(stockValue)}
             </p>
-            <p className="mt-1 text-xs text-white/70">Stock value</p>
-            <p className="mt-2 text-[0.7rem] text-white/55">At retail price</p>
+            <p className="mt-1 text-micro text-white/70">Stock value</p>
+            <p className="mt-2 text-micro text-white/55">At retail price</p>
           </div>
           <div className="min-w-0">
             <p className="text-2xl font-semibold sm:text-3xl">
               {lowStockCount.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-white/70">Running low</p>
-            <p className="mt-2 text-[0.7rem] text-white/55">
+            <p className="mt-1 text-micro text-white/70">Running low</p>
+            <p className="mt-2 text-micro text-white/55">
               Low or out of stock
             </p>
           </div>
@@ -662,7 +682,7 @@ function ProductIdentity({ product }: { product: ProductListItem }) {
         <span className="block truncate font-semibold text-mainBlack">
           {product.name}
         </span>
-        <span className="block text-xs capitalize text-softGray">
+        <span className="block text-micro capitalize text-softGray">
           per {product.sellingUnit}
           {product.hasVariants ? ` · ${product.variants.length} variants` : ""}
         </span>

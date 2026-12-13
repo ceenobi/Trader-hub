@@ -30,7 +30,7 @@ import { formatKobo } from "@/lib/utils";
 import type { ProductStockCondition, StoreListResponse } from "@/types";
 
 const FORM_ID = "move-stock-form";
-const SELECT_CLASSES = "h-11 py-5.5 w-full rounded-xl border-border-soft bg-white";
+const SELECT_CLASSES = "py-5 w-full rounded-xl border-border-soft bg-card";
 
 export default function MoveStock() {
   const navigate = useNavigate();
@@ -58,7 +58,9 @@ export default function MoveStock() {
   const [toStoreId, setToStoreId] = useState(
     () => searchParams.get("toStoreId") ?? "",
   );
-  const [quantity, setQuantity] = useState("1");
+  const [quantity, setQuantity] = useState(
+    () => searchParams.get("quantity") ?? "1",
+  );
   const [condition, setCondition] = useState<ProductStockCondition>("new");
 
   // Start from the owner's default location, but never pick the destination as
@@ -157,7 +159,7 @@ export default function MoveStock() {
           <ArrowLeft aria-hidden="true" />
         </ButtonLink>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-softGray">Inventory</p>
+          <p className="text-body font-medium text-softGray">Inventory</p>
           <h1 className="truncate text-xl font-semibold text-mainBlack lg:text-2xl">
             Move stock
           </h1>
@@ -165,10 +167,10 @@ export default function MoveStock() {
       </header>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.9fr)]">
-        <section className="space-y-6 rounded-3xl border border-border-soft bg-white p-5 sm:p-6">
+        <section className="space-y-6 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
           <div>
             <h2 className="font-semibold text-mainBlack">Request a transfer</h2>
-            <p className="mt-1 text-sm text-softGray">
+            <p className="mt-1 text-body text-softGray">
               Stock leaves the source when marked on the way and appears at the
               destination once received.
             </p>
@@ -249,7 +251,7 @@ export default function MoveStock() {
                     value={effectiveFromStoreId || null}
                   >
                     <SelectTrigger
-                      className={`${SELECT_CLASSES} bg-white`}
+                      className={`${SELECT_CLASSES} bg-card`}
                       id="transfer-from"
                     >
                       <SelectValue>
@@ -286,7 +288,7 @@ export default function MoveStock() {
                     value={toStoreId || null}
                   >
                     <SelectTrigger
-                      className={`${SELECT_CLASSES} bg-white`}
+                      className={`${SELECT_CLASSES} bg-card`}
                       id="transfer-to"
                     >
                       <SelectValue>
@@ -305,7 +307,7 @@ export default function MoveStock() {
                   </Select>
                 </div>
               </div>
-              <p className="flex items-center gap-1.5 text-xs text-softGray">
+              <p className="flex items-center gap-1.5 text-micro text-softGray">
                 <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
                 {selectedProduct
                   ? `${sourceStock.toLocaleString()} ${condition} unit${sourceStock === 1 ? "" : "s"} of ${selectedProduct.name} at ${sourceName}`
@@ -330,7 +332,7 @@ export default function MoveStock() {
                     <Minus aria-hidden="true" className="size-4" />
                   </Button>
                   <Input
-                    className="h-9 min-w-0 flex-1 rounded-lg border-0 bg-transparent px-0 text-center text-sm tabular-nums focus-visible:ring-2 focus-visible:ring-mainGreen/30"
+                    className="h-9 min-w-0 flex-1 rounded-lg border-0 bg-transparent px-0 text-center text-body tabular-nums focus-visible:ring-2 focus-visible:ring-mainGreen/30"
                     id="transfer-quantity"
                     min="1"
                     onChange={(event) => setQuantity(event.currentTarget.value)}
@@ -351,7 +353,7 @@ export default function MoveStock() {
               </div>
 
               <fieldset>
-                <legend className="mb-1.5 text-sm font-medium text-foreground">
+                <legend className="mb-1.5 text-body font-medium text-foreground">
                   Condition
                 </legend>
                 <div className="flex h-11 items-center gap-1 rounded-xl border border-border-soft p-1">
@@ -390,9 +392,9 @@ export default function MoveStock() {
         </section>
 
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-          <section className="rounded-3xl bg-brand-forest p-5 text-white sm:p-6">
+          <section className="rounded-2xl bg-brand-forest p-5 text-white sm:p-6">
             <h2 className="font-semibold">Transfer summary</h2>
-            <dl className="mt-4 space-y-3 text-sm">
+            <dl className="mt-4 space-y-3 text-body">
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-white/65">Product</dt>
                 <dd className="max-w-[60%] truncate text-right font-medium">

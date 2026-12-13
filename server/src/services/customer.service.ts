@@ -160,6 +160,118 @@ export const listCustomersService = async (
   };
 };
 
+export const getReceivablesAgingService = async (tenantId: string) => {  const tenantObjectId = new Types.ObjectId(tenantId);
+  const now = new Date();
+
+  const rows = await invoiceModel.aggregate<{
+    _id: { customerId: Types.ObjectId | null; bucket: string };
+    amountKobo: number;
+    name: string;
+    phone: string;
+    oldest: Date;
+  }>([
+    {
+      $match: {
+        tenantId: tenantObjectId,
+        status: { $in: ["sent", "partial"] },
+        balanceKobo: { $gt: 0 },
+      },
+    },
+    {
+      $project: {
+        customerId: 1,
+        name: "$customerSnapshot.name",
+        phone: "$customerSnapshot.phone",
+        balanceKobo: 1,
+        basis: { $ifNull: ["$dueDate", "$createdAt"] },
+      },
+    },
+    {
+      $addFields: {
+        overdueDays: {
+          $max: [
+            0,
+            { $divide: [{ $subtract: [now, "$basis"] }, 86_400_000] },
+          ],
+        },
+      },
+    },
+    {
+      $addFields: {
+        bucket: {
+          $switch: {
+            branches: [
+              { case: { $lte: ["$overdueDays", 0] }, then: "currentKobo" },
+              { case: { $lte: ["$overdueDays", 30] }, then: "days1to30Kobo" },
+              { case: { $lte: ["$overdueDays", 60] }, then: "days31to60Kobo" },
+            ],
+            default: "days61PlusKobo",
+          },
+        },
+      },
+    },
+    {
+      $group: {
+        _id: { customerId: "$customerId", bucket: "$bucket" },
+        amountKobo: { $sum: "$balanceKobo" },
+        name: { $first: "$name" },
+        phone: { $first: "$phone" },
+        oldest: { $min: "$basis" },
+      },
+    },
+  ]);
+
+  const emptyBuckets = () => ({
+    currentKobo: 0,
+    days1to30Kobo: 0,
+    days31to60Kobo: 0,
+    days61PlusKobo: 0,
+  });
+  const customers = new Map<
+    string,
+    {
+      customerId: string;
+      name: string;
+      phone: string;
+      totalKobo: number;
+      oldestDate: Date;
+    } & ReturnType<typeof emptyBuckets>
+  >();
+  const totals = emptyBuckets();
+
+  for (const row of rows) {
+    const key = row._id.customerId?.toString() ?? "walk-in";
+    const bucket = row._id.bucket as keyof ReturnType<typeof emptyBuckets>;
+    const entry = customers.get(key) ?? {
+      customerId: key,
+      name: row.name || "Walk-in customer",
+      phone: row.phone ?? "",
+      totalKobo: 0,
+      oldestDate: row.oldest,
+      ...emptyBuckets(),
+    };
+    entry[bucket] += row.amountKobo;
+    entry.totalKobo += row.amountKobo;
+    if (row.oldest < entry.oldestDate) entry.oldestDate = row.oldest;
+    totals[bucket] += row.amountKobo;
+    customers.set(key, entry);
+  }
+
+  return {
+    totals: {
+      ...totals,
+      totalKobo: Object.values(totals).reduce((sum, value) => sum + value, 0),
+      customersOwing: customers.size,
+    },
+    customers: [...customers.values()].sort(
+      (a, b) =>
+        b.days61PlusKobo - a.days61PlusKobo ||
+        b.days31to60Kobo - a.days31to60Kobo ||
+        b.totalKobo - a.totalKobo,
+    ),
+  };
+};
+
 export const createCustomerService = async (
   tenantId: string,
   userId: string,

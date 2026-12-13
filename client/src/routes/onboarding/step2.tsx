@@ -60,7 +60,7 @@ export default function Step2({
 
   return (
     <>
-      <h1 className="text-[40px] lg:text-[54px] leading-16.25 font-bold w-full max-w-130">
+      <h1 className="w-full max-w-130 text-display leading-tight font-semibold lg:text-display-lg">
         Where do you keep your goods
       </h1>
       <p className="text-base lg:text-lg text-softGray font-medium">
@@ -111,7 +111,7 @@ export default function Step2({
                             <img src={item.img} alt="" />
                             <div>
                               <h2 className="font-semibold">{item.label}</h2>
-                              <p className="text-sm text-softGray">
+                              <p className="text-body text-softGray">
                                 {item.subText}
                               </p>
                             </div>
@@ -133,7 +133,7 @@ export default function Step2({
               <p
                 id="store-shop-error"
                 role="alert"
-                className="text-sm text-destructive"
+                className="text-body text-destructive"
               >
                 {errors.store.shop.message}
               </p>
@@ -164,7 +164,7 @@ export default function Step2({
           <Button
             type="button"
             disabled={isCreatingStore}
-            className="h-12 w-full md:w-36.75 rounded-full bg-white text-base text-black"
+            className="h-12 w-full md:w-36.75 rounded-full bg-card text-base text-black"
             onClick={previousStep}
             variant="outline"
           >

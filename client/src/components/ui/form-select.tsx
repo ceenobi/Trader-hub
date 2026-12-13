@@ -44,7 +44,7 @@ export function FormSelect({
     >
       <SelectTrigger
         className={cn(
-          "rounded-2xl bg-white/80 dark:bg-white/10 focus:outline-blue-500 focus:ring-blue-500 py-5.5",
+          "rounded-2xl bg-white/80 dark:bg-white/10 focus:outline-blue-500 focus:ring-blue-500 py-5",
           errors ? "border-destructive" : "border-2 border-border",
           className,
         )}
