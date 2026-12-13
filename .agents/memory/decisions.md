@@ -414,3 +414,17 @@ See `.agents/memory/index.md` for the format and rules.
 - **Consequences:** 2FA is optional and TOTP-only (no SMS, no passkeys yet). Login must handle
   `twoFactorRedirect` before the app session exists. Enabling 2FA on a live owner account should
   be done by the owner with their authenticator, not by an agent.
+
+## Deployment shape: Render API, Vercel client, shared Atlas
+
+- **Decision:** Long-running Express on Render (needed for SSE, cron endpoints, Paystack
+  webhooks and Better Auth's raw-body handler), the SPA on Vercel, MongoDB on Atlas.
+- **Domain rule:** prefer subdomains of one domain (Lax cookie works). Cross-site origins
+  require SameSite=None and can still fail in Safari, so they are a last resort.
+- **Consequences:** `VITE_*` values are build-time; cron endpoints must be scheduled externally
+  (QStash schedules or Render cron jobs) with the `x-cron-secret` header.
+
+- **Update (2026-12-13):** the owner will use the free plans with no custom domain
+  (client `ownashop.vercel.app`, API `onrender.com`), so production cookies are
+  `SameSite=None; Secure`. Safari may still block third-party cookies; a custom domain later
+  removes that risk.

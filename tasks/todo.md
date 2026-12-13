@@ -1501,3 +1501,23 @@ Two separate bugs, both only on the variant path:
 - [x] Account settings keeps the role as plain text.
 - [x] 2FA setup shows a scannable QR code (`react-qr-code` rendering the `otpauth://` URI) with
       the secret kept as a manual fallback. Client typecheck, lint, build pass.
+
+## Deployment prep (2026-12-13)
+
+- [x] Server `start` script (`tsx src/index.ts`) and `tsx` moved to production dependencies so a
+      Render deploy that omits dev deps can still boot.
+- [x] `client/vercel.json` with the SPA rewrite to `index.html`.
+- [x] `DEPLOY.md`: Render + Vercel + Atlas, the full env matrix, the same-site cookie decision,
+      Google/Paystack dashboard URLs, cron schedules with the secret header, a first-deploy
+      checklist, and rollback.
+- [x] README links DEPLOY.md. Server typecheck + 96/96 tests pass.
+- [ ] Actual deploy: needs the domains (subdomains of one domain, or accept the SameSite=None
+      trade-off), plus the Render/Vercel/Google credentials.
+- [x] Free-plan decision: no custom domain. Client `https://ownashop.vercel.app`, API on a Render
+      `onrender.com` URL. Cross-site cookies now set `SameSite=None; Secure` in production
+      (`advanced.defaultCookieAttributes`), Lax in development. DEPLOY.md documents the
+      Safari caveat and Render cold starts.
+- [x] Render service recreated as `ownashop-api` (`srv-dcfhjpq9lscs738v1m00`) with the URL
+      `https://ownashop-api.onrender.com`; `BETTER_AUTH_URL`/`PUBLIC_API_URL` set to it.
+- [ ] Add the production secrets in Render and push the latest code (SameSite=None cookie), then
+      redeploy.

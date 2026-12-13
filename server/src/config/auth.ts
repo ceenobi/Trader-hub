@@ -186,6 +186,13 @@ export const auth = betterAuth({
   advanced: {
     cookiePrefix: "ojahub",
     useSecureCookies: env.NODE_ENV === "production",
+    // The client (Vercel) and API (Render) are different sites, so a Lax
+    // cookie would never be sent on API calls from the browser. SameSite=None
+    // requires Secure, which production HTTPS provides.
+    defaultCookieAttributes:
+      env.NODE_ENV === "production"
+        ? { sameSite: "none", secure: true }
+        : { sameSite: "lax", secure: false },
   },
   databaseHooks: {
     account: {
