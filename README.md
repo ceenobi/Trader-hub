@@ -5,6 +5,10 @@ between shops and warehouses, customers, invoicing and subscriptions in one
 place. The API is an Express 5 service on MongoDB; the client is a React
 Router + Vite single-page app.
 
+## Deployment
+
+Render (API) + Vercel (client) + Atlas step-by-step: see [DEPLOY.md](./DEPLOY.md).
+
 ## Repository layout
 
 | Path | What it is |

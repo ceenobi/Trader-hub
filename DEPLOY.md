@@ -1,0 +1,122 @@
+# Deploying OjaHub
+
+The API runs on **Render** (long-running Express server: SSE, cron endpoints, Paystack
+webhooks), the client on **Vercel** (static SPA), and MongoDB stays on **Atlas**.
+
+## 1. Domains (free-plan setup)
+
+The planned setup is **no custom domain**: the client on `https://ownashop.vercel.app` and the
+API on `https://ownashop-api.onrender.com`. Those are different sites, so the session cookie must
+be `SameSite=None; Secure`. That is already configured in `server/src/config/auth.ts` for
+production (development keeps Lax).
+
+Caveats of cross-site cookies on free plans:
+
+- `CLIENT_URL` must be exactly `https://ownashop.vercel.app` (CORS and trusted origins read it).
+- Some browsers (notably Safari/iOS with third-party cookie blocking) may still refuse the
+  cookie. Chrome and Firefox accept it over HTTPS. A custom domain later removes this risk.
+- Render's free web service sleeps after inactivity, so the first request is slow (cold start)
+  and the SSE stream reconnects when it wakes. That is expected, not a bug.
+
+## 2. Render (API server)
+
+Create a **Web Service** from this repo with:
+
+- Root directory: `server`
+- Build command: `npm ci --ignore-scripts && npm rebuild bcrypt esbuild`
+- Start command: `npm start` (`tsx src/index.ts`; `tsx` is a production dependency)
+- Health check path: `/health`
+- Region: closest to your users (Frankfurt works well for Nigeria; Atlas must allow Render's
+  egress or `0.0.0.0/0` in its network access list).
+
+Environment variables:
+
+```
+NODE_ENV=production
+PORT=<Render sets it>
+MONGO_URI=...
+DB_NAME=...
+BETTER_AUTH_SECRET=...          # openssl rand -base64 32
+BETTER_AUTH_URL=https://api.example.com
+CLIENT_URL=https://app.example.com
+PUBLIC_API_URL=https://api.example.com
+INVOICE_TOKEN_SECRET=...
+CRON_SECRET=...
+BREVO_API_KEY=...
+EMAIL_OWNER=...
+PAYSTACK_SECRET_KEY=...
+PAYSTACK_PLAN_MONTHLY=...
+PAYSTACK_PLAN_SIX_MONTHS=...
+PAYSTACK_PLAN_ANNUAL=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+UPSTASH_REDIS_REST_URL=...
+UPSTASH_REDIS_REST_TOKEN=...
+QSTASH_TOKEN=...
+QSTASH_CURRENT_SIGNING_KEY=...
+QSTASH_NEXT_SIGNING_KEY=...
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_SECRET_KEY=...
+POSTHOG_KEY=...                 # optional
+POSTHOG_HOST=https://eu.i.posthog.com
+SENTRY_DSN=...                  # optional
+```
+
+Do not set `QSTASH_DEV` in production.
+
+## 3. Vercel (client)
+
+Import the repo and set the project root to `client`.
+
+```
+VITE_API_URL=https://api.example.com/v1
+VITE_POSTHOG_KEY=...            # optional
+VITE_POSTHOG_HOST=https://eu.i.posthog.com
+VITE_SENTRY_DSN=...             # optional
+```
+
+`VITE_*` values are baked in at build time, so change them in the project settings and
+redeploy, not at runtime. `client/vercel.json` rewrites every path to `index.html` so deep links
+and the 404 page work. There is no Vite proxy in production, so `VITE_API_URL` must be absolute.
+
+## 4. Provider dashboards
+
+- **Google Cloud Console** (OAuth client, Web application):
+  - Authorized JavaScript origin: `https://app.example.com`
+  - Authorized redirect URI: `https://api.example.com/api/auth/callback/google`
+  - Keep `http://localhost:3800/api/auth/callback/google` for local development.
+- **Paystack**: webhook URL `https://api.example.com/webhooks/paystack`; callback URLs must point
+  at the Vercel origin.
+
+## 5. Scheduling the cron endpoints
+
+Nothing in the app calls these on a timer, so schedule them (QStash schedules or Render cron
+jobs) with the `x-cron-secret` header set to `CRON_SECRET`:
+
+| Endpoint | Suggested cadence |
+| --- | --- |
+| `GET /cron-email` | every 5–10 minutes (email queue + retention sweep) |
+| `GET /cron-subscriptions` | hourly |
+| `GET /cron-uploads` | daily |
+| `GET /cron-low-stock` | daily |
+| `GET /cron-notifications` | every 15 minutes or hourly |
+
+Skip `/cron-email` only if you accept slower email delivery and no retention cleanup.
+
+## 6. First-deploy checklist
+
+1. `GET https://api.example.com/health` returns 200.
+2. Register a new account on the Vercel site, verify the email, finish onboarding.
+3. Log out and back in (cookie round trip across the two origins).
+4. Google sign-in completes once.
+5. Create a product and an invoice; pay a test invoice through Paystack and confirm the
+   webhook marks it paid.
+6. The bell and sidebar badges update (SSE works on Render).
+7. Trigger each cron endpoint once with the secret.
+
+## 7. Rollback
+
+Render keeps previous deploys ("Rollback" in the service menu); Vercel can promote an older
+deployment instantly. Database changes are additive (Better Auth collections), so rolling the
+code back is safe.
