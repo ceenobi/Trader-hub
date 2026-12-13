@@ -1,0 +1,78 @@
+# Schedules OjaHub's cron endpoints on the Render API.
+#
+# Needs one repository secret (Settings -> Secrets and variables -> Actions):
+#   CRON_SECRET  same value as the Render environment variable
+# Optional repository variable:
+#   API_URL      defaults to https://ownashop-api.onrender.com
+#
+# GitHub may delay schedules by a few minutes under load, and disables
+# scheduled workflows in a repository that has had no activity for 60 days.
+name: Cron endpoints
+
+on:
+  schedule:
+    # Every 10 minutes: email queue delivery and the retention sweep.
+    - cron: "*/10 * * * *"
+    # Hourly: subscription expiry.
+    - cron: "0 * * * *"
+    # Every 30 minutes: notification history from overdue invoices and stock.
+    - cron: "*/30 * * * *"
+    # Daily: abandoned upload sweep, then low-stock alerts (Lagos morning).
+    - cron: "15 5 * * *"
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: cron-endpoints
+  cancel-in-progress: false
+
+jobs:
+  email:
+    if: github.event.schedule == '*/10 * * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: /cron-email
+        run: |
+          curl --fail --show-error --silent --max-time 240 \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.API_URL || 'https://ownashop-api.onrender.com' }}/cron-email"
+
+  subscriptions:
+    if: github.event.schedule == '0 * * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: /cron-subscriptions
+        run: |
+          curl --fail --show-error --silent --max-time 240 \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.API_URL || 'https://ownashop-api.onrender.com' }}/cron-subscriptions"
+
+  notifications:
+    if: github.event.schedule == '*/30 * * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: /cron-notifications
+        run: |
+          curl --fail --show-error --silent --max-time 240 \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.API_URL || 'https://ownashop-api.onrender.com' }}/cron-notifications"
+
+  uploads:
+    if: github.event.schedule == '15 5 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: /cron-uploads
+        run: |
+          curl --fail --show-error --silent --max-time 240 \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.API_URL || 'https://ownashop-api.onrender.com' }}/cron-uploads"
+
+  low-stock:
+    if: github.event.schedule == '30 5 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: /cron-low-stock
+        run: |
+          curl --fail --show-error --silent --max-time 240 \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.API_URL || 'https://ownashop-api.onrender.com' }}/cron-low-stock"

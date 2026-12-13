@@ -1521,3 +1521,9 @@ Two separate bugs, both only on the variant path:
       `https://ownashop-api.onrender.com`; `BETTER_AUTH_URL`/`PUBLIC_API_URL` set to it.
 - [ ] Add the production secrets in Render and push the latest code (SameSite=None cookie), then
       redeploy.
+- [x] Deployed: Render `ownashop-api` live at https://ownashop-api.onrender.com (health 200,
+      production, commit 388bf6c), Vercel project `ownashop` deployed to https://ownashop.vercel.app
+      (`VITE_API_URL` set; deep links return 200). Login through the deployed client reaches the
+      2FA screen; completing it needs the owner's authenticator code.
+- [ ] Add `https://ownashop-api.onrender.com/api/auth/callback/google` to the Google OAuth client
+      and set `VITE_POSTHOG_KEY` / `VITE_SENTRY_DSN` on Vercel if analytics is wanted there.
