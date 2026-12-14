@@ -13,6 +13,8 @@ export interface ITenant extends Document {
     accountNumber: string;
     accountName: string;
   };
+  /** Paystack settlement subaccount for this business's payout bank. */
+  paystackSubaccountCode?: string;
 }
 
 const TenantSchema: Schema<ITenant> = new Schema(
@@ -59,6 +61,11 @@ const TenantSchema: Schema<ITenant> = new Schema(
         { _id: false },
       ),
       required: false,
+    },
+    paystackSubaccountCode: {
+      type: String,
+      trim: true,
+      maxlength: 60,
     },
   },
   {

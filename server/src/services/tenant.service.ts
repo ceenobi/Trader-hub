@@ -149,12 +149,20 @@ export const setPayoutAccountService = async (
 > => {
   const tenantObjectId = new Types.ObjectId(tenantId);
 
+  const existing = await tenantModel
+    .findById(tenantObjectId)
+    .select("name paystackSubaccountCode");
+  if (!existing) {
+    return { success: false, status: 404, message: "Business not found." };
+  }
+
   let payoutAccount: {
     bankName: string;
     bankCode: string;
     accountNumber: string;
     accountName: string;
   } | null = null;
+  let subaccountCode: string | undefined;
 
   if (input) {
     try {
@@ -180,11 +188,35 @@ export const setPayoutAccountService = async (
             : "Could not verify this account with Paystack.",
       };
     }
+
+    try {
+      subaccountCode = await paystackProvider.ensureSubaccount({
+        subaccountCode: existing.paystackSubaccountCode,
+        businessName: existing.name,
+        bankCode: input.bankCode,
+        accountNumber: input.accountNumber,
+        // Ownashop keeps no per-payment share for now; subscriptions fund it.
+        percentageCharge: 0,
+      });
+    } catch (error) {
+      // Bank transfers still work with the saved account, so keep it and
+      // leave online payments disabled by clearing the subaccount.
+      logger.warn(
+        { err: error, tenantId },
+        "Settlement subaccount could not be created",
+      );
+    }
   }
 
   const update = payoutAccount
-    ? { $set: { payoutAccount } }
-    : { $unset: { payoutAccount: 1 } };
+    ? {
+        $set: {
+          payoutAccount,
+          ...(subaccountCode && { paystackSubaccountCode: subaccountCode }),
+        },
+        ...(subaccountCode ? {} : { $unset: { paystackSubaccountCode: 1 } }),
+      }
+    : { $unset: { payoutAccount: 1, paystackSubaccountCode: 1 } };
   const tenant = await tenantModel.findByIdAndUpdate(tenantObjectId, update, {
     returnDocument: "after",
   });

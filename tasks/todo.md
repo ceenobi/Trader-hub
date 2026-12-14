@@ -155,6 +155,27 @@ input, and stop cleared progress from being re-saved by the layout's in-memory s
   corrupt, non-boolean, round-trip, event, blocked storage); browser check confirms focus lands
   on the banner when reopened.
 
+# Trader settlement via Paystack subaccounts (A + C)
+
+## Status: implemented on the server, uncommitted
+
+## What shipped
+- `tenant.model.ts` - `paystackSubaccountCode`.
+- `paystack.provider.ts` - `ensureSubaccount` (create/update) and `subaccount` +
+  `bearer: "subaccount"` on invoice checkout.
+- `tenant.service.ts` - saving a payout account creates/refreshes the subaccount
+  (0% platform charge); a failure keeps the bank account but disables online payments.
+- `invoice-payment.service.ts` - checkout requires a subaccount and the public page
+  reports whether online payment is enabled.
+- `invoice-page.ts` - `invoicePayAction` decides online / transfer / closed; direct
+  transfers no longer claim automatic confirmation.
+- `invoice-page.test.ts` - unit test, added to the server test script (98 pass).
+
+## Still open
+- Backfill subaccounts for existing payout accounts (re-save or a script).
+- Live Paystack test of subaccount creation + split (needs a real bank account).
+- Merchant-of-record, receipts, refunds, chargeback policy; legal review.
+
 # Terms of Use page (open - needs owner/legal input)
 
 ## Goal

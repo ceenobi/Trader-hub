@@ -34,13 +34,14 @@ const isPayable = (status: string): boolean =>
 const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
   const tenant = await tenantModel
     .findById(tenantId)
-    .select("owner payoutAccount")
+    .select("owner payoutAccount paystackSubaccountCode")
     .lean();
   if (!tenant?.owner) {
     return {
       email: undefined,
       phone: undefined,
       payoutAccount: tenant?.payoutAccount ?? null,
+      subaccountCode: tenant?.paystackSubaccountCode,
     };
   }
   const owner = await authUserModel
@@ -51,6 +52,7 @@ const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
     email: owner?.email,
     phone: owner?.phone,
     payoutAccount: tenant.payoutAccount ?? null,
+    subaccountCode: tenant.paystackSubaccountCode,
   };
 };
 
@@ -312,6 +314,7 @@ export const getPublicInvoiceService = async (token: string) => {
     number: invoice.number,
     status: invoice.status,
     payable: isPayable(invoice.status) && invoice.balanceKobo > 0,
+    onlinePaymentEnabled: Boolean(contact.subaccountCode),
     business: {
       name: store?.businessName ?? "Ownashop business",
       location: store?.store.location ?? "",
@@ -392,6 +395,17 @@ export const initializeInvoicePaymentService = async (
     };
   }
 
+  if (!contact.subaccountCode) {
+    payment.status = "failed";
+    await payment.save();
+    return {
+      success: false,
+      status: 400,
+      message:
+        "This business has not enabled online payments. Pay by bank transfer using the details on the bill.",
+    };
+  }
+
   try {
     const checkout = await paystackProvider.initializeInvoicePayment({
       email,
@@ -402,6 +416,7 @@ export const initializeInvoicePaymentService = async (
         invoiceId: invoice._id.toString(),
         paymentId: payment._id.toString(),
       },
+      subaccountCode: contact.subaccountCode,
     });
     return { success: true, authorizationUrl: checkout.authorizationUrl, amountKobo: invoice.balanceKobo };
   } catch (error) {
