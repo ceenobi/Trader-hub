@@ -3,6 +3,43 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Removing a team member keeps their session — 2026-12-14
+
+- **Context:** Removal deleted every session of the member, so their open tab
+  only saw a 401 and rendered a generic error instead of the intended
+  `/access-removed` screen (the smoke test expected a 403).
+- **Decision:** Keep the session on removal. The member row becomes `removed`;
+  `requireTenant` answers 403 for every tenant route, `/auth/me` reports
+  `membershipStatus: "removed"`, and the client redirects to
+  `/access-removed`, where the user can sign out.
+- **Consequences:** Access to the business ends immediately through the
+  membership check, not through session deletion. The removed member can still
+  use account-level endpoints (logout, own account export/delete), the same as
+  any signed-in user without a tenant. If a hard revocation is ever needed,
+  delete the sessions after the client has shown the removed state.
+
+## Onboarding drafts persist as the user types — 2026-12-14
+
+- **Context:** Onboarding only saved the draft on step submit/back, so a reload
+  lost partially typed step 1/2 values. Separately, the success page cleared
+  storage while the layout kept an in-memory snapshot that could re-save it.
+- **Decision:** Step forms report every react-hook-form change through
+  `onDraftChange`; the layout merges it into the draft and the existing effect
+  writes progress synchronously (no debounce: the payload is small and
+  reliability beats throttling). The success page clears through
+  `resetOnboarding` from the outlet context, which also nulls the layout's
+  saved snapshot and blocks further writes. Saved drafts are stamped with the
+  owner's user id and expire after 30 days; the layout reads the session from
+  the `requireAuth` cache, so another account on the same browser never
+  resumes someone else's draft.
+- **Consequences:** Unsaved input now survives reloads and "Finish later".
+  Future step forms must accept `onDraftChange` to resume. Any new code that
+  clears progress while the onboarding layout is mounted should use
+  `resetOnboarding`, not `clearOnboardingProgress` directly. Retention is
+  enforced lazily on read (client-only storage), so a draft lingers until the
+  browser next opens `/onboarding`; expiry is checked before the owner check,
+  so foreign expired drafts are purged too.
+
 ## Workflow orchestration with Upstash Workflow — 2026-12-10
 
 - **Context:** The server had a durable email queue but no way to run multi-day

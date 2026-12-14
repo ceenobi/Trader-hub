@@ -3,6 +3,10 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Uncommitted fixes are not on staging (2026-12-14)
+
+- **Before live-testing against a deployed environment, confirm the code under test is actually deployed.** A smoke run hit the subscription-inactive wall because the gate fix existed only in the working tree while staging ran `main`. Check `git status` against the deployed commit (Render deploy history) first; if the fix is local, deploy it deliberately or expect the old behaviour.
+
 ## Ink tokens are not backgrounds (2026-12-13)
 
 - **Never use a text token (`mainBlack`, `softGray`) as a background.** In dark mode those tokens invert, so `bg-mainBlack text-white` became white-on-white in the product preview card. Backgrounds must use surface or panel tokens (`bg-card`, `bg-ink-950`, `bg-brand-forest`, `bg-surface-*`) that keep their role in both themes.
@@ -341,3 +345,12 @@ entries at the top with a date. See `.agents/memory/index.md`.
 - `$switch` returned `days31to60` while the JS object used `days31to60Kobo`, so `entry[bucket] += amount`
   created a `NaN` field and the real bucket stayed 0. Keep the Mongo labels identical to the typed
   keys, and check a non-zero fixture, not just an empty one (zeros hide the bug).
+
+## Subscription gates must exempt pre-plan onboarding writes
+
+- `requireActiveSubscription` guarded store and product creation, but a brand-new tenant has
+  status `none` until the plan step at the end of onboarding, so setup was blocked before the
+  user could ever subscribe. When gating writes, check the whole journey: allow initial setup
+  while `status === "none"` and the user is not onboarded yet, and keep the gate for expired
+  subscriptions. `req.user.isOnboarded` must also actually be populated by `verifySession` -
+  declaring it in the Express type is not enough.
