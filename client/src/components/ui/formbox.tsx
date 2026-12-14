@@ -82,6 +82,8 @@ export function FormBox<T extends FieldValues>({
             {...register(name, registerOptions)}
             disabled={disabled}
             placeholder={placeholder}
+            aria-invalid={errors ? true : undefined}
+            aria-describedby={errors?.message ? `${id}-error` : undefined}
             className={cn(
               "rounded-xl border border-border-soft font-normal focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30",
               errors ? "border-destructive dark:border-destructive" : "",
@@ -102,6 +104,7 @@ export function FormBox<T extends FieldValues>({
             control={control}
             render={({ field }) => (
               <FormSelect
+                id={id}
                 options={options}
                 value={field.value ?? ""}
                 onValueChange={(val) => {
@@ -111,6 +114,8 @@ export function FormBox<T extends FieldValues>({
                 disabled={disabled}
                 errors={!!errors}
                 placeholder={placeholder}
+                aria-invalid={errors ? true : undefined}
+                aria-describedby={errors?.message ? `${id}-error` : undefined}
               />
             )}
           />
@@ -171,6 +176,8 @@ export function FormBox<T extends FieldValues>({
                 maxLength={6}
                 value={field.value ?? ""}
                 onChange={field.onChange}
+                aria-invalid={errors ? true : undefined}
+                aria-describedby={errors?.message ? `${id}-error` : undefined}
                 containerClassName="w-full"
                 className={cn(errors ? "aria-invalid:border-destructive" : "")}
               >
@@ -210,6 +217,8 @@ export function FormBox<T extends FieldValues>({
             <Input
               type={isVisible ? "text" : type}
               placeholder={placeholder}
+              aria-invalid={errors ? true : undefined}
+              aria-describedby={errors?.message ? `${id}-error` : undefined}
               className={cn(
                 "h-11 rounded-xl bg-card focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30",
                 errors
@@ -231,7 +240,7 @@ export function FormBox<T extends FieldValues>({
               <button
                 type="button"
                 aria-label={isVisible ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center border-0 text-micro font-semibold text-ink-500 focus:outline-none"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-full border-0 text-micro font-semibold text-ink-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
                 onClick={toggleVisibility}
               >
                 {isVisible ? <EyeOff /> : <Eye />}
@@ -258,7 +267,10 @@ export function FormBox<T extends FieldValues>({
         </FieldLegend>
       </FieldSet>
       {errors?.message && (
-        <FieldError className="text-micro text-destructive">
+        <FieldError
+          id={`${id}-error`}
+          className="text-micro text-destructive"
+        >
           {String(errors?.message)}
         </FieldError>
       )}

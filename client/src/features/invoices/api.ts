@@ -90,10 +90,8 @@ export const useRecordInvoicePayment = () =>
   useMutation({
     mutationFn: recordInvoicePayment,
     onSuccess: (_response, variables) => {
-      track("payment_recorded", {
-        method: variables.data.method,
-        amountKobo: variables.data.amountKobo,
-      });
+      // No amounts: analytics never records invoice contents.
+      track("payment_recorded", { method: variables.data.method });
       invalidateInvoices();
     },
   });

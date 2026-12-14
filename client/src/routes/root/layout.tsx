@@ -2,6 +2,7 @@ import { Outlet, ScrollRestoration, useLocation, useNavigate } from "react-route
 import { useEffect } from "react";
 import { SeoProvider } from "@/components/provider/seo";
 import { ProgressBar } from "@/components/provider/progress-bar";
+import CookieConsent from "@/components/ui/cookie-consent";
 import { trackPageview } from "@/lib/analytics";
 import { SUBSCRIPTION_INACTIVE_EVENT } from "@/lib/api";
 
@@ -31,6 +32,7 @@ export default function Root() {
       <ScrollRestoration />
       <ProgressBar />
       <Outlet />
+      <CookieConsent />
     </SeoProvider>
   );
 }

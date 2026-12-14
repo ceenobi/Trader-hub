@@ -1,5 +1,7 @@
 import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
 import { SUPPORT_EMAIL } from "@/lib/constants";
+import { openConsentPreferences } from "@/lib/consent";
 
 const retention = [
   ["Active account and business records", "Kept while the account is open."],
@@ -75,6 +77,44 @@ export default function PrivacyPolicy() {
           id, with cookies, headers, and request bodies stripped. Neither is
           used for advertising. Autocapture and session recording are disabled.
         </p>
+      </section>
+
+      <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">
+          Who processes it
+        </h2>
+        <p className="text-sm leading-6 text-softGray">
+          We use service providers to run the product: hosting and databases
+          (Render, MongoDB Atlas, Upstash), payments (Paystack), email delivery
+          (Brevo), image hosting (Cloudinary), and - only when a deployment
+          configures them - product analytics (PostHog) and error monitoring
+          (Sentry). They process data on our behalf to provide the service.
+        </p>
+      </section>
+
+      <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">
+          Cookies and tracking
+        </h2>
+        <p className="text-sm leading-6 text-softGray">
+          A required cookie keeps you signed in. Analytics is off until you
+          accept it, and you can change or withdraw that choice any time. The{" "}
+          <Link
+            className="font-medium text-mainGreen underline-offset-2 hover:underline"
+            to="/cookies"
+          >
+            Cookie Policy
+          </Link>{" "}
+          lists everything stored in your browser.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 rounded-full"
+          onClick={openConsentPreferences}
+        >
+          Cookie preferences
+        </Button>
       </section>
 
       <section className="mt-8 space-y-3">

@@ -144,11 +144,7 @@ export default function Register() {
       </div>
       <div className="flex items-center justify-center gap-4">
         <p className="text-caption text-ink-500">
-          By continuing you agree to the{" "}
-          <span className="font-semibold text-mainGreen hover:underline">
-            Terms{" "}
-          </span>{" "}
-          and{" "}
+          We handle your data as described in the{" "}
           <Link
             className="font-semibold text-mainGreen hover:underline"
             to="/privacy"

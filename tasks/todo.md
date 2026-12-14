@@ -125,3 +125,50 @@ input, and stop cleared progress from being re-saved by the layout's in-memory s
   After removing the member and re-inviting, the existing-account path was accepted as well:
   the page showed "You're signed in as ..." and joined without creating a new account. Every
   smoke-test section is now covered.
+
+# Whole-site legal / privacy / accessibility / marketing audit
+
+## Plan
+- [x] Inventory public pages, forms, policy pages, tracking, payments, marketing copy.
+- [x] Gate analytics behind consent; add Accept / Reject / Manage preferences and withdrawal
+      (`lib/consent.ts`, `ui/cookie-consent.tsx`, `lib/analytics.ts`, root layout).
+- [x] Publish a Cookie Policy grounded in the real storage inventory (`/cookies`); link it from privacy.
+- [x] Draft Terms and Refund/Cancellation text for owner + legal review (`tasks/legal-drafts.md`).
+- [x] Accessibility fixes: form error association, select label wiring, password-toggle focus.
+- [x] Replace the public home placeholder with honest content; remove the unlinked Terms claim.
+- [x] Measure token contrast; fixed `softGray` (4.22:1 -> 5.07:1), brand green reported.
+- [x] Keyboard-only pass: login tab order, focus indicators, dialog focus trap, Escape, focus return.
+- [x] Lint + build pass; browser-verified consent save/reopen/withdraw.
+
+## Result
+- Report delivered in the audit session. Key remaining risks: no Terms of Use page, no refund
+  policy, brand green and `ink-500` contrast, analytics consent applies to PostHog only
+  (Sentry stays on as reliability monitoring), and marketing claims on the auth screens need
+  substantiation. Legal review required before publishing Terms or a refund policy.
+- Reviewer round on the audit changes: BLOCK - PostHog received `$current_url`, including
+  reset/invite tokens and verification emails. Fixed: URL properties are stripped to
+  origin+pathname before sending (PostHog `before_send` and Sentry `request.url`), explicit
+  opt-in after init so re-accept works after a reload, banner focus moves on reopen, invoice
+  payment amounts removed from analytics, and the Cookie Policy wording corrected to mention
+  the internal user id.
+- Verification after the fixes: lint and build pass; 7 consent-logic checks pass (fresh,
+  corrupt, non-boolean, round-trip, event, blocked storage); browser check confirms focus lands
+  on the banner when reopened.
+
+# Terms of Use page (open - needs owner/legal input)
+
+## Goal
+Publish a real `/terms` page and link it from the register form, the privacy and cookie
+pages, and anywhere else that references terms.
+
+## Why it is not done
+The page needs decisions only the owner and a lawyer can make: legal entity, governing law,
+refund stance, and liability. I will not publish invented terms. The grounded outline,
+based on what the product actually does, is in `tasks/legal-drafts.md`.
+
+## Checklist
+- [ ] Fill every `[OWNER]`/`[LEGAL]` marker in `tasks/legal-drafts.md`.
+- [ ] Create `client/src/routes/terms.tsx` and register `/terms` with SEO metadata.
+- [ ] Link Terms from the register page (currently only the Privacy Policy is referenced),
+      privacy, and cookie pages.
+- [ ] Re-run lint/build and publish.

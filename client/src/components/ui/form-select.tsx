@@ -13,6 +13,7 @@ export type SelectOption = {
 };
 
 interface FormSelectProps {
+  id?: string;
   options?: SelectOption[];
   value?: string;
   onValueChange?: (value: string | null) => void;
@@ -20,9 +21,12 @@ interface FormSelectProps {
   disabled?: boolean;
   errors?: boolean;
   className?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }
 
 export function FormSelect({
+  id,
   options = [],
   value,
   onValueChange,
@@ -30,6 +34,8 @@ export function FormSelect({
   disabled = false,
   errors = false,
   className,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
 }: FormSelectProps) {
     
   const selectedOption = options.find(
@@ -43,6 +49,9 @@ export function FormSelect({
       disabled={disabled}
     >
       <SelectTrigger
+        id={id}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         className={cn(
           "rounded-2xl bg-white/80 dark:bg-white/10 focus:outline-blue-500 focus:ring-blue-500 py-5",
           errors ? "border-destructive" : "border-2 border-border",

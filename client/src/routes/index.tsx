@@ -641,6 +641,20 @@ const routes: RouteObject[] = [
         },
       },
       {
+        path: "cookies",
+        handle: {
+          seo: {
+            title: "Cookie policy",
+            description:
+              "What Ownashop stores in your browser, why, and how to change your consent choices.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("@/routes/cookies");
+          return { Component };
+        },
+      },
+      {
         path: "*",
         handle: {
           seo: {

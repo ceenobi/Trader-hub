@@ -16,6 +16,15 @@ export const initSentry = (): void => {
       if (event.request) {
         delete event.request.cookies;
         delete event.request.headers;
+        // URLs can carry tokens and emails in their query string.
+        if (event.request.url) {
+          try {
+            const url = new URL(event.request.url);
+            event.request.url = `${url.origin}${url.pathname}`;
+          } catch {
+            // Leave a non-URL value alone; Sentry scrubs what it recognizes.
+          }
+        }
       }
       return event;
     },

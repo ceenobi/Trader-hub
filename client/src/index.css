@@ -9,7 +9,8 @@
 @theme {
   --color-mainGreen: #2e8b57;
   --color-mainBlack: #1f2a24;
-  --color-softGray: #727e79;
+  /* 5.07:1 on white; the previous #727e79 was 4.22:1 and failed WCAG AA. */
+  --color-softGray: #66716b;
   --color-mainGray: #6e6c6c;
   --color-lightGray: #292929;
   --color-amberLight: #f8f1e8;
