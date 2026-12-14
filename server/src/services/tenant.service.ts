@@ -14,7 +14,6 @@ import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import authUserModel from "../models/auth-user.model.js";
 import memberModel from "../models/member.model.js";
-import authSessionModel from "../models/auth-session.model.js";
 import { authDb } from "../config/auth.js";
 import type { TenantRole } from "../types/tenant.js";
 
@@ -419,8 +418,9 @@ export const removeTenantMemberService = async ({
   target.status = "removed";
   target.removedAt = new Date();
   await target.save();
-  // Access ends now, not when the cookie happens to expire.
-  await authSessionModel.deleteMany({ userId: targetUserId });
+  // Keep the session: every tenant route rejects a removed member (403) and
+  // the client can send them to /access-removed instead of a bare login page.
+  // Access to the business ends now through the member status, not the cookie.
   logger.info(
     { tenantId, targetUserId, actorId },
     "Tenant member removed",
