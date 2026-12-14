@@ -214,13 +214,18 @@ class PaystackProvider implements PaymentProvider {
     }
   }
 
-  /** Invoice checkout: card and bank transfer, no plan attached. */
+  /**
+   * Invoice checkout: card and bank transfer, no plan attached. With a
+   * subaccount the trader's share settles straight to their bank account and
+   * Ownashop never holds the money; the trader bears the Paystack fee.
+   */
   async initializeInvoicePayment(input: {
     email: string;
     amountKobo: number;
     reference: string;
     callbackUrl: string;
     metadata: Record<string, unknown>;
+    subaccountCode?: string;
   }): Promise<{ authorizationUrl: string; reference: string }> {
     const secret = env.PAYSTACK_SECRET_KEY;
     if (!secret) {
@@ -241,6 +246,10 @@ class PaystackProvider implements PaymentProvider {
           callback_url: input.callbackUrl,
           channels: ["card", "bank_transfer"],
           metadata: input.metadata,
+          ...(input.subaccountCode && {
+            subaccount: input.subaccountCode,
+            bearer: "subaccount",
+          }),
         },
         {
           headers: {
@@ -362,6 +371,62 @@ class PaystackProvider implements PaymentProvider {
       );
     }
     return accountName;
+  }
+
+  /**
+   * Creates or refreshes the settlement subaccount for a trader's bank
+   * account, returning the code stored on the tenant. Customer payments for
+   * invoices then settle to the trader directly.
+   */
+  async ensureSubaccount(input: {
+    subaccountCode?: string;
+    businessName: string;
+    bankCode: string;
+    accountNumber: string;
+    percentageCharge: number;
+  }): Promise<string> {
+    const secret = env.PAYSTACK_SECRET_KEY;
+    if (!secret) throw new Error("Paystack is not configured.");
+    const headers = {
+      Authorization: `Bearer ${secret}`,
+      "Content-Type": "application/json",
+    };
+    const payload = {
+      business_name: input.businessName,
+      bank_code: input.bankCode,
+      account_number: input.accountNumber,
+      percentage_charge: input.percentageCharge,
+    };
+
+    if (input.subaccountCode) {
+      try {
+        const updated = await axios.put<
+          PaystackResponse<Record<string, unknown>>
+        >(
+          `${this.baseUrl}/subaccount/${encodeURIComponent(input.subaccountCode)}`,
+          payload,
+          { headers, timeout: this.requestTimeoutMs },
+        );
+        const code = getString(updated.data.data, "subaccount_code");
+        if (updated.data.status && code) return code;
+      } catch {
+        // The stored subaccount may be gone; create a fresh one below.
+      }
+    }
+
+    const created = await axios.post<PaystackResponse<Record<string, unknown>>>(
+      `${this.baseUrl}/subaccount`,
+      payload,
+      { headers, timeout: this.requestTimeoutMs },
+    );
+    const code = getString(created.data.data, "subaccount_code");
+    if (!created.data.status || !code) {
+      throw new Error(
+        created.data.message ||
+          "Paystack could not create a settlement account for this bank account.",
+      );
+    }
+    return code;
   }
 
   async verifyTransaction(reference: string): Promise<VerifiedTransaction> {    const secret = env.PAYSTACK_SECRET_KEY;

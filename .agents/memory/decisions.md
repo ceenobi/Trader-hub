@@ -3,6 +3,26 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Trader payments settle via Paystack subaccounts — 2026-12-14
+
+- **Context:** Invoice payments were collected into Ownashop's own Paystack
+  account with no settlement path to the trader, while the public bill also
+  showed the trader's bank details for direct transfer.
+- **Decision:** Marketplace model with Paystack subaccounts (option A) plus
+  direct bank transfer as the fallback (option C). The trader's bank account,
+  already verified through Paystack, becomes a subaccount stored on the tenant.
+  Invoice checkouts pass `subaccount` with `bearer: "subaccount"`, so the
+  trader's share settles straight to their bank and Ownashop never holds
+  customer money. The platform `percentage_charge` is 0 for now because
+  subscriptions fund the product; the trader bears Paystack fees. The Paystack
+  button is hidden when a trader has no subaccount.
+- **Consequences:** Changing the bank account refreshes the subaccount. If
+  subaccount creation fails the bank account is still saved for transfers but
+  online payments stay off. Existing payout accounts need a one-time re-save
+  (or a backfill) to get a subaccount. Chargebacks, receipts/merchant of
+  record, refunds, and the regulatory posture still need policy and legal
+  review.
+
 ## Removing a team member keeps their session — 2026-12-14
 
 - **Context:** Removal deleted every session of the member, so their open tab

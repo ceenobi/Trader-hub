@@ -152,6 +152,7 @@ type PublicInvoiceData = {
   number: string;
   status: string;
   payable: boolean;
+  onlinePaymentEnabled: boolean;
   business: {
     name: string;
     location: string;
@@ -204,6 +205,31 @@ const statusChip = (status: string): string => {
   return `<span class="${className}">${label}</span>`;
 };
 
+export type InvoicePayAction =
+  | "paid"
+  | "void"
+  | "online"
+  | "transfer"
+  | "closed";
+
+/**
+ * Which payment option the public bill offers. Online checkout needs the
+ * trader's settlement subaccount; a saved bank account is enough for a
+ * transfer, but nothing is offered when neither exists.
+ */
+export const invoicePayAction = (invoice: {
+  status: string;
+  payable: boolean;
+  onlinePaymentEnabled: boolean;
+  hasBankAccount: boolean;
+}): InvoicePayAction => {
+  if (invoice.status === "paid") return "paid";
+  if (invoice.status === "void") return "void";
+  if (!invoice.payable) return "closed";
+  if (invoice.onlinePaymentEnabled) return "online";
+  return invoice.hasBankAccount ? "transfer" : "closed";
+};
+
 const contactBlock = (phone: string | null): string => {
   if (!phone) return "";
   const whatsapp = phone.replace(/\D/g, "").replace(/^0/, "234");
@@ -242,12 +268,18 @@ export const renderInvoicePage = (
     .filter(Boolean)
     .join("");
 
+  const payAction = invoicePayAction({
+    status: invoice.status,
+    payable: invoice.payable,
+    onlinePaymentEnabled: invoice.onlinePaymentEnabled,
+    hasBankAccount: Boolean(invoice.business.bankAccount),
+  });
   const action =
-    invoice.status === "paid"
+    payAction === "paid"
       ? `<div class="paid">Paid in full. Thank you!</div>`
-      : invoice.status === "void"
+      : payAction === "void"
         ? `<div class="notice">This bill has been cancelled by the trader. Contact them if you have questions.</div>`
-        : invoice.payable
+        : payAction === "online"
           ? `<form method="post" action="/pay/${encodeURIComponent(token)}/pay">
               <button class="btn" type="submit">Pay ${formatNaira(invoice.balanceKobo)}</button>
             </form>
@@ -257,7 +289,9 @@ export const renderInvoicePage = (
                 : ""
             }
             <div class="notice">Pay only through the checkout opened by this page. Ownashop confirms transfers automatically, so no screenshot is needed.</div>`
-          : `<div class="notice">This bill is not open for payment right now.</div>`;
+          : payAction === "transfer"
+            ? `<div class="notice">Transfer ${formatNaira(invoice.balanceKobo)} to the account below and keep your receipt. The trader confirms it in Ownashop.</div>`
+            : `<div class="notice">This bill is not open for payment right now.</div>`;
 
   const bank = invoice.business.bankAccount;
   const transferBlock =
