@@ -19,11 +19,12 @@ export default defineConfig({
     proxy: {
       // Better Auth lives at /api/auth on the API, so keep the /api prefix.
       '/api/auth': {
-        target: 'http://localhost:3800',
+        target: process.env.API_PROXY_TARGET || 'http://localhost:3800',
         changeOrigin: true,
       },
       '/api': {
-        target: 'http://localhost:3800',
+        // Point at staging (API_PROXY_TARGET) to test against real data.
+        target: process.env.API_PROXY_TARGET || 'http://localhost:3800',
         changeOrigin: true,
         secure: false,
         rewrite: (path) =>
