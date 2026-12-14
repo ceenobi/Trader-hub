@@ -48,7 +48,13 @@ export const requireAuth: MiddlewareFunction = async ({ request }, next) => {
     throw redirect(`/verify-account?${params}`);
   }
 
-  if (!session.isOnboarded && !pathname.startsWith("/onboarding")) {
+  // The plan-ended state is reachable during onboarding too, so an
+  // un-onboarded user can see why their writes are blocked.
+  if (
+    !session.isOnboarded &&
+    !pathname.startsWith("/onboarding") &&
+    pathname !== "/subscription-inactive"
+  ) {
     return redirect("/onboarding");
   }
 

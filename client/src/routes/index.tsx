@@ -611,6 +611,22 @@ const routes: RouteObject[] = [
         },
       },
       {
+        path: "subscription-inactive",
+        middleware: [requireAuth],
+        handle: {
+          seo: {
+            title: "Plan ended",
+            description:
+              "Your Ownashop plan has ended. Renew to keep making changes.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } =
+            await import("@/routes/subscription-inactive");
+          return { Component };
+        },
+      },
+      {
         path: "privacy",
         handle: {
           seo: {

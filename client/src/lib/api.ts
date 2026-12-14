@@ -12,6 +12,25 @@ export const axiosClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+/** An API failure that keeps the HTTP status alongside the server message. */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number, cause?: unknown) {
+    super(message, { cause })
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+/**
+ * Fired when a write is blocked because the tenant's subscription is inactive.
+ * The root layout listens for it and shows the dedicated plan-ended route.
+ */
+export const SUBSCRIPTION_INACTIVE_EVENT = 'ownashop:subscription-inactive'
+
+const isSubscriptionInactive = (status: number, message: string) =>
+  status === 403 && /subscription is no longer active/i.test(message)
+
 async function request<TBody = undefined>(
   method: string,
   path: string,
@@ -27,9 +46,14 @@ async function request<TBody = undefined>(
   } catch (error) {
     if (axios.isAxiosError(error) && error.response) {
       const { message } = error.response.data ?? {}
-      throw new Error(message || 'Request failed', { cause: error })
+      const text = message || 'Request failed'
+      const status = error.response.status
+      if (isSubscriptionInactive(status, text)) {
+        window.dispatchEvent(new Event(SUBSCRIPTION_INACTIVE_EVENT))
+      }
+      throw new ApiError(text, status, error)
     }
-    throw new Error('Network error', { cause: error })
+    throw new ApiError('Network error', 0, error)
   }
 }
 
