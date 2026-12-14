@@ -171,7 +171,7 @@ export default function InvoiceDetail() {
               >
                 <div
                   className={`h-full rounded-full ${
-                    paidPercent >= 100 ? "bg-status-healthy" : "bg-mainGreen"
+                    paidPercent >= 100 ? "bg-status-healthy" : "bg-mainGreen text-white"
                   }`}
                   style={{ width: `${paidPercent}%` }}
                 />
@@ -351,7 +351,7 @@ export default function InvoiceDetail() {
                             ? "bg-status-healthy"
                             : event.type === "void"
                               ? "bg-status-out"
-                              : "bg-mainGreen"
+                              : "bg-mainGreen text-white"
                         }`}
                       />
                       <div className={isLast ? "" : "pb-4"}>

@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Link } from "react-router";
 import { buttonVariants, type ButtonVariants } from "./button-variants";
 

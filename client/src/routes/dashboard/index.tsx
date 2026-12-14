@@ -206,7 +206,7 @@ export default function Dashboard() {
     {
       key: "paystack",
       label: "Card / online",
-      color: "bg-mainGreen",
+      color: "bg-mainGreen text-white",
       amount: byProvider?.paystack ?? 0,
     },
   ].filter((segment) => segment.amount > 0);

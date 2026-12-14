@@ -156,7 +156,7 @@ export default function Login() {
             text="Verify and sign in"
             type="submit"
             loading={verifying}
-            className="h-11 w-full rounded-full bg-mainGreen text-body hover:bg-mainGreen/90"
+            className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
           />
           <button
             className="w-full text-center text-xs font-medium text-mainGreen underline"
@@ -244,7 +244,7 @@ export default function Login() {
           text="Log in"
           type="submit"
           loading={mutation.isPending}
-          className="h-11 w-full rounded-full bg-mainGreen text-body hover:bg-mainGreen/90"
+          className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
         />
       </form>
       <div className="flex items-center justify-center gap-4 mt-6 mb-2">

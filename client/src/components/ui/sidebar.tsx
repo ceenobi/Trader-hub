@@ -5,7 +5,7 @@ import { useNotifications } from "@/features/notifications/api";
 import { badgeCountForPath } from "@/lib/notifications";
 import { sideBarLinks, type SidebarLinkItem } from "@/lib/constants";
 import type { BillingPlanId, CurrentSubscription, IUser } from "@/types";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { PanelRightClose } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router";
 import {

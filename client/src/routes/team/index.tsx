@@ -359,7 +359,7 @@ export default function TeamPage() {
                 </span>
                 <Button
                   type="submit"
-                  className="h-12 rounded-full bg-mainGreen text-base hover:bg-mainGreen/90"
+                  className="h-12 rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
                   disabled={inviteMutation.isPending}
                 >
                   {inviteMutation.isPending ? (

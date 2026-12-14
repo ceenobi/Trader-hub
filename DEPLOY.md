@@ -59,7 +59,7 @@ CLOUDINARY_CLOUD_NAME=...
 CLOUDINARY_API_KEY=...
 CLOUDINARY_SECRET_KEY=...
 POSTHOG_KEY=...                 # optional
-POSTHOG_HOST=https://eu.i.posthog.com
+POSTHOG_HOST=https://us.i.posthog.com
 SENTRY_DSN=...                  # optional
 ```
 
@@ -72,7 +72,7 @@ Import the repo and set the project root to `client`.
 ```
 VITE_API_URL=https://api.example.com/v1
 VITE_POSTHOG_KEY=...            # optional
-VITE_POSTHOG_HOST=https://eu.i.posthog.com
+VITE_POSTHOG_HOST=https://us.i.posthog.com
 VITE_SENTRY_DSN=...             # optional
 ```
 

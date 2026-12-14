@@ -76,12 +76,21 @@ export default function Verify() {
   };
 
   return (
-    <div className="flex flex-col w-full max-w-400 mx-auto p-4 text-center">
-      <img src="/verify.svg" alt="verify-account" className="w-fit mx-auto" />
-      <h1 className="text-[34px] font-bold text-mainBlack">Enter your OTP</h1>
-      <p className="text-sm text-mainBlack font-semibold">
-        {email}{" "}
-        <span className="text-mainGreen">Enter the code sent to your mail</span>
+    <div className="w-full text-center">
+      <img
+        alt=""
+        aria-hidden="true"
+        className="mx-auto h-28 w-auto"
+        src="/verify.svg"
+      />
+      <h1 className="mt-4 text-heading font-semibold text-mainBlack">
+        Enter your OTP
+      </h1>
+      <p className="mt-1 text-body text-ink-500">
+        {email && (
+          <span className="font-medium text-mainBlack">{email}</span>
+        )}{" "}
+        <span>Enter the code sent to your mail</span>
       </p>
       <div className="mt-6 text-start">
         <form
@@ -101,14 +110,15 @@ export default function Verify() {
           />
 
           <Button
-            variant="secondary"
-            className="bg-[#E3E7E5] text-xs text-center"
+            className="h-11 rounded-full"
             onClick={(e) => {
               e.preventDefault();
               retryOtp.mutate({ email });
             }}
+            type="button"
+            variant="outline"
           >
-            <Clock />
+            <Clock aria-hidden="true" />
             {retryOtp.isPending ? "Resending..." : "Resend code"}
           </Button>
 
@@ -117,12 +127,12 @@ export default function Verify() {
               text="Verify and continue"
               type="submit"
               loading={mutation.isPending}
-              className="rounded-full w-full h-12 text-base bg-mainGreen hover:bg-mainGreen/90"
+              className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
             />
-            <p className="text-xs text-center font-medium text-softGray">
+            <p className="text-caption text-ink-500">
               This email also gets your payment and low stock alerts
             </p>
-            <p className="text-xs text-center text-softGray">
+            <p className="text-caption text-ink-500">
               Already have an account?{" "}
               <Link
                 className="font-semibold text-mainGreen hover:underline"

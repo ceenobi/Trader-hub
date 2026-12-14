@@ -45,14 +45,14 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="flex flex-col w-full max-w-200 mx-auto p-4 text-start">
-      <img src="/lock.svg" alt="forgot-password" className="w-fit ml-0" />
-      <h1 className="text-[34px] font-bold text-mainBlack">
+    <div className="w-full text-start">
+      <img alt="" aria-hidden="true" className="h-20 w-auto" src="/lock.svg" />
+      <h1 className="mt-4 text-heading font-semibold text-mainBlack">
         Forgot your password
       </h1>
-      <p className="text-sm text-softGray font-semibold">
-        You forgot your password, no wahala, enter the phone number on your
-        account below and a code will be sent to you
+      <p className="mt-1 text-body text-ink-500">
+        No wahala - enter the email on your account below and we&apos;ll send
+        you a reset code.
       </p>
       <div className="mt-6 text-start">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -69,11 +69,11 @@ export default function ForgotPassword() {
             text="Send reset code"
             type="submit"
             loading={mutation.isPending}
-            className="rounded-full w-full h-12 text-base bg-mainGreen hover:bg-mainGreen/90"
+            className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
           />
         </form>
-        <div className="flex items-center justify-center gap-4 mt-6 mb-2">
-          <p className="text-[13px] text-muted-foreground">
+        <div className="mt-6 flex items-center justify-center gap-4">
+          <p className="text-caption text-ink-500">
             Remember?{" "}
             <Link
               to="/auth/login"

@@ -22,6 +22,12 @@ See `.agents/memory/index.md` for the format and rules.
   Every workflow step must be idempotent and re-read the database. The old cron
   endpoints stay for schedules that don't need Workflow.
 
+## Custom type tokens must be registered with `cn` — 2026-12-14
+
+- **Context:** Green CTA buttons rendered dark text on green in light mode. The cause was `cn` (tailwind-merge-compatible): `text-body` is not a known font size, so it was classified as a text *color* and silently dropped `text-primary-foreground` from the Button variant.
+- **Decision:** `client/src/lib/utils.ts` now creates `cn` with `createCn` from `cn/config`, extending the `font-size` class group with `micro`, `caption`, `body`, `body-lg`, `title`, `heading`, `display`, and `display-lg`. Every file imports `cn` from `@/lib/utils` (no direct `"cn"` imports). Green CTAs also pass `text-white` explicitly so they stay white in dark mode.
+- **Consequences:** Any new custom `text-*` utility must be added to that list or it will merge as a color. Keep importing `cn` from `@/lib/utils` so the configuration applies everywhere.
+
 ## Invoice receipts are best-effort side effects — 2026-12-10
 
 - **Context:** Payments were recorded server-side, but the customer got no

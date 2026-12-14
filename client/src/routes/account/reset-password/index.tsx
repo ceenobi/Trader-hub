@@ -86,12 +86,12 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="flex flex-col w-full max-w-200 mx-auto p-4 text-start">
-      <h1 className="text-[34px] font-bold text-mainBlack">
+    <div className="w-full text-start">
+      <h1 className="text-heading font-semibold text-mainBlack">
         Set a new password
       </h1>
-      <p className="text-sm text-softGray font-semibold">
-        Enter the code sent to your email, then choose a new password
+      <p className="mt-1 text-body text-ink-500">
+        Choose a new password for your account.
       </p>
       <div className="mt-6 text-start">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -120,12 +120,12 @@ export default function ResetPassword() {
                   <div
                     key={rule.label}
                     className={`h-2 flex-1 rounded-full transition-colors ${
-                      rule.valid ? "bg-mainGreen" : "bg-gray-300"
+                      rule.valid ? "bg-mainGreen" : "bg-border-soft"
                     }`}
                   />
                 ))}
               </div>
-              <span className="min-w-12 text-sm font-semibold text-mainGreen">
+              <span className="min-w-12 text-body font-semibold text-mainGreen">
                 {passwordStrength}
               </span>
             </div>
@@ -133,10 +133,10 @@ export default function ResetPassword() {
               {passwordRules.map((rule) => (
                 <span
                   key={rule.label}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-caption font-semibold transition-colors ${
                     rule.valid
                       ? "bg-mainGreen/10 text-mainGreen"
-                      : "bg-gray-100 text-mainGray"
+                      : "bg-surface-subtle text-ink-500"
                   }`}
                 >
                   <Check aria-hidden="true" className="size-4" />
@@ -160,7 +160,7 @@ export default function ResetPassword() {
             text="Set new password"
             type="submit"
             loading={mutation.isPending}
-            className="rounded-full w-full h-12 text-base bg-mainGreen hover:bg-mainGreen/90"
+            className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
           />
         </form>
       </div>

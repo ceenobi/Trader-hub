@@ -46,7 +46,7 @@ export function ProgressBar() {
       <ProgressLoader
         value={progress}
         className="h-1 rounded-none bg-transparent"
-        indicatorClassName="bg-mainGreen dark:bg-status-low transition-transform duration-300 ease-out"
+        indicatorClassName="bg-mainGreen text-white dark:bg-status-low transition-transform duration-300 ease-out"
       />
     </div>
   );

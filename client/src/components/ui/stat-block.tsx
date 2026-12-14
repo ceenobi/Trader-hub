@@ -16,7 +16,7 @@ const TONE_CLASSES: Record<
   },
   brand: {
     card: "border-brand-soft bg-brand-soft dark:border-mainGreen/25 dark:bg-mainGreen/10",
-    bar: "bg-mainGreen",
+    bar: "bg-mainGreen text-white",
     label: "text-brand-forest/70 dark:text-brand-soft/80",
     value: "text-brand-forest dark:text-brand-soft",
     hint: "text-brand-forest/70 dark:text-brand-soft/70",

@@ -1527,3 +1527,13 @@ Two separate bugs, both only on the variant path:
       2FA screen; completing it needs the owner's authenticator code.
 - [ ] Add `https://ownashop-api.onrender.com/api/auth/callback/google` to the Google OAuth client
       and set `VITE_POSTHOG_KEY` / `VITE_SENTRY_DSN` on Vercel if analytics is wanted there.
+
+## Account routes + cn fix (2026-12-14)
+
+- [x] Root cause of the CTA text color: `text-body` was merged as a color by `cn` and dropped `text-primary-foreground`. `cn` is now configured with the custom font sizes (`lib/utils.ts`) and every file imports it from there.
+- [x] Green CTAs pass `text-white` explicitly so they stay white in dark mode.
+- [x] Account shell: shared layout with header nav, centered `max-w-md` content (verify had `max-w-400`), dark-safe logo.
+- [x] Verify page: heading on the scale, resend as a themed 44px outline button (was a raw light-only hex), copy on the ink ramp.
+- [x] Forgot password: fixed copy that said "phone number" for an email field, heading on the scale, 44px action.
+- [x] Reset password: strength meter and rule chips use theme tokens instead of `gray-300`/`gray-100`.
+- [x] Verified at 390px: single `h1` at 24px, 358px content width, no overflow, no sub-12px text.

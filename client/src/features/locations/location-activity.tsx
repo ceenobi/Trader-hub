@@ -67,7 +67,7 @@ export default function LocationActivityLog({ storeId }: { storeId: string }) {
                   {Icon ? (
                     <Icon aria-hidden="true" className="size-4" />
                   ) : (
-                    <span aria-hidden="true" className="size-2 rounded-full bg-mainGreen" />
+                    <span aria-hidden="true" className="size-2 rounded-full bg-mainGreen text-white" />
                   )}
                 </span>
                 <div className="min-w-0">

@@ -223,7 +223,7 @@ export default function OnboardingSuccess() {
 
         <div className="mt-8 flex w-full flex-col-reverse items-center justify-center gap-3 sm:flex-row">
           <Button
-            className="h-12 w-full rounded-full bg-mainGreen text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
+            className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
             onClick={() => navigate("/dashboard", { replace: true })}
           >
             Go to dashboard <ArrowRight />
@@ -369,7 +369,7 @@ export default function OnboardingSuccess() {
               Back to home
             </ButtonLink>
             <Button
-              className="h-12 w-full rounded-full bg-mainGreen text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
+              className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
               onClick={() => navigate("/dashboard", { replace: true })}
             >
               Go to dashboard <ArrowRight />
@@ -379,7 +379,7 @@ export default function OnboardingSuccess() {
 
         {(hasDetailsError || isPaymentPending) && (
           <Button
-            className="h-12 w-full rounded-full bg-mainGreen text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
+            className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
             disabled={statusQuery.isFetching}
             onClick={() => void statusQuery.refetch()}
           >
@@ -397,7 +397,7 @@ export default function OnboardingSuccess() {
 
         {isPaymentFailed && (
           <Button
-            className="h-12 w-full rounded-full bg-mainGreen text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
+            className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-52"
             onClick={() => navigate("/onboarding?step=4")}
           >
             Return to plans

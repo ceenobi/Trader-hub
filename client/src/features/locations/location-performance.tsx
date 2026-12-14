@@ -113,7 +113,7 @@ export default function LocationPerformance({ storeId }: { storeId: string }) {
           {daily.map((day) => (
             <div
               className={`min-w-0 flex-1 rounded-t ${
-                day.unitsSold > 0 ? "bg-mainGreen" : "bg-border-soft"
+                day.unitsSold > 0 ? "bg-mainGreen text-white" : "bg-border-soft"
               }`}
               key={day.date}
               style={{

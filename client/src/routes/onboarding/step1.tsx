@@ -84,7 +84,7 @@ export default function Step1({ defaultValues, onSubmit }: Step1Props) {
         />
         <div className="flex justify-end">
           <Button
-            className="h-12 w-full md:w-43.75 rounded-full bg-mainGreen text-base hover:bg-mainGreen/90"
+            className="h-12 w-full md:w-43.75 rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
             type="submit"
           >
             Continue <ArrowRight />

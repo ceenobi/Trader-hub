@@ -1766,7 +1766,7 @@ export default function ProductForm({
                   Skip for now
                 </Button>
                 <ActionBtn
-                  className="h-12 w-full rounded-full bg-mainGreen text-base hover:bg-mainGreen/90 sm:w-43.75"
+                  className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-43.75"
                   disabled={
                     storesQuery.isPending ||
                     storesQuery.isError ||

@@ -21,7 +21,7 @@ const PROFILE_LABELS: Record<CustomerSummary["priceProfile"], string> = {
 };
 
 const PROFILE_BARS = [
-  { key: "retail", label: "Retail", color: "bg-mainGreen" },
+  { key: "retail", label: "Retail", color: "bg-mainGreen text-white" },
   { key: "semiWholesale", label: "Semi-wholesale", color: "bg-warm-ink" },
   { key: "bulkImporter", label: "Bulk importer", color: "bg-brand-forest" },
 ] as const;

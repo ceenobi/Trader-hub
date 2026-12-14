@@ -9,7 +9,7 @@ import { env } from "./keys.js";
 const client =
   env.POSTHOG_KEY && env.NODE_ENV === "production"
     ? new PostHog(env.POSTHOG_KEY, {
-        host: env.POSTHOG_HOST || "https://eu.i.posthog.com",
+        host: env.POSTHOG_HOST || "https://us.i.posthog.com",
         flushAt: 20,
         flushInterval: 10_000,
       })

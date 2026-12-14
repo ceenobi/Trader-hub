@@ -171,7 +171,7 @@ export default function Step2({
             Back
           </Button>
           <Button
-            className="h-12 w-full md:w-43.75 rounded-full bg-mainGreen text-base hover:bg-mainGreen/90"
+            className="h-12 w-full md:w-43.75 rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
             type="submit"
             disabled={isCreatingStore}
           >

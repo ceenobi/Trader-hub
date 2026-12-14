@@ -2,21 +2,31 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { ChevronLeft } from "lucide-react";
 import { Link, Outlet } from "react-router";
 
-export default function VerifyLayout() {
+export default function AccountLayout() {
   return (
-    <div className="container mx-auto p-4 flex flex-col">
-      <nav className="flex justify-between items-center">
-        <Link to="/">
-          <img src="/logo-green.svg" alt="ojahub logo" className="dark:brightness-0 dark:invert" />
+    <div className="flex min-h-dvh flex-col bg-background">
+      <nav className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4">
+        <Link aria-label="OjaHub home" to="/">
+          <img
+            alt="OjaHub"
+            className="h-8 w-auto dark:brightness-0 dark:invert"
+            src="/logo-green.svg"
+          />
         </Link>
-        <ButtonLink variant="secondary" to="/auth/login">
-          <ChevronLeft />
-          Back to Login
+        <ButtonLink
+          className="h-11 rounded-full text-body"
+          to="/auth/login"
+          variant="ghost"
+        >
+          <ChevronLeft aria-hidden="true" />
+          Back to login
         </ButtonLink>
       </nav>
-      <section className="flex justify-between items-center min-h-[80dvh] max-w-115 mx-auto">
-        <Outlet />
-      </section>
+      <main className="flex flex-1 items-center justify-center px-4 py-8">
+        <div className="w-full max-w-md">
+          <Outlet />
+        </div>
+      </main>
     </div>
   );
 }

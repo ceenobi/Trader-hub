@@ -3,7 +3,7 @@ import posthog from "posthog-js";
 const key = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const host =
   (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ??
-  "https://eu.i.posthog.com";
+  "https://us.i.posthog.com";
 
 /**
  * Analytics is on only in a production build with a key. Local development

@@ -53,7 +53,7 @@ export default function Drawer({
       >
         <div className="max-h-[85dvh] overflow-y-auto bg-card px-4.5 pb-7.5 pt-3">
           <div className="flex items-center gap-3">
-            <Avatar className="size-13 shrink-0 rounded-[26px] border-0 bg-mainGreen">
+            <Avatar className="size-13 shrink-0 rounded-[26px] border-0 bg-mainGreen text-white">
               <AvatarImage src={""} />
               <AvatarFallback className="bg-mainGreen text-base font-medium text-white">
                 {initials}
