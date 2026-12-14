@@ -40,6 +40,27 @@ jobs:
         run: npm rebuild bcrypt esbuild
       - name: Typecheck
         run: npx tsc --noEmit -p src/tsconfig.json
+      - name: Test environment
+        # Unit tests only check that the keys exist and never reach real
+        # services, so dummy values are enough (a real .env is never committed).
+        run: |
+          cat > .env <<'EOF'
+          NODE_ENV=test
+          MONGO_URI=mongodb://127.0.0.1:27017/ownashop-test
+          DB_NAME=ownashop_test
+          INVOICE_TOKEN_SECRET=test-invoice-secret
+          BETTER_AUTH_SECRET=test-auth-secret
+          CRON_SECRET=test-cron-secret
+          BREVO_API_KEY=test-brevo-key
+          CLIENT_URL=http://localhost:3900
+          PAYSTACK_SECRET_KEY=sk_test_dummy
+          PAYSTACK_PLAN_MONTHLY=PLN_test_monthly
+          PAYSTACK_PLAN_SIX_MONTHS=PLN_test_six_months
+          PAYSTACK_PLAN_ANNUAL=PLN_test_annual
+          CLOUDINARY_CLOUD_NAME=test-cloud
+          CLOUDINARY_API_KEY=test-cloudinary-key
+          CLOUDINARY_SECRET_KEY=test-cloudinary-secret
+          EOF
       - name: Test
         run: npm test
 
