@@ -196,7 +196,8 @@ export const startTenantTrial = async (
   const userObjectId = new Types.ObjectId(userId);
   const [user, store, existingSubscription] = await Promise.all([
     authUserModel
-      .findOne({ _id: userObjectId, tenantId: tenantObjectId })
+      // Membership is enforced by requireTenant; the user row no longer stores tenantId.
+      .findById(userObjectId)
       .select("_id")
       .lean(),
     storeModel.exists({ tenantId: tenantObjectId }),
@@ -337,7 +338,8 @@ export const initiateSubscriptionCheckout = async (
   const userObjectId = new Types.ObjectId(userId);
   const [user, store, existingSubscription] = await Promise.all([
     authUserModel
-      .findOne({ _id: userObjectId, tenantId: tenantObjectId })
+      // Membership is enforced by requireTenant; the user row no longer stores tenantId.
+      .findById(userObjectId)
       .select("email")
       .lean(),
     storeModel.exists({ tenantId: tenantObjectId }),
