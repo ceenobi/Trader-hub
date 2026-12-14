@@ -53,12 +53,18 @@ Repository -> Settings -> Rules/Branches -> protect `main`:
 
 ## 3. Strengthen CI before merge
 
-Add to `.github/workflows/ci.yml`:
+Scaffolding exists as of 2026-12-14:
 
-- Client unit tests (Vitest) for pure logic: consent, onboarding progress,
-  money formatting.
-- Playwright e2e smoke against staging for the critical flows in
-  `tasks/smoke-test.md`: login, onboarding resume, invoice creation.
+- Vitest unit tests for consent and onboarding progress run in the client CI
+  job (`npm test`).
+- `.github/workflows/e2e.yml` runs the Playwright smoke against staging
+  (manual dispatch; add `E2E_EMAIL`/`E2E_PASSWORD` repository secrets). It
+  covers consent accept/reject/withdraw, keyboard focus on login, and sign-in.
+
+Still to add:
+
+- More e2e flows from `tasks/smoke-test.md` (onboarding resume, invoice
+  creation) once a reusable test account exists.
 - axe accessibility scan inside the e2e run.
 - Optional, non-blocking: `npm audit --omit=dev` report.
 - GitHub secret scanning with push protection.
