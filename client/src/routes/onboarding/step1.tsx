@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { FormBox } from "@/components/ui/formbox";
 import { Button } from "@/components/ui/button";
 import { createStoreSchema, STORE_CATEGORY_TYPES } from "@/lib/validations";
@@ -23,20 +24,36 @@ type Step1FormData = z.infer<typeof step1Schema>;
 
 type Step1Props = {
   defaultValues?: DefaultValues<Step1FormData>;
+  onDraftChange?: (data: Partial<Step1FormData>) => void;
   onSubmit: (data: Step1FormData) => void;
 };
 
-export default function Step1({ defaultValues, onSubmit }: Step1Props) {
+export default function Step1({
+  defaultValues,
+  onDraftChange,
+  onSubmit,
+}: Step1Props) {
   const {
     register,
     control,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<Step1FormData>({
     resolver: zodResolver(step1Schema),
     mode: "onChange",
     defaultValues,
   });
+
+  // Save partial input too, so a reload resumes the draft, not just a
+  // submitted step.
+  useEffect(() => {
+    if (!onDraftChange) return;
+    const subscription = watch((values) =>
+      onDraftChange(values as Partial<Step1FormData>),
+    );
+    return () => subscription.unsubscribe();
+  }, [onDraftChange, watch]);
 
   return (
     <>

@@ -8,12 +8,17 @@ import {
   ReceiptText,
   RefreshCw,
 } from "lucide-react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useNavigate,
+  useOutletContext,
+  useSearchParams,
+} from "react-router";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { api } from "@/lib/api";
-import { clearOnboardingProgress } from "@/lib/onboarding-progress";
 import { formatDate, formatNaira, queryClient } from "@/lib/utils";
+import type { OnboardingOutletContext } from "./layout";
 import type {
   BillingPlanId,
   CurrentSubscriptionResponse,
@@ -53,6 +58,7 @@ export default function OnboardingSuccess() {
     searchParams.get("reference") ?? searchParams.get("trxref") ?? "";
   const isTrial = searchParams.get("trial") === "1";
   const navigate = useNavigate();
+  const { resetOnboarding } = useOutletContext<OnboardingOutletContext>();
 
   const trialQuery = useQuery({
     queryKey: ["subscription-current"],
@@ -95,10 +101,10 @@ export default function OnboardingSuccess() {
 
   useEffect(() => {
     if (!isConfirmed && !trialConfirmed) return;
-    clearOnboardingProgress();
+    resetOnboarding();
     void queryClient.invalidateQueries({ queryKey: ["session"] });
     void queryClient.invalidateQueries({ queryKey: ["subscription-current"] });
-  }, [isConfirmed, trialConfirmed]);
+  }, [isConfirmed, resetOnboarding, trialConfirmed]);
 
   const planName = checkout
     ? (plan?.name ?? PLAN_FALLBACK_NAMES[checkout.planId])

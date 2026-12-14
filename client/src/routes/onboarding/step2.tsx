@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { FormBox } from "@/components/ui/formbox";
 import { createStoreSchema } from "@/lib/validations";
@@ -31,6 +32,7 @@ type Step2FormData = z.infer<typeof step2Schema>;
 
 type Step2Props = {
   defaultValues?: DefaultValues<Step2FormData>;
+  onDraftChange?: (data: Partial<Step2FormData>) => void;
   onBack: (data: Step2FormData) => void;
   onSubmit: (data: Step2FormData) => void;
   isCreatingStore: boolean;
@@ -38,6 +40,7 @@ type Step2Props = {
 
 export default function Step2({
   defaultValues,
+  onDraftChange,
   onBack,
   onSubmit,
   isCreatingStore,
@@ -47,12 +50,23 @@ export default function Step2({
     control,
     handleSubmit,
     getValues,
+    watch,
     formState: { errors },
   } = useForm<Step2FormData>({
     resolver: zodResolver(step2Schema),
     mode: "onChange",
     defaultValues,
   });
+
+  // Keep the saved draft in sync while the user types, so "Finish later"
+  // and reloads resume with the same values.
+  useEffect(() => {
+    if (!onDraftChange) return;
+    const subscription = watch((values) =>
+      onDraftChange(values as Partial<Step2FormData>),
+    );
+    return () => subscription.unsubscribe();
+  }, [onDraftChange, watch]);
 
   const previousStep = () => {
     onBack(getValues());

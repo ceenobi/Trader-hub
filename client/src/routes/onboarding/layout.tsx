@@ -22,6 +22,7 @@ import {
 } from "@/lib/onboarding-progress";
 import { queryClient } from "@/lib/utils";
 import { createStoreSchema } from "@/lib/validations";
+import { getSessionQuery } from "@/middlewares/auth";
 import type { CreateStoreResponse, StoreListResponse } from "@/types";
 import type z from "zod";
 import Step1 from "./step1";
@@ -36,6 +37,11 @@ type Step1FormData = Pick<
 >;
 type Step2FormData = Pick<StoreFormData, "store">;
 
+export type OnboardingOutletContext = {
+  /** Clears saved progress and the in-memory snapshot that could re-save it. */
+  resetOnboarding: () => void;
+};
+
 const isStep = (value: number): value is OnboardingStep =>
   value === 1 || value === 2 || value === 3 || value === 4;
 const isStoreStep = (value: OnboardingStep): value is 3 | 4 =>
@@ -46,7 +52,11 @@ export default function OnboardingLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isOnboardSuccess = location.pathname === "/onboarding/success";
-  const [saved] = useState(() => readOnboardingProgress());
+  // requireAuth already loaded the session, so the owner id is available
+  // synchronously and another account's draft is never resumed.
+  const sessionQuery = useQuery(getSessionQuery());
+  const ownerId = sessionQuery.data?._id;
+  const [saved, setSaved] = useState(() => readOnboardingProgress(ownerId));
   const finishing = useRef(false);
 
   const requestedStep = Number(searchParams.get("step") ?? "1");
@@ -75,6 +85,27 @@ export default function OnboardingLayout() {
     },
     [setSearchParams],
   );
+
+  // Persist partial input as well: the layout effect writes the whole draft
+  // on every change, so a reload resumes exactly what the user typed.
+  const handleStep1DraftChange = useCallback((data: Partial<Step1FormData>) => {
+    setStoreDraft((current) => ({ ...current, ...data }));
+  }, []);
+
+  const handleStep2DraftChange = useCallback((data: Partial<Step2FormData>) => {
+    setStoreDraft((current) => ({
+      ...current,
+      store: { ...current.store, ...data.store },
+    }));
+  }, []);
+
+  // Clears saved progress and the in-memory snapshot that could re-save it
+  // when the user navigates back to /onboarding in the same tab.
+  const resetOnboarding = useCallback(() => {
+    finishing.current = true;
+    clearOnboardingProgress();
+    setSaved(null);
+  }, []);
 
   // Keep the saved onboarding progress on purpose: signing out mid-onboarding
   // should let the user sign back in and continue from the same step.
@@ -130,8 +161,15 @@ export default function OnboardingLayout() {
   const isRestoringStore =
     isStoreStep(step) && !effectiveStoreId && storesQuery.isPending;
 
+  // A plain /onboarding visit resumes where the user left off. While that
+  // redirect is pending, don't overwrite the saved progress with step 1.
+  const resumeStep =
+    !isOnboardSuccess && !searchParams.has("step") ? saved?.step : undefined;
+
   useEffect(() => {
-    if (isOnboardSuccess || finishing.current) return;
+    // Without an owner id the record could be adopted by the wrong account
+    // later, so wait until the session is known.
+    if (!ownerId || isOnboardSuccess || finishing.current || resumeStep) return;
     writeOnboardingProgress({
       step: effectiveStep,
       draft: storeDraft,
@@ -139,22 +177,24 @@ export default function OnboardingLayout() {
         ? (effectiveStoreId ?? undefined)
         : undefined,
       checkoutReference: reference ?? checkoutReference ?? undefined,
+      ownerId,
     });
   }, [
     checkoutReference,
     effectiveStep,
     effectiveStoreId,
     isOnboardSuccess,
+    ownerId,
     reference,
+    resumeStep,
     storeDraft,
   ]);
 
-  // A plain /onboarding visit resumes where the user left off.
-  if (!isOnboardSuccess && !searchParams.has("step") && saved?.step) {
+  if (resumeStep) {
     const suffix = reference
       ? `&reference=${encodeURIComponent(reference)}`
       : "";
-    return <Navigate to={`/onboarding?step=${saved.step}${suffix}`} replace />;
+    return <Navigate to={`/onboarding?step=${resumeStep}${suffix}`} replace />;
   }
 
   const handleStep1Submit = (data: Step1FormData) => {
@@ -191,8 +231,7 @@ export default function OnboardingLayout() {
     paymentReference?: string,
     mode: "payment" | "trial" = "payment",
   ) => {
-    finishing.current = true;
-    clearOnboardingProgress();
+    resetOnboarding();
     setStoreId(null);
     setStoreDraft({});
     setCheckoutReference(null);
@@ -241,7 +280,9 @@ export default function OnboardingLayout() {
       </nav>
       <section className="max-w-600 mx-auto">
         {isOnboardSuccess ? (
-          <Outlet />
+          <Outlet
+            context={{ resetOnboarding } satisfies OnboardingOutletContext}
+          />
         ) : (
           <>
             <div className="mt-10 space-y-2">
@@ -270,12 +311,14 @@ export default function OnboardingLayout() {
               {effectiveStep === 1 && (
                 <Step1
                   defaultValues={step1Defaults}
+                  onDraftChange={handleStep1DraftChange}
                   onSubmit={handleStep1Submit}
                 />
               )}
               {effectiveStep === 2 && (
                 <Step2
                   defaultValues={step2Defaults}
+                  onDraftChange={handleStep2DraftChange}
                   onBack={handleStep2Back}
                   onSubmit={handleStep2Submit}
                   isCreatingStore={createStoreMutation.isPending}
