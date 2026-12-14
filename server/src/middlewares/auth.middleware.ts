@@ -7,6 +7,7 @@ import { env } from "../config/keys.js";
 import { auth } from "../config/auth.js";
 import memberModel from "../models/member.model.js";
 import { getTenantSubscription } from "../services/subscription.service.js";
+import { canWriteWithSubscription } from "../libs/subscription-access.js";
 import { timingSafeStringEqual } from "../libs/utils.js";
 
 declare global {
@@ -20,7 +21,7 @@ declare global {
         fullname: string;
         email: string;
         emailVerified?: boolean;
-        isOnboarded?: string;
+        isOnboarded?: boolean;
       };
       tenant?: {
         id: string;
@@ -90,6 +91,8 @@ export const verifySession = async (
     fullname: authSession.user.name,
     email: authSession.user.email,
     emailVerified: authSession.user.emailVerified,
+    isOnboarded:
+      (authSession.user as { isOnboarded?: boolean }).isOnboarded ?? false,
   };
 
   next();
@@ -256,8 +259,7 @@ export const requireActiveSubscription = async (
 
   try {
     const subscription = await getTenantSubscription(tenant.id);
-    const allowed = ["trialing", "active", "non_renewing", "past_due"];
-    if (!allowed.includes(subscription.status)) {
+    if (!canWriteWithSubscription(subscription.status, req.user?.isOnboarded)) {
       return sendErrorResponse(
         res,
         403,

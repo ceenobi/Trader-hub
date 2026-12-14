@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { addBillingPeriod, getNextPeriodEnd } from "./billing-period.js";
 import { verifyPaystackWebhookSignature } from "./paystack-webhook-signature.js";
+import { canWriteWithSubscription } from "./subscription-access.js";
 import { BILLING_PLANS } from "../types/subscription.js";
 
 test("billing plans use the configured NGN subunit amounts and intervals", () => {
@@ -52,4 +53,23 @@ test("webhook signatures are verified against exact request bytes", () => {
     false,
   );
   assert.equal(verifyPaystackWebhookSignature(body, "invalid", secret), false);
+});
+
+test("subscription writes: onboarding setup is allowed, lapsed plans are not", () => {
+  // Setup before the first plan: no subscription yet, not onboarded.
+  assert.equal(canWriteWithSubscription("none", false), true);
+  // No plan is not a loophole once onboarding is done or state is unknown.
+  assert.equal(canWriteWithSubscription("none", true), false);
+  assert.equal(canWriteWithSubscription("none", undefined), false);
+
+  // Live subscription states keep write access.
+  for (const status of ["trialing", "active", "non_renewing", "past_due"] as const) {
+    assert.equal(canWriteWithSubscription(status, true), true);
+  }
+
+  // Lapsed or incomplete states stay blocked, onboarded or not.
+  for (const status of ["expired", "pending"] as const) {
+    assert.equal(canWriteWithSubscription(status, false), false);
+    assert.equal(canWriteWithSubscription(status, true), false);
+  }
 });
