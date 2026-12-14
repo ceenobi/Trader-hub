@@ -13,12 +13,12 @@ const retention = [
 export default function PrivacyPolicy() {
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-12">
-      <p className="text-sm font-medium text-softGray">OjaHub</p>
+      <p className="text-sm font-medium text-softGray">Ownashop</p>
       <h1 className="mt-1 text-2xl font-semibold text-mainBlack lg:text-3xl">
         Privacy and data retention
       </h1>
       <p className="mt-2 text-sm leading-6 text-softGray">
-        This is a plain-language summary of how OjaHub handles personal data.
+        This is a plain-language summary of how Ownashop handles personal data.
         It is a product policy, not legal advice.
       </p>
 

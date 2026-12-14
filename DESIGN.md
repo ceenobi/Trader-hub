@@ -1,6 +1,6 @@
-# OjaHub Design System
+# Ownashop Design System
 
-This guide records the shared visual language for the OjaHub client. Use it for
+This guide records the shared visual language for the Ownashop client. Use it for
 new screens and when touching existing UI; migrate older one-off values as part
 of related work rather than restyling the app all at once.
 
@@ -35,7 +35,7 @@ tokens as utilities, for example `bg-brand-forest`,
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `mainGreen` | `#2e8b57` | Primary OjaHub actions, emphasis, and focus rings |
+| `mainGreen` | `#2e8b57` | Primary Ownashop actions, emphasis, and focus rings |
 | `brand-forest` | `#124a31` | Strong brand panels and primary location surfaces |
 | `brand-forest-hover` | `#1b5b3e` | Hover surface for forest-green cards |
 | `brand-soft` | `#e8f4ec` | Soft green icon and selected-state backgrounds |
@@ -57,14 +57,14 @@ Never rely on color alone to communicate a stock state; include a text label or
 accessible equivalent.
 
 The CSS also defines shadcn-style semantic variables such as `--background`,
-`--foreground`, `--primary`, and `--border`, mapped to the OjaHub warm palette.
-`--primary` is warm ink, not OjaHub green, so use `mainGreen` explicitly for
+`--foreground`, `--primary`, and `--border`, mapped to the Ownashop warm palette.
+`--primary` is warm ink, not Ownashop green, so use `mainGreen` explicitly for
 branded CTAs.
 
 Dark mode is a first-class theme. `.dark` on `<html>` flips the semantic
 variables and the ink/surface tokens (status colours get lighter text on darker
 tints), while the brand greens keep their identity. The navbar toggle switches
-light/dark and persists to `localStorage` under `ojahub-theme`; an inline script
+light/dark and persists to `localStorage` under `ownashop-theme`; an inline script
 in `index.html` applies it before first paint. Use `bg-card` (never `bg-white`)
 for surfaces that should follow the theme, and keep translucent `bg-white/10`
 overlays only on permanently dark brand panels.
@@ -172,7 +172,7 @@ Arbitrary sizes (`text-[40px]`, `text-[0.7rem]`, …) are legacy and must not be
   `ButtonLink` for navigation, and the existing dialog/select/input components.
   Reach for raw HTML only when no primitive fits, and then match the primitive's
   height, radius, and focus treatment.
-- Use `bg-mainGreen text-white` for the primary OjaHub action. Pair outline
+- Use `bg-mainGreen text-white` for the primary Ownashop action. Pair outline
   actions with a clear border and preserve visible focus styling.
 - Pill buttons (`rounded-full`) suit primary dashboard actions; the shared
   button primitive otherwise uses a compact rounded rectangle.

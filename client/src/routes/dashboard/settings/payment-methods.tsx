@@ -209,7 +209,7 @@ export default function PaymentMethodsSettings() {
             </span>
             <h3 className="font-semibold text-mainBlack">Card payments</h3>
             <p className="text-body leading-6 text-softGray">
-              Customers pay by card on the secure Paystack checkout. OjaHub
+              Customers pay by card on the secure Paystack checkout. Ownashop
               never stores card numbers - only the payment reference and
               amount.
             </p>

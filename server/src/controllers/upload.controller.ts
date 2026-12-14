@@ -12,8 +12,14 @@ import {
 	sendSuccessResponse,
 } from "../libs/response-handlers.js";
 import tryCatchFn from "../libs/tryCatchFn.js";
-import { PRODUCT_UPLOAD_FOLDER } from "../types/product.js";
-import { BUSINESS_UPLOAD_FOLDER } from "../types/store.js";
+import {
+	LEGACY_PRODUCT_UPLOAD_FOLDER,
+	PRODUCT_UPLOAD_FOLDER,
+} from "../types/product.js";
+import {
+	BUSINESS_UPLOAD_FOLDER,
+	LEGACY_BUSINESS_UPLOAD_FOLDER,
+} from "../types/store.js";
 import { randomUUID } from "node:crypto";
 
 export const uploadFile = tryCatchFn(async (req: Request, res: Response) => {
@@ -108,6 +114,8 @@ export const deleteFile = tryCatchFn(async (req: Request, res: Response) => {
 	const allowedPrefixes = [
 		`${PRODUCT_UPLOAD_FOLDER}/${tenant.id}/`,
 		`${BUSINESS_UPLOAD_FOLDER}/${tenant.id}/`,
+		`${LEGACY_PRODUCT_UPLOAD_FOLDER}/${tenant.id}/`,
+		`${LEGACY_BUSINESS_UPLOAD_FOLDER}/${tenant.id}/`,
 	];
 	const results = await Promise.all(
 		mediaIds.map(async (id: string) => {

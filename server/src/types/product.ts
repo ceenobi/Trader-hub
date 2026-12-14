@@ -57,7 +57,7 @@ export const MAX_PRODUCT_PRICE_BREAKS = 20;
 export const MAX_VARIANT_AXES = 3;
 export const MAX_VARIANT_VALUES_PER_AXIS = 10;
 export const MAX_PRODUCT_VARIANTS = 50;
-export const PRODUCT_UPLOAD_FOLDER = "ojahub/products";
+export const PRODUCT_UPLOAD_FOLDER = "ownashop/products";
 
 // Money is stored as an integer number of kobo (1 NGN = 100 kobo), matching
 // the subscription plans and Paystack's amount format.
@@ -76,3 +76,7 @@ export const PRODUCT_SORT_FIELDS = [
   "stock",
 ] as const;
 export type ProductSortField = (typeof PRODUCT_SORT_FIELDS)[number];
+
+// Assets uploaded before the Ownashop rename live under the old folder. Kept
+// so existing product images can still be validated and deleted.
+export const LEGACY_PRODUCT_UPLOAD_FOLDER = "ojahub/products";

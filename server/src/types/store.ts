@@ -27,7 +27,7 @@ export type StoreType = (typeof STORE_TYPES)[number];
 
 // Business-level assets (logo) live outside the product folder so the product
 // orphan sweep never deletes them.
-export const BUSINESS_UPLOAD_FOLDER = "ojahub/business";
+export const BUSINESS_UPLOAD_FOLDER = "ownashop/business";
 
 // A location with this many units or fewer is considered low on stock.
 export const DEFAULT_LOW_STOCK_THRESHOLD = 10;
@@ -37,3 +37,6 @@ export const MAX_LOW_STOCK_THRESHOLD = 1_000_000;
 // inside this window is worth alerting the owner about before it is gone.
 export const DEFAULT_LEAD_TIME_DAYS = 7;
 export const MAX_LEAD_TIME_DAYS = 365;
+
+// Assets uploaded before the Ownashop rename live under the old folder.
+export const LEGACY_BUSINESS_UPLOAD_FOLDER = "ojahub/business";

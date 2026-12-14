@@ -27,8 +27,8 @@ export default function Navbar({
     >
       <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
         <div className="flex items-center gap-4">
-          <Link to="/" aria-label="OjaHub home" className="lg:hidden">
-            <img src="/logo-only.svg" alt="OjaHub" className="h-8 w-auto dark:brightness-0 dark:invert" />
+          <Link to="/" aria-label="Ownashop home" className="lg:hidden">
+            <img src="/logo-only.svg" alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" />
           </Link>
           <div>
             <p className="text-body font-semibold text-mainBlack">

@@ -221,7 +221,7 @@ export default function OnboardingLayout() {
     <div className="container mx-auto p-4 flex flex-col">
       <nav className="flex justify-between items-center">
         <Link to="/">
-          <img src="/logo-green.svg" alt="ojahub logo" className="dark:brightness-0 dark:invert" />
+          <img src="/logo-green.svg" alt="ownashop logo" className="dark:brightness-0 dark:invert" />
         </Link>
         <Button
           type="button"

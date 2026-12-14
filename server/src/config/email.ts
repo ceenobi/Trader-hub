@@ -48,7 +48,7 @@ const sendViaBrevo = async (
 
     const payload: Record<string, any> = {
       sender: {
-        name: "OjaHub",
+        name: "Ownashop",
         email: env.EMAIL_OWNER || "cobimbachu@gmail.com",
       },
       to: recipients,

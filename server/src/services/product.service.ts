@@ -21,6 +21,7 @@ import {
   MAX_PRODUCT_VARIANTS,
   PRODUCT_CURRENCY,
   PRODUCT_STOCK_CONDITIONS,
+  LEGACY_PRODUCT_UPLOAD_FOLDER,
   PRODUCT_UPLOAD_FOLDER,
   type ProductCurrency,
   type ProductStockCondition,
@@ -260,7 +261,9 @@ export const deriveProductSummaries = (
 export const isProductImageOwnedByTenant = (
   publicId: string,
   tenantId: string,
-): boolean => publicId.startsWith(`${PRODUCT_UPLOAD_FOLDER}/${tenantId}/`);
+): boolean =>
+  publicId.startsWith(`${PRODUCT_UPLOAD_FOLDER}/${tenantId}/`) ||
+  publicId.startsWith(`${LEGACY_PRODUCT_UPLOAD_FOLDER}/${tenantId}/`);
 
 const validateProductImageSet = (
   images: ProductImage[],

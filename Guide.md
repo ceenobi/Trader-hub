@@ -94,8 +94,8 @@ Mongo adapter expects.
 
 ### Sessions and cookies
 
-- Better Auth's session cookie (`ojahub.session_token`), HTTP-only, `SameSite=Lax`, secure in
-  production, 24 hours with hourly refresh. The old `_ojahub` express-session cookie and the
+- Better Auth's session cookie (`ownashop.session_token`), HTTP-only, `SameSite=Lax`, secure in
+  production, 24 hours with hourly refresh. The old `_ownashop` express-session cookie and the
   `sessions` collection are no longer used.
 - `verifySession` reads the cookie through `auth.api.getSession` and fills `req.auth` plus the
   compatibility `req.session` fields (`userId`, `role`).
@@ -165,7 +165,7 @@ The provider is only registered when both values exist.
   hook creates the organization, owner `member` row, and `Tenant` if the user
   has no membership yet. Invited or returning users are left alone.
 - Same-email linking follows Better Auth's defaults: a Google account only links
-  to an existing OjaHub account when both emails are verified. Otherwise the
+  to an existing Ownashop account when both emails are verified. Otherwise the
   sign-in fails with "account not linked" instead of merging silently.
 - In development the Vite proxy forwards `/api/auth` to the API without
   stripping the prefix; production must expose `/api/auth` the same way.
@@ -486,8 +486,8 @@ delete endpoint responds `200` with `{ archived }`.
   ],
   "images": [
     {
-      "url": "https://res.cloudinary.com/.../ojahub/products/<tenant>/<draftId>/0.jpg",
-      "publicId": "ojahub/products/<tenant>/<draftId>/0",
+      "url": "https://res.cloudinary.com/.../ownashop/products/<tenant>/<draftId>/0.jpg",
+      "publicId": "ownashop/products/<tenant>/<draftId>/0",
       "position": 0
     }
   ]
@@ -522,7 +522,7 @@ and **Damaged** inputs, and saves them as two stock rows per store when damaged 
 editing no longer clears damaged counts.
 
 - `images` is optional, at most 5 entries, each with an HTTPS URL, a Cloudinary `publicId` in
-  `ojahub/products/<tenantId>/<draftId>/<index>` form, and an integer `position` from 0 to 4.
+  `ownashop/products/<tenantId>/<draftId>/<index>` form, and an integer `position` from 0 to 4.
   Raw base64 is no longer accepted here — upload first via `/v1/upload`.
 - The service confirms the submitted locations match the caller's tenant locations; incomplete,
   duplicate, or foreign locations are rejected with `400`. The created product carries the same
@@ -774,7 +774,7 @@ Mounted at `/v1/upload`. Routes use `customRateLimiter(5)` (5 requests per 15 mi
 
 `draftId` is an 8–64 character client-generated upload-session ID. From 1 to 5 files are
 accepted; each must be a JPEG, PNG, or WebP data URL of at most 5 MB. The `folder` is **not**
-accepted from the client: assets go to `ojahub/products/<tenantId>` with public IDs
+accepted from the client: assets go to `ownashop/products/<tenantId>` with public IDs
 `<draftId>/<index>`. Files are uploaded in parallel; if any fails, successful uploads are
 removed and the endpoint returns `502`.
 
@@ -791,7 +791,7 @@ back to `url`.
 ### DELETE `/v1/upload/delete`
 
 ```json
-{ "mediaIds": ["ojahub/products/<tenantId>/<draftId>/0"] }
+{ "mediaIds": ["ownashop/products/<tenantId>/<draftId>/0"] }
 ```
 
 Only public IDs inside the caller's tenant folder are deleted; others are reported as
@@ -1040,7 +1040,7 @@ sweep has not run. Expiry remains a soft prompt — writes are not blocked.
 
 **Middleware:** `verifyCronSecret` (same `x-cron-secret` header). Calls
 `startUploadCron()` from `src/jobs/uploadcron.ts`, which pages through Cloudinary assets under
-`ojahub/products/` and deletes any asset older than 24 hours that is not referenced by a
+`ownashop/products/` and deletes any asset older than 24 hours that is not referenced by a
 product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 
 ## Data models
@@ -1070,9 +1070,9 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 
 ## Sessions, rate limits, and configuration
 
-- Cookie: Better Auth's `ojahub.session_token`, HTTP-only, `sameSite: "lax"`, secure in
+- Cookie: Better Auth's `ownashop.session_token`, HTTP-only, `sameSite: "lax"`, secure in
   production, 24h with hourly refresh (`server/src/config/auth.ts`). Sessions live in the
-  `session` collection; the legacy `_ojahub` cookie and `sessions` collection have been removed.
+  `session` collection; the legacy `_ownashop` cookie and `sessions` collection have been removed.
 - `globalLimiter`: 600 requests / 15 min for `/v1` in production (10,000 in development).
   `attachAuthSession` resolves the session first, so authenticated requests are keyed by user
   and anonymous ones by client IP.
@@ -1182,7 +1182,7 @@ Routing performance:
 
 Onboarding:
 
-1. Progress is saved to `localStorage` under `ojahub:onboarding:progress`: current step,
+1. Progress is saved to `localStorage` under `ownashop:onboarding:progress`: current step,
    step-1/2 form draft, store ID, and the last Paystack checkout reference. A plain `/onboarding`
    visit redirects to the saved step; an explicit `?step=` in the URL wins. The legacy
    `sessionStorage` store ID is migrated on first read. Progress is cleared after a confirmed

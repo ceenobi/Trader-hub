@@ -163,7 +163,7 @@ export const deleteCache = async (key: string): Promise<boolean> => {
 };
 
 /**
- * Delete every OjaHub cache key (not the whole database - rate-limit counters
+ * Delete every Ownashop cache key (not the whole database - rate-limit counters
  * and any other Upstash data in this database are left alone). Use sparingly.
  */
 export const flushCache = async (): Promise<boolean> => {

@@ -1,13 +1,13 @@
 ## Project Overview
 
-OjaHub is a business tool for wholesale traders in Nigeria’s big open markets, places like Balogun,
+Ownashop is a business tool for wholesale traders in Nigeria’s big open markets, places like Balogun,
 Alaba and Ariaria. It helps them keep track of their goods, send bills to customers, collect payments
 safely, and know when they’re about to run out of stock.
 Most inventory and payment apps were built for Western shops. They assume fast internet, fixed prices,
 and customers who pay by card. A trader in Balogun works differently. The network is often bad in
 crowded markets. Deals happen over WhatsApp and Instagram. Prices change depending on who is
 buying and how much. Many customers buy on credit (“book me down”). And fake bank transfer alerts
-are a constant problem. OjaHub is designed around these realities.
+are a constant problem. Ownashop is designed around these realities.
 
 ## Goals
 
@@ -19,15 +19,15 @@ are a constant problem. OjaHub is designed around these realities.
   trust a screenshot.
 - 03 - Work even when the network is bad. Traders can record sales without a connection, and the
   data catches up later.
-- 04 - Grow by word of mouth. Every invoice a trader sends is quietly a small advert for OjaHub,
+- 04 - Grow by word of mouth. Every invoice a trader sends is quietly a small advert for Ownashop,
   which can attract other traders who see it
 
 ## How it works for the trader
 
 **Their own private space**
-Many businesses use OjaHub, but each trader only ever sees their own data. One trader can never see
+Many businesses use Ownashop, but each trader only ever sees their own data. One trader can never see
 another’s customers, stock or sales.
-**Paying for OjaHub**
+**Paying for Ownashop**
 Each trader account has one recurring subscription covering all of its stores:
 ₦5,000 monthly, ₦27,000 every six months, or ₦48,000 yearly. The yearly option
 is 20% off the monthly rate. Plans renew automatically. Access remains available
@@ -36,7 +36,7 @@ but can’t add or change anything until they renew.
 
 ## Stock in different places
 
-A trader might have a display shop in the market and a bigger warehouse somewhere else. OjaHub
+A trader might have a display shop in the market and a bigger warehouse somewhere else. Ownashop
 keeps the count for each location separately. When goods are moved, say from the warehouse to the
 shop, the move goes through three stages: requested, on the way, and received. The goods leave the
 warehouse’s count as soon as they’re sent, but only appear in the shop’s count once someone confirms
@@ -44,7 +44,7 @@ they’ve arrived. This prevents stock from “disappearing” or being counted 
 
 **Simple customer records**
 The trader adds a customer with just a name and phone number. If that customer pays only part of a bill
-or takes goods on credit, OjaHub keeps a running record of how much they owe, like a digital version of
+or takes goods on credit, Ownashop keeps a running record of how much they owe, like a digital version of
 the trader’s notebook.
 
 **Flexible pricing**
@@ -54,7 +54,7 @@ automatically. Prices can also drop based on quantity: 1 to 5 units might cost �
 more drops to ₦8,500 each.
 
 **Smart low-stock warnings**
-Instead of the trader setting a fixed “warn me when I have 10 left” number, OjaHub watches how fast
+Instead of the trader setting a fixed “warn me when I have 10 left” number, Ownashop watches how fast
 each item is selling. If something starts selling faster, it estimates when it will run out. If there isn’t
 enough left to last until a new delivery could arrive, it sends the trader an email message.
 
@@ -66,7 +66,7 @@ enough left to last until a new delivery could arrive, it sends the trader an em
   price, and any balance they still owe from before.
 - 03 - To pay by transfer, the page shows a bank account number created just for that bill. The
   customer transfers from their normal banking app. They can also pay by card.
-- 04 - When the money lands, OjaHub knows straight away because the payment provider tells it
+- 04 - When the money lands, Ownashop knows straight away because the payment provider tells it
   directly. The bill is marked as paid, the stock count goes down, and the trader gets a notification
 
 **The key idea**

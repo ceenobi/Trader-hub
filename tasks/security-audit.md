@@ -1,4 +1,4 @@
-# Security audit — OjaHub API + client (2026-12-09)
+# Security audit — Ownashop API + client (2026-12-09)
 
 Skill: `security-and-hardening` (addyosmani/agent-skills). Snyk flagged the skill
 as **medium risk / 1 issue** at install time; the skill content itself only

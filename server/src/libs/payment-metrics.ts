@@ -5,7 +5,7 @@ export type PaymentRange = (typeof PAYMENT_RANGES)[number];
 const DAY_MS = 86_400_000;
 
 /**
- * Oja Hub currently trades in Nigeria only, and West Africa Time never changes
+ * Ownashop currently trades in Nigeria only, and West Africa Time never changes
  * for daylight saving, so a fixed offset is exact. Keep this as the single
  * place to change when a tenant timezone becomes configurable.
  */

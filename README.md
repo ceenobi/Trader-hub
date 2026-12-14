@@ -1,6 +1,6 @@
-# OjaHub
+# Ownashop
 
-OjaHub is a business platform for wholesale traders: inventory, stock transfers
+Ownashop is a business platform for wholesale traders: inventory, stock transfers
 between shops and warehouses, customers, invoicing and subscriptions in one
 place. The API is an Express 5 service on MongoDB; the client is a React
 Router + Vite single-page app.

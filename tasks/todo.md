@@ -740,7 +740,7 @@ stay deferred.
 ## Upstash Redis rate limiting (2026-12-10)
 
 - [x] Upstash MCP + skills installed for OpenCode (global config).
-- [x] Upstash Redis database `ojahub` created in eu-west-2 (`enhanced-penguin-252041.upstash.io`).
+- [x] Upstash Redis database `ownashop` created in eu-west-2 (`enhanced-penguin-252041.upstash.io`).
 - [x] Lua increment script verified against the real database via the Upstash MCP.
 - [x] `@upstash/redis` installed; `UpstashRateLimitStore` implements the express-rate-limit Store.
 - [x] Middleware prefers Upstash when `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` exist, else MongoDB.
@@ -759,7 +759,7 @@ stay deferred.
   `automaticDeserialization: false`).
 - [x] Cache keys are tenant+role scoped (`:t:<tenantId>:<role>`) to prevent cross-tenant leaks;
   `cacheMiddleware` must be mounted after `requireTenant`.
-- [x] `flushCache` now SCANs and deletes only `ojahub:v1:*` keys.
+- [x] `flushCache` now SCANs and deletes only `ownashop:v1:*` keys.
 - [x] Wired `GET /v1/stores` (namespace `stores`) and `GET /v1/products` (`products`) at 60s.
 - [x] Generation bumps on every store writer and on product writes, transfers, adjustments,
   counts, and invoice issue/void.
@@ -839,7 +839,7 @@ Server first; the client page comes later.
 
 ### Notes
 
-- Manual confirmation stays the existing audited "Record a payment" action; OjaHub
+- Manual confirmation stays the existing audited "Record a payment" action; Ownashop
   never marks an invoice paid from a screenshot.
 - Paystack account-name resolution was not added (it needs a bank-code list UI);
   it is the next refinement.
@@ -1022,7 +1022,7 @@ All five recommendations from the route-tree review, verified in the running app
 - [x] `SeoMeta.noindex` renders `<meta name="robots" content="noindex">`; both 404 routes use it.
 - [x] ErrorBoundary still handles thrown errors; the catch-all handles unknown URLs only.
 - [x] Verified in the browser: `/this-page-does-not-exist` shows the standalone page (title
-  "Page not found | Oja Hub", noindex present); `/dashboard/typo-page` keeps the sidebar and
+  "Page not found | Ownashop", noindex present); `/dashboard/typo-page` keeps the sidebar and
   offers "Back to dashboard".
 - [x] Client typecheck, lint, build pass.
 
@@ -1036,7 +1036,7 @@ All five recommendations from the route-tree review, verified in the running app
 
 ## Help and support page from Figma (2026-12-12)
 
-Figma node `2780:21157` (file `kiXkjpWbSdNvMVaAw7Qxu3`), adapted to OjaHub (DM Sans/hex values
+Figma node `2780:21157` (file `kiXkjpWbSdNvMVaAw7Qxu3`), adapted to Ownashop (DM Sans/hex values
 mapped to the project's fonts and tokens).
 
 - [x] `/dashboard/help` with header, search, topic accordions, support card, and privacy link.
@@ -1232,7 +1232,7 @@ All six gaps from the notification audit.
 
 # UI makeover - warm-professional (started 2026-12-12)
 
-Owner-approved direction: keep OjaHub's warm green/cream character, tighten it into a polished enterprise system. Public landing page is out of scope (future date).
+Owner-approved direction: keep Ownashop's warm green/cream character, tighten it into a polished enterprise system. Public landing page is out of scope (future date).
 
 ## Phase 0 - Evidence & inventory
 
@@ -1327,7 +1327,7 @@ Owner-approved direction: keep OjaHub's warm green/cream character, tighten it i
 
 - [x] Warm dark palette for semantic and product tokens in `.dark`; brand greens keep their identity.
 - [x] Solid `bg-white` surfaces migrated to `bg-card` (176 across 47 files); timeline rings to `ring-card`.
-- [x] Theme provider and navbar toggle, persisted in `localStorage` (`ojahub-theme`) with a pre-paint script in `index.html`.
+- [x] Theme provider and navbar toggle, persisted in `localStorage` (`ownashop-theme`) with a pre-paint script in `index.html`.
 - [x] `StatBlock` tones get dark variants.
 - [x] Verified in the browser: `.dark` flips body `#101612`, text `#e9eeea`, borders `#2b3830`, cards `#161e19`, and the choice persists.
 - [x] Remaining dark polish: nav chips (sidebar, drawer, mobile nav, notifications), logo contrast via a dark filter, and the public invoice page's `prefers-color-scheme` styles (print stays light).
@@ -1476,7 +1476,7 @@ Two separate bugs, both only on the variant path:
 - [x] `GET /v1/auth/sessions`, `DELETE /v1/auth/sessions/:sessionId` (token resolved server-side,
       never returned), `POST /v1/auth/sessions/revoke-others`; account page lists devices with
       "This device" and Revoke, plus sign out other devices.
-- [x] Better Auth `twoFactor` plugin (TOTP, issuer OjaHub) with `2fa/enable|confirm|disable|
+- [x] Better Auth `twoFactor` plugin (TOTP, issuer Ownashop) with `2fa/enable|confirm|disable|
       verify-login` endpoints. The account page shows status, a setup flow (password -> secret +
       backup codes -> 6-digit confirm), and disable with password.
 - [x] Login handles `twoFactorRedirect`: the pending cookie is forwarded and the page asks for the
@@ -1547,3 +1547,28 @@ Two separate bugs, both only on the variant path:
 - [x] Backup-code fallback on the same screen (`/2fa/verify-backup`, validated as a backup code,
       not a 6-digit TOTP).
 - [x] Server typecheck + 96/96 tests; client typecheck, lint, build pass.
+- [x] Google sign-in works in production (verified by the owner). Fixed the post-callback redirect: a relative callbackURL resolved against the API origin, so `signInWithGoogle` now sends an absolute client URL (`a34e930`).
+
+## Rename OjaHub -> Ownashop (2026-12-14)
+
+- [x] Renamed product, business, and technical identifiers across 56 files (152 occurrences):
+      UI copy, SEO titles, emails and PDF receipts, the public invoice page, docs, the cookie
+      prefix (`ownashop.session_token`), cache keys (`ownashop:v1:`), Cloudinary folders, the
+      PostHog app name, and the client package name (lockfile regenerated).
+- [x] Kept legacy Cloudinary prefixes (`ojahub/products`, `ojahub/business`) accepted for
+      validation and deletion, so existing images are not orphaned.
+- [x] Server typecheck + 96/96 tests; client typecheck, lint, build pass; the browser shows
+      "Ownashop Trader".
+
+### Deliberately not renamed
+
+- `DB_NAME` in `server/.env` (the live Atlas database is still named `ojahub`): renaming a
+  database is a data migration, not a text change.
+- `.agents/memory/` history and generated Playwright snapshots.
+- The GitHub repository name (`Trader-hub`).
+
+### Consequences
+
+- The cookie prefix changed, so every existing session is signed out once.
+- The Redis cache starts cold under the new prefix (harmless).
+- New uploads go to `ownashop/...`; old assets keep their stored public ids.

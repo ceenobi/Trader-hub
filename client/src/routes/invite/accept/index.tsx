@@ -43,8 +43,8 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border/70 bg-card/80 backdrop-blur">
         <div className="container mx-auto flex h-16 items-center px-4">
-          <Link to="/" aria-label="OjaHub home">
-            <img src="/logo-green.svg" alt="OjaHub" className="h-8 w-auto dark:brightness-0 dark:invert" />
+          <Link to="/" aria-label="Ownashop home">
+            <img src="/logo-green.svg" alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" />
           </Link>
         </div>
       </header>
@@ -147,7 +147,7 @@ export default function AcceptInvitePage() {
               className="h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
               to="/"
             >
-              Go to OjaHub
+              Go to Ownashop
             </ButtonLink>
           }
         />
@@ -267,7 +267,7 @@ export default function AcceptInvitePage() {
           ) : (
             <>
               <p className="text-sm leading-6 text-softGray">
-                An OjaHub account already exists for {invite.email}.{" "}
+                An Ownashop account already exists for {invite.email}.{" "}
                 {signedInAsSomeoneElse
                   ? `You’re currently signed in as ${session!.email}. Log in with the invited email to accept.`
                   : "Log in with that email to accept the invitation."}

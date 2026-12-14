@@ -143,7 +143,7 @@ The server owns pricing and totals; the client never posts a total it computed.
 - Previous balance owed for this customer (by phone), labelled clearly so it
   is not confused with this bill.
 - Pay controls: the one-time account number with copy-to-clipboard, or card.
-- Anti-scam note: "Pay only to the account shown here. OjaHub confirms it
+- Anti-scam note: "Pay only to the account shown here. Ownashop confirms it
   automatically."
 - The trader's business phone and a WhatsApp contact link for disputes. The
   customer's own phone is masked.
@@ -241,7 +241,7 @@ never applied.
   page. The previous balance is shown only because the link is the customer's
   own bill; label it and consider masking the phone.
 - Never log tokens, account numbers, or full customer phone numbers.
-- Checkout/card data never touches OjaHub servers; the provider hosts it.
+- Checkout/card data never touches Ownashop servers; the provider hosts it.
 - Export/delete: customers and invoices must be included in the existing
   account export and tenant deletion.
 
@@ -271,7 +271,7 @@ Phase 1 (must have):
 2. Copy account number, bank name, and amount in one tap.
 3. Automatic confirmation and a receipt page (emailed when the customer has an
    email, always available on the page).
-4. "Powered by OjaHub" footer (word-of-mouth goal) without collecting customer
+4. "Powered by Ownashop" footer (word-of-mouth goal) without collecting customer
    data.
 5. WhatsApp share from the trader side with a short link.
 6. Card payment option alongside the transfer account.

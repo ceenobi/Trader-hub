@@ -18,7 +18,7 @@ export interface SeoHandle {
 
 type SeoProps = SeoMeta;
 
-const SITE_NAME = "Oja Hub";
+const SITE_NAME = "Ownashop";
 
 export function Seo({ title, description, image, url, noindex }: SeoProps) {
   const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;

@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 
 export type Theme = "light" | "dark" | "system";
 
-export const THEME_STORAGE_KEY = "ojahub-theme";
+export const THEME_STORAGE_KEY = "ownashop-theme";
 
 export const isTheme = (value: string | null): value is Theme =>
   value === "light" || value === "dark" || value === "system";

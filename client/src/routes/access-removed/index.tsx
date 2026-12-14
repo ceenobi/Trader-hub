@@ -28,8 +28,8 @@ export default function AccessRemovedPage() {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border/70 bg-card/80">
         <div className="container mx-auto flex h-16 items-center px-4">
-          <Link to="/" aria-label="OjaHub home">
-            <img src="/logo-green.svg" alt="OjaHub" className="h-8 w-auto dark:brightness-0 dark:invert" />
+          <Link to="/" aria-label="Ownashop home">
+            <img src="/logo-green.svg" alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" />
           </Link>
         </div>
       </header>

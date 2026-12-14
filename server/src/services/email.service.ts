@@ -49,7 +49,7 @@ export class EmailService {
   }): Promise<{ success: boolean; queued: boolean }> {
     const greeting = user.name;
     const htmlBody = verifyAccountTemplate(otp, link, greeting);
-    await queueEmail(user.email, "Verify your OjaHub account", htmlBody);
+    await queueEmail(user.email, "Verify your Ownashop account", htmlBody);
     return { success: true, queued: true };
   }
 
@@ -62,7 +62,7 @@ export class EmailService {
   }): Promise<{ success: boolean; queued: boolean }> {
     const greeting = user.name
     const htmlBody = resetPasswordTemplate(resetLink, greeting);
-    await queueEmail(user.email, "Reset your OjaHub password", htmlBody);
+    await queueEmail(user.email, "Reset your Ownashop password", htmlBody);
     return { success: true, queued: true };
   }
 
@@ -75,7 +75,7 @@ export class EmailService {
   }): Promise<{ success: boolean; queued: boolean }> {
     const loginLink = `${env.CLIENT_URL}/auth/login`;
     const htmlBody = accountExistsTemplate(loginLink, name);
-    await queueEmail(email, "You already have an OjaHub account", htmlBody);
+    await queueEmail(email, "You already have an Ownashop account", htmlBody);
     return { success: true, queued: true };
   }
 
@@ -100,7 +100,7 @@ export class EmailService {
     );
     await queueEmail(
       email,
-      `Join ${tenantName} on OjaHub`,
+      `Join ${tenantName} on Ownashop`,
       htmlBody,
     );
     return { success: true, queued: true };
@@ -200,7 +200,7 @@ export class EmailService {
     const billingLink = `${env.CLIENT_URL}/onboarding?step=4`;
     await queueEmail(
       to,
-      "Your OjaHub trial is ending",
+      "Your Ownashop trial is ending",
       trialEndingTemplate(daysLeft, planName, billingLink),
     );
     return { success: true, queued: true };
@@ -213,7 +213,7 @@ export class EmailService {
   }): Promise<{ success: boolean; queued: boolean }> {
     await queueEmail(
       to,
-      "Your OjaHub trial has ended",
+      "Your Ownashop trial has ended",
       trialEndedTemplate(`${env.CLIENT_URL}/onboarding?step=4`),
     );
     return { success: true, queued: true };
@@ -231,8 +231,8 @@ export class EmailService {
     await queueEmail(
       to,
       attempt <= 1
-        ? "We couldn't renew your OjaHub plan"
-        : "Your OjaHub payment is still pending",
+        ? "We couldn't renew your Ownashop plan"
+        : "Your Ownashop payment is still pending",
       dunningTemplate(attempt, planName, `${env.CLIENT_URL}/onboarding?step=4`),
     );
     return { success: true, queued: true };

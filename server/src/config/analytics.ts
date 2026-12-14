@@ -32,7 +32,7 @@ export const captureServerEvent = (
     event,
     properties: {
       ...properties,
-      app: "ojahub-server",
+      app: "ownashop-server",
       environment: env.NODE_ENV,
     },
   });

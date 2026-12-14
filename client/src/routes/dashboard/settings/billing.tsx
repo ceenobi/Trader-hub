@@ -193,7 +193,7 @@ export default function BillingSettings() {
         <div>
           <h2 className="font-semibold text-mainBlack">Billing history</h2>
           <p className="mt-1 text-body text-softGray">
-            Every payment made towards your OjaHub subscription.
+            Every payment made towards your Ownashop subscription.
           </p>
         </div>
 

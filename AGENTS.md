@@ -188,7 +188,7 @@ request → research (if unknowns) → plan → HUMAN GATE → build → review
 
 - Run the server from `server/` (`cd server && npm run dev`) so dotenv loads `server/.env`. The default port is `3800`; `PORT` overrides it.
 - Required environment variables in `src/config/keys.ts`: `MONGO_URI`, `NODE_ENV`, `DB_NAME`, `INVOICE_TOKEN_SECRET`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_MONTHLY`, `PAYSTACK_PLAN_SIX_MONTHS`, and `PAYSTACK_PLAN_ANNUAL`. `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EMAIL_OWNER`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `PUBLIC_API_URL`, and `CLOUDINARY_*` are optional according to that file. Keep real values out of source control.
-- Auth runs on Better Auth (`server/src/config/auth.ts`, handler at `/api/auth`): the session cookie is `ojahub.session_token`, HTTP-only and same-site lax, secure in production, 24 hours with hourly refresh. `member` rows hold tenant roles; `Tenant` remains the business profile.
+- Auth runs on Better Auth (`server/src/config/auth.ts`, handler at `/api/auth`): the session cookie is `ownashop.session_token`, HTTP-only and same-site lax, secure in production, 24 hours with hourly refresh. `member` rows hold tenant roles; `Tenant` remains the business profile.
 - There is no server build script. `npm test` runs the focused server unit tests (subscription, product, product-list, product-variants, stock-transfer, upload, payment-initialization, trial, password); broader automated coverage is still thin. The server TypeScript check is `npx tsc --noEmit -p src/tsconfig.json`. CI in `.github/workflows/ci.yml` runs that check plus tests, client lint, and client build. Both jobs install with `npm ci --ignore-scripts`; the server then runs `npm rebuild bcrypt esbuild` so only allow-listed install scripts execute.
 
 ## Security and privacy
@@ -211,9 +211,9 @@ Currently cached (60s, generation-invalidated):
 Rules:
 
 - Only `GET` responses with status `< 400` are cached; responses carry `x-cache: HIT|MISS`.
-- Key = `ojahub:v1:<baseUrl><path>[:<sorted-query>]:t:<tenantId>:<role>[:v<generation>]`. **The tenant scope is mandatory** - mount `cacheMiddleware` after `requireTenant` so one trader can never receive another's cached response.
+- Key = `ownashop:v1:<baseUrl><path>[:<sorted-query>]:t:<tenantId>:<role>[:v<generation>]`. **The tenant scope is mandatory** - mount `cacheMiddleware` after `requireTenant` so one trader can never receive another's cached response.
 - TTL is in seconds (`cacheMiddleware` defaults to 60s, `setCache` to 1 hour).
-- Use `{ listNamespace }` for parameterized lists and call `bumpListGeneration(ns)` on every write path so the whole family invalidates. Generation keys are `ojahub:v1:gen:<ns>` (30-day TTL, 10s in-process cache).
-- For exact detail keys, call `deleteCache(generateCacheKey(req))` on writes. `flushCache()` deletes only the `ojahub:v1:` keys (SCAN + DEL), never the whole Redis database.
+- Use `{ listNamespace }` for parameterized lists and call `bumpListGeneration(ns)` on every write path so the whole family invalidates. Generation keys are `ownashop:v1:gen:<ns>` (30-day TTL, 10s in-process cache).
+- For exact detail keys, call `deleteCache(generateCacheKey(req))` on writes. `flushCache()` deletes only the `ownashop:v1:` keys (SCAN + DEL), never the whole Redis database.
 - Do not cache money or personal detail endpoints (`/v1/customers`, `/v1/invoices`, `/v1/auth/*`) until their cross-collection invalidation is designed; short TTLs are not a substitute for correctness.
 - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are optional; caching is skipped when they are absent (and rate limits fall back to MongoDB). Errors are logged as warnings and requests proceed uncached.

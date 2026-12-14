@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const COOKIE_NAME = "sbarOjahub";
+const COOKIE_NAME = "sbarOwnashop";
 
 function getCookie(name: string): string | null {
 	if (typeof document === "undefined") return null;

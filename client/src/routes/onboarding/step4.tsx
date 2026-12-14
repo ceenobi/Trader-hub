@@ -170,7 +170,7 @@ export default function Step4({
           className="mt-6 rounded-lg bg-amber-50 p-4 text-body text-amber-800"
           role="status"
         >
-          Your free trial has ended. Choose a plan to keep using OjaHub.
+          Your free trial has ended. Choose a plan to keep using Ownashop.
         </p>
       )}
       {hasPaidPlan && (

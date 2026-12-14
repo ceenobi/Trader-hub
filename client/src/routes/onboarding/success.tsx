@@ -354,7 +354,7 @@ export default function OnboardingSuccess() {
         <p className="mt-5 max-w-lg text-sm leading-6 text-softGray">
           {willRenew
             ? "Your subscription renews automatically at the end of each billing period."
-            : "Your subscription will not renew automatically. You can keep using OjaHub until the end of your paid period."}
+            : "Your subscription will not renew automatically. You can keep using Ownashop until the end of your paid period."}
         </p>
       )}
 

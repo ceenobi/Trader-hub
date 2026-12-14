@@ -27,7 +27,7 @@ const layout = (title: string, content: string, headExtra = ""): string => `<!do
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 ${headExtra}
-<title>${escapeHtml(title)} | OjaHub</title>
+<title>${escapeHtml(title)} | Ownashop</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -144,7 +144,7 @@ ${headExtra}
 </head>
 <body>
   ${content}
-  <p class="foot">Powered by OjaHub · Trade with ease</p>
+  <p class="foot">Powered by Ownashop · Trade with ease</p>
 </body>
 </html>`;
 
@@ -256,7 +256,7 @@ export const renderInvoicePage = (
                 ? `<div class="notice">A payment for this bill is being confirmed. This page updates when it lands.</div>`
                 : ""
             }
-            <div class="notice">Pay only through the checkout opened by this page. OjaHub confirms transfers automatically, so no screenshot is needed.</div>`
+            <div class="notice">Pay only through the checkout opened by this page. Ownashop confirms transfers automatically, so no screenshot is needed.</div>`
           : `<div class="notice">This bill is not open for payment right now.</div>`;
 
   const bank = invoice.business.bankAccount;

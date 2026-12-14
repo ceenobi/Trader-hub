@@ -1,4 +1,4 @@
-# Deploying OjaHub
+# Deploying Ownashop
 
 The API runs on **Render** (long-running Express server: SSE, cron endpoints, Paystack
 webhooks), the client on **Vercel** (static SPA), and MongoDB stays on **Atlas**.

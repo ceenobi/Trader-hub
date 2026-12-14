@@ -1834,7 +1834,7 @@ export default function ProductForm({
                 <p className="mt-3 text-sm leading-6 text-white/90">
                   {isEditing
                     ? "Your changes will update this product and its stock across your locations."
-                    : "It’s ready to sell straight away. Prices fill in on invoices and OjaHub starts watching how fast it sells."}
+                    : "It’s ready to sell straight away. Prices fill in on invoices and Ownashop starts watching how fast it sells."}
                 </p>
               </section>
 

@@ -1,4 +1,4 @@
-# Schedules OjaHub's cron endpoints on the Render API.
+# Schedules Ownashop's cron endpoints on the Render API.
 #
 # Needs one repository secret (Settings -> Secrets and variables -> Actions):
 #   CRON_SECRET  same value as the Render environment variable

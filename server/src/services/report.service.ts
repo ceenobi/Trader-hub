@@ -145,7 +145,7 @@ export const exportReportCsvService = async ({
       )
       .lean();
     return {
-      filename: `ojahub-invoices-${range}-${new Date().toISOString().slice(0, 10)}.csv`,
+      filename: `ownashop-invoices-${range}-${new Date().toISOString().slice(0, 10)}.csv`,
       csv: toCsv(
         [
           "Invoice",
@@ -207,7 +207,7 @@ export const exportReportCsvService = async ({
     },
   ]);
   return {
-    filename: `ojahub-payments-${range}-${new Date().toISOString().slice(0, 10)}.csv`,
+    filename: `ownashop-payments-${range}-${new Date().toISOString().slice(0, 10)}.csv`,
     csv: toCsv(
       [
         "Reference",

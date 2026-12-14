@@ -80,7 +80,7 @@ const sendReceiptEmail = async (
     );
     await EmailService.sendReceiptEmail({
       to,
-      businessName: store?.businessName ?? "OjaHub business",
+      businessName: store?.businessName ?? "Ownashop business",
       customerName: invoice.customerSnapshot.name,
       invoiceNumber: invoice.number,
       amountKobo,
@@ -313,7 +313,7 @@ export const getPublicInvoiceService = async (token: string) => {
     status: invoice.status,
     payable: isPayable(invoice.status) && invoice.balanceKobo > 0,
     business: {
-      name: store?.businessName ?? "OjaHub business",
+      name: store?.businessName ?? "Ownashop business",
       location: store?.store.location ?? "",
       address: store?.address ?? "",
       phone: contact.phone ?? null,

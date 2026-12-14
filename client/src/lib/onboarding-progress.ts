@@ -1,7 +1,7 @@
 import type { StoreCategory, StoreLocationType } from "@/types";
 
-const PROGRESS_KEY = "ojahub:onboarding:progress";
-const LEGACY_STORE_KEY = "ojahub:onboarding:storeId";
+const PROGRESS_KEY = "ownashop:onboarding:progress";
+const LEGACY_STORE_KEY = "ownashop:onboarding:storeId";
 
 export type OnboardingStep = 1 | 2 | 3 | 4;
 

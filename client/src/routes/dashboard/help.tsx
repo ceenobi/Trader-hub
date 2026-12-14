@@ -115,12 +115,12 @@ const topics: HelpTopic[] = [
       {
         question: "How do I know a payment alert is real?",
         answer:
-          "Only trust what OjaHub shows as received. A bank-alert text or transfer screenshot is not proof; OjaHub records online money only when Paystack confirms it, or when your team records cash or a bank transfer it has actually seen.",
+          "Only trust what Ownashop shows as received. A bank-alert text or transfer screenshot is not proof; Ownashop records online money only when Paystack confirms it, or when your team records cash or a bank transfer it has actually seen.",
       },
       {
         question: "Can the same payment be counted twice?",
         answer:
-          "No. Paystack can retry the same notification, but OjaHub claims each payment once, so a repeated alert cannot credit an invoice twice.",
+          "No. Paystack can retry the same notification, but Ownashop claims each payment once, so a repeated alert cannot credit an invoice twice.",
       },
       {
         question: "How do I record cash or a manual payment?",
@@ -160,7 +160,7 @@ const topics: HelpTopic[] = [
       {
         question: "Why don’t I see a run-out estimate?",
         answer:
-          "An estimate needs at least 7 days of history and 3 units sold. With less than that, OjaHub says so instead of guessing. When it does estimate, days are rounded down so you are warned early.",
+          "An estimate needs at least 7 days of history and 3 units sold. With less than that, Ownashop says so instead of guessing. When it does estimate, days are rounded down so you are warned early.",
       },
       {
         question: "What are “Rebalance stock” suggestions?",
@@ -321,7 +321,7 @@ export default function HelpAndSupport() {
   return (
     <div className="container mx-auto px-4 pb-8">
       <header className="mx-auto max-w-3xl">
-        <p className="text-sm font-medium text-softGray">OjaHub</p>
+        <p className="text-sm font-medium text-softGray">Ownashop</p>
         <h1 className="mt-1 text-2xl font-semibold text-mainBlack lg:text-3xl">
           Help and support
         </h1>
@@ -452,7 +452,7 @@ export default function HelpAndSupport() {
           <div className="grid gap-3 sm:grid-cols-2">
             <a
               className="flex items-center gap-3 rounded-3xl bg-brand-forest p-5 text-white transition-colors hover:bg-brand-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
-              href={`mailto:${SUPPORT_EMAIL}?subject=OjaHub%20support`}
+              href={`mailto:${SUPPORT_EMAIL}?subject=Ownashop%20support`}
             >
               <Mail aria-hidden="true" className="size-6 shrink-0" />
               <span className="min-w-0">

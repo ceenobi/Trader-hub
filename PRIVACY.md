@@ -1,6 +1,6 @@
 # Privacy and data retention
 
-This document states how OjaHub handles personal data and how long it is kept.
+This document states how Ownashop handles personal data and how long it is kept.
 It is a product policy, not legal advice; have a lawyer review it before launch.
 
 ## What we collect
@@ -65,4 +65,4 @@ service.
 
 ## Contact
 
-For privacy requests, contact the address published on the OjaHub website.
+For privacy requests, contact the address published on the Ownashop website.

@@ -200,7 +200,7 @@ export const setPayoutAccountService = async (
   return { success: true, payoutAccount: tenant.payoutAccount ?? null };
 };
 
-const BANKS_CACHE_KEY = "ojahub:v1:paystack:banks:NGN";
+const BANKS_CACHE_KEY = "ownashop:v1:paystack:banks:NGN";
 const BANKS_CACHE_SECONDS = 24 * 3600;
 
 /** Paystack's list repeats some codes; a select needs one option per code. */

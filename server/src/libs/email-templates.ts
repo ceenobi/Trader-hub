@@ -31,7 +31,7 @@ const baseLayout = (
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>${safeTitle} | OjaHub</title>
+    <title>${safeTitle} | Ownashop</title>
   </head>
   <body style="margin:0;padding:0;background-color:#f3f5f8;color:#182230;font-family:Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f3f5f8;">
@@ -94,7 +94,7 @@ const baseLayout = (
             </tr>
             <tr>
               <td style="padding:20px 40px;background-color:#f8fafc;border-top:1px solid #edf0f4;">
-                <p style="margin:0;font-size:12px;line-height:19px;color:#667085;">© ${currentYear} OjaHub. All rights reserved.</p>
+                <p style="margin:0;font-size:12px;line-height:19px;color:#667085;">© ${currentYear} Ownashop. All rights reserved.</p>
                 <p style="margin:5px 0 0;font-size:12px;line-height:19px;color:#98a2b3;">A simpler way to manage your business.</p>
               </td>
             </tr>
@@ -113,9 +113,9 @@ export const verifyAccountTemplate = (
 ) =>
   baseLayout(
     "Verify your email",
-    `Welcome to OjaHub${name ? `, ${escapeHtml(name)}` : ""}.`,
-    `<p style="margin:0;">We’re glad you’re here. Confirm your email address to activate your OjaHub account.</p>
-      <p style="margin:16px 0 0;">Enter this verification code in OjaHub:</p>`,
+    `Welcome to Ownashop${name ? `, ${escapeHtml(name)}` : ""}.`,
+    `<p style="margin:0;">We’re glad you’re here. Confirm your email address to activate your Ownashop account.</p>
+      <p style="margin:16px 0 0;">Enter this verification code in Ownashop:</p>`,
     actionLink,
     "Verify email",
     "This code expires in 15 minutes. For your security, don’t share it with anyone.",
@@ -125,8 +125,8 @@ export const verifyAccountTemplate = (
 export const resetPasswordTemplate = (resetLink: string, name?: string) =>
   baseLayout(
     "Reset your password",
-    `Welcome back to OjaHub${name ? `, ${escapeHtml(name)}` : ""}.`,
-    `<p style="margin:0;">We received a request to reset the password for your OjaHub account. Use the button below to choose a new password.</p>
+    `Welcome back to Ownashop${name ? `, ${escapeHtml(name)}` : ""}.`,
+    `<p style="margin:0;">We received a request to reset the password for your Ownashop account. Use the button below to choose a new password.</p>
       <p style="margin:16px 0 0;">If you didn’t request a reset, you can ignore this message. Your password won’t change.</p>`,
     resetLink,
     "Reset password",
@@ -137,10 +137,10 @@ export const accountExistsTemplate = (loginLink: string, name?: string) =>
   baseLayout(
     "You already have an account",
     `Hello${name ? `, ${escapeHtml(name)}` : ""}.`,
-    `<p style="margin:0;">Someone tried to create an OjaHub account with these details, but an account already exists.</p>
+    `<p style="margin:0;">Someone tried to create an Ownashop account with these details, but an account already exists.</p>
       <p style="margin:16px 0 0;">If this was you, log in to continue. If you forgot your password, choose “Forgot password” on the login page.</p>`,
     loginLink,
-    "Log in to OjaHub",
+    "Log in to Ownashop",
     "If you didn’t try to create an account, you can safely ignore this email.",
   );
 
@@ -154,8 +154,8 @@ export const tenantInviteTemplate = (
   return baseLayout(
     "You’re invited to join a team",
     "Hello,",
-    `<p style="margin:0;"><strong>${escapeHtml(inviterName)}</strong> invited you to join <strong>${escapeHtml(tenantName)}</strong> on OjaHub as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
-      <p style="margin:16px 0 0;">Accept the invitation to work with your team. If you don’t have an OjaHub account yet, you’ll create one in the same step.</p>`,
+    `<p style="margin:0;"><strong>${escapeHtml(inviterName)}</strong> invited you to join <strong>${escapeHtml(tenantName)}</strong> on Ownashop as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
+      <p style="margin:16px 0 0;">Accept the invitation to work with your team. If you don’t have an Ownashop account yet, you’ll create one in the same step.</p>`,
     inviteLink,
     "Accept invitation",
     "This invitation expires in 7 days. If you weren’t expecting it, you can ignore this email.",
@@ -275,7 +275,7 @@ export const trialEndingTemplate = (
   baseLayout(
     "Your free trial is ending",
     "Hello,",
-    `<p style="margin:0;">Your OjaHub free trial on the <strong>${escapeHtml(planName)}</strong> plan ends in <strong>${daysLeft} day${daysLeft === 1 ? "" : "s"}</strong>.</p>
+    `<p style="margin:0;">Your Ownashop free trial on the <strong>${escapeHtml(planName)}</strong> plan ends in <strong>${daysLeft} day${daysLeft === 1 ? "" : "s"}</strong>.</p>
       <p style="margin:16px 0 0;">Choose a plan to keep adding products, customers, and invoices without interruption. Your data stays safe either way.</p>`,
     billingLink,
     "Choose a plan",
@@ -286,7 +286,7 @@ export const trialEndedTemplate = (billingLink: string) =>
   baseLayout(
     "Your free trial has ended",
     "Hello,",
-    `<p style="margin:0;">Your OjaHub trial is over. You can still view your products, customers, and invoices, but you cannot add or change anything until you choose a plan.</p>`,
+    `<p style="margin:0;">Your Ownashop trial is over. You can still view your products, customers, and invoices, but you cannot add or change anything until you choose a plan.</p>`,
     billingLink,
     "Choose a plan",
   );
@@ -299,9 +299,9 @@ export const dunningTemplate = (
   baseLayout(
     attempt <= 1
       ? "We couldn't renew your plan"
-      : "Your OjaHub payment is still pending",
+      : "Your Ownashop payment is still pending",
     "Hello,",
-    `<p style="margin:0;">The payment for your OjaHub <strong>${escapeHtml(planName)}</strong> plan did not go through${attempt > 1 ? " again" : ""}.</p>
+    `<p style="margin:0;">The payment for your Ownashop <strong>${escapeHtml(planName)}</strong> plan did not go through${attempt > 1 ? " again" : ""}.</p>
       <p style="margin:16px 0 0;">Update your payment method to keep adding and changing stock. Nothing has been deleted - your data is safe.</p>`,
     billingLink,
     "Update payment",

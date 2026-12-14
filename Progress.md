@@ -1,8 +1,8 @@
-# OjaHub Progress
+# Ownashop Progress
 
 Updated: 2026-12-09
 
-OjaHub is a business platform for wholesale traders. The product requirements are
+Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
 
 ## Implemented

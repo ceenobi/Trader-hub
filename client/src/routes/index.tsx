@@ -60,7 +60,7 @@ const routes: RouteObject[] = [
               seo: {
                 title: "Create an account",
                 description:
-                  "Create your account and start managing your business with OjaHub.",
+                  "Create your account and start managing your business with Ownashop.",
               },
             },
             lazy: async () => {
@@ -126,7 +126,7 @@ const routes: RouteObject[] = [
           seo: {
             title: "Set up your business",
             description:
-              "Complete onboarding to set up your business on OjaHub.",
+              "Complete onboarding to set up your business on Ownashop.",
           },
         },
         children: [
@@ -135,7 +135,7 @@ const routes: RouteObject[] = [
             handle: {
               seo: {
                 title: "Setup complete",
-                description: "Your business is ready to use on OjaHub.",
+                description: "Your business is ready to use on Ownashop.",
               },
             },
             lazy: async () => {
@@ -587,7 +587,7 @@ const routes: RouteObject[] = [
         handle: {
           seo: {
             title: "Accept invitation",
-            description: "Join your team on OjaHub.",
+            description: "Join your team on Ownashop.",
           },
         },
         lazy: async () => {
@@ -616,7 +616,7 @@ const routes: RouteObject[] = [
           seo: {
             title: "Privacy policy",
             description:
-              "What OjaHub collects, how long it is kept, and how to export or delete your data.",
+              "What Ownashop collects, how long it is kept, and how to export or delete your data.",
           },
         },
         lazy: async () => {
@@ -629,7 +629,7 @@ const routes: RouteObject[] = [
         handle: {
           seo: {
             title: "Page not found",
-            description: "This page does not exist on OjaHub.",
+            description: "This page does not exist on Ownashop.",
             noindex: true,
           },
         },

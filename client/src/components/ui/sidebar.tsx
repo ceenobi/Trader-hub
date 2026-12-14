@@ -96,8 +96,8 @@ export default function SidebarPanel({
         )}
       >
         {isOpenSidebar && (
-          <Link aria-label="OjaHub dashboard" to="/dashboard">
-            <img alt="OjaHub" className="h-8 w-auto dark:brightness-0 dark:invert" src="/logo-green.svg" />
+          <Link aria-label="Ownashop dashboard" to="/dashboard">
+            <img alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" src="/logo-green.svg" />
           </Link>
         )}
         <Button

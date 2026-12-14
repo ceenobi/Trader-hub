@@ -18,7 +18,7 @@ const mongoClient = new mongoose.mongo.MongoClient(env.MONGO_URI);
 const db = mongoClient.db(env.DB_NAME);
 
 /**
- * A Google sign-up has no OjaHub registration step, so it gets its workspace
+ * A Google sign-up has no Ownashop registration step, so it gets its workspace
  * here. Idempotent: an existing membership (an invited or returning user) is
  * left alone.
  */
@@ -81,7 +81,7 @@ const statement = {
 const ac = createAccessControl(statement);
 
 const owner = ac.newRole({
-  // Organization rename/delete must go through OjaHub's own endpoints, which
+  // Organization rename/delete must go through Ownashop's own endpoints, which
   // keep the Tenant record and its business data in sync.
   organization: ["read"],
   member: ["update", "delete"],
@@ -106,7 +106,7 @@ const staff = ac.newRole({
 export const TENANT_ROLE_NAMES = ["owner", "manager", "staff"] as const;
 
 export const auth = betterAuth({
-  appName: "OjaHub",
+  appName: "Ownashop",
   baseURL: env.BETTER_AUTH_URL || `http://localhost:${process.env.PORT ?? 3800}`,
   basePath: "/api/auth",
   secret: env.BETTER_AUTH_SECRET,
@@ -174,7 +174,7 @@ export const auth = betterAuth({
     },
   },
   session: {
-    // Matches the old `_ojahub` cookie lifetime.
+    // Matches the old `_ownashop` cookie lifetime.
     expiresIn: 60 * 60 * 24,
     updateAge: 60 * 60,
   },
@@ -184,7 +184,7 @@ export const auth = betterAuth({
     storage: "database",
   },
   advanced: {
-    cookiePrefix: "ojahub",
+    cookiePrefix: "ownashop",
     useSecureCookies: env.NODE_ENV === "production",
     // The client (Vercel) and API (Render) are different sites, so a Lax
     // cookie would never be sent on API calls from the browser. SameSite=None
@@ -234,13 +234,13 @@ export const auth = betterAuth({
   },
   plugins: [
     twoFactor({
-      issuer: "OjaHub",
+      issuer: "Ownashop",
       otpOptions: {
         async sendOTP({ user, otp }) {
           await queueEmail(
             user.email,
-            "Your OjaHub sign-in code",
-            `<p>Your OjaHub sign-in code is <strong>${otp}</strong>. It expires in a few minutes.</p><p>If this wasn't you, change your password.</p>`,
+            "Your Ownashop sign-in code",
+            `<p>Your Ownashop sign-in code is <strong>${otp}</strong>. It expires in a few minutes.</p><p>If this wasn't you, change your password.</p>`,
           );
         },
       },
@@ -266,8 +266,8 @@ export const auth = betterAuth({
         // code plainly so an accidental trigger is never silent.
         await queueEmail(
           email,
-          "Your OjaHub verification code",
-          `<p>Your OjaHub code is <strong>${otp}</strong>. It expires in 15 minutes.</p>`,
+          "Your Ownashop verification code",
+          `<p>Your Ownashop code is <strong>${otp}</strong>. It expires in 15 minutes.</p>`,
         );
       },
     }),

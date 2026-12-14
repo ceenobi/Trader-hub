@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createCn } from "cn/config";
 
-// Register OjaHub's custom type-scale utilities so the merger knows
+// Register Ownashop's custom type-scale utilities so the merger knows
 // `text-body` and friends are font sizes, not text colours. Without this,
 // a class like `text-body` silently strips the colour from a component
 // variant (e.g. Button's `text-primary-foreground`).

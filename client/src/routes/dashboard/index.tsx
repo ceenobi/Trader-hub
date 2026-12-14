@@ -644,7 +644,7 @@ export default function Dashboard() {
               <div className="min-w-0 text-sm font-semibold text-status-healthy">
                 <p className="truncate">
                   {rangeCount} payment{rangeCount === 1 ? "" : "s"} verified by
-                  Oja Hub.
+                  Ownashop.
                 </p>
                 <p className="truncate text-sm font-normal">
                   No alert to check

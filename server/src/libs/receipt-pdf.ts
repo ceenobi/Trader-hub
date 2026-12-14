@@ -70,7 +70,7 @@ export const buildReceiptPdf = (
     .font("Helvetica")
     .fontSize(8)
     .fillColor("#727e79")
-    .text("Powered by OjaHub. Keep this receipt for your records.");
+    .text("Powered by Ownashop. Keep this receipt for your records.");
 
   return doc;
 };

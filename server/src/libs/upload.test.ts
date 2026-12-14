@@ -23,7 +23,7 @@ test("extracts nested and standard Error messages", () => {
 
 test("product image URLs include auto format/quality and responsive widths", () => {
   const urls = buildProductImageUrls(
-    "ojahub/products/507f1f77bcf86cd799439011/draft_123/0",
+    "ownashop/products/507f1f77bcf86cd799439011/draft_123/0",
   );
 
   assert.ok(urls.url.includes("/f_auto/q_auto/"));

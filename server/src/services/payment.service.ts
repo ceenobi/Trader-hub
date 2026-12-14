@@ -551,7 +551,7 @@ export const getPaymentReceiptService = async (
       customerPhone: invoice?.customerSnapshot.phone ?? "",
       businessName:
         (store as unknown as { businessName?: string } | null)?.businessName ??
-        "OjaHub business",
+        "Ownashop business",
       businessLocation:
         (store as unknown as { store?: { location?: string } } | null)?.store
           ?.location ?? "",

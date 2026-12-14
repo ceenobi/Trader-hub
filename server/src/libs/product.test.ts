@@ -25,8 +25,8 @@ const productInput = {
 };
 
 const imageRef = (position: number) => ({
-  url: `https://res.cloudinary.com/demo/image/upload/ojahub/products/${tenantId}/draft_123/${position}.jpg`,
-  publicId: `ojahub/products/${tenantId}/draft_123/${position}`,
+  url: `https://res.cloudinary.com/demo/image/upload/ownashop/products/${tenantId}/draft_123/${position}.jpg`,
+  publicId: `ownashop/products/${tenantId}/draft_123/${position}`,
   position,
 });
 
@@ -259,7 +259,7 @@ test("upload rejects a client-supplied folder", () => {
     UploadSchema.safeParse({
       draftId: "draft_123",
       files: [imageDataUrl],
-      folder: "ojahub/other",
+      folder: "ownashop/other",
     }).success,
     false,
   );

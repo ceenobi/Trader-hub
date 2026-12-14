@@ -6,9 +6,9 @@ export default function AccountLayout() {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <nav className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4">
-        <Link aria-label="OjaHub home" to="/">
+        <Link aria-label="Ownashop home" to="/">
           <img
-            alt="OjaHub"
+            alt="Ownashop"
             className="h-8 w-auto dark:brightness-0 dark:invert"
             src="/logo-green.svg"
           />

@@ -306,7 +306,7 @@ export default function Login() {
       </form>
       <div className="flex items-center justify-center gap-4 mt-6 mb-2">
         <p className="text-caption text-ink-500">
-          New to Ojahub?{" "}
+          New to Ownashop?{" "}
           <Link
             to="/auth/register"
             className="font-semibold text-mainGreen hover:underline"

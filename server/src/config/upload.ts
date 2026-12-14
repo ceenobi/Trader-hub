@@ -96,7 +96,7 @@ export const uploadToCloudinary = async (
     // same asset instead of creating orphaned duplicates (idempotent).
     const publicId = createHash("sha256").update(file).digest("hex");
     const defaultOptions: UploadApiOptions = {
-      folder: "Ojahub",
+      folder: "Ownashop",
       public_id: publicId,
       overwrite: true,
       invalidate: true,

@@ -49,7 +49,7 @@ export const invoiceReminderWorkflow = serve<InvoicePayload>(
             );
             await EmailService.sendInvoiceReminderEmail({
               to: invoice.customerSnapshot.email,
-              businessName: store?.businessName ?? "OjaHub business",
+              businessName: store?.businessName ?? "Ownashop business",
               customerName: invoice.customerSnapshot.name,
               invoiceNumber: invoice.number,
               balanceKobo: invoice.balanceKobo,
