@@ -4,6 +4,7 @@ import {
   validateParams,
 } from "../middlewares/schema.middleware.js";
 import {
+  backupCodeSchema,
   deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -37,6 +38,7 @@ import {
   revokeOtherSessionsController,
   revokeSessionController,
   sendTwoFactorOtpController,
+  verifyLoginBackupController,
   updateProfileController,
   verifyEmailController,
   verifyLoginTwoFactorController,
@@ -182,3 +184,10 @@ router.post(
 
 // Pending 2FA cookie only; sends the emailed code.
 router.post("/2fa/send-otp", strictLimiter, sendTwoFactorOtpController);
+
+router.post(
+  "/2fa/verify-backup",
+  strictLimiter,
+  validateFormData(backupCodeSchema),
+  verifyLoginBackupController,
+);

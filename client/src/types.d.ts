@@ -83,6 +83,7 @@ export type NotificationPreferencesResponse =
 
 export type AuthResponse = ApiSuccessResponse<{
   twoFactorRequired?: boolean;
+  twoFactorMethods?: string[];
   user?: {
     email: string;
     emailVerified: boolean;

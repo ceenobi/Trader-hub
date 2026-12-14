@@ -42,6 +42,7 @@ export type ApiErrorResponse<TDetails = undefined> = {
 
 export type AuthResponse = ApiSuccessResponse<{
   twoFactorRequired?: boolean;
+  twoFactorMethods?: string[];
   user?: {
     email: string;
     emailVerified: boolean;

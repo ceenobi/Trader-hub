@@ -1537,3 +1537,13 @@ Two separate bugs, both only on the variant path:
 - [x] Forgot password: fixed copy that said "phone number" for an email field, heading on the scale, 44px action.
 - [x] Reset password: strength meter and rule chips use theme tokens instead of `gray-300`/`gray-100`.
 - [x] Verified at 390px: single `h1` at 24px, 358px content width, no overflow, no sub-12px text.
+
+## 2FA email-code polish (2026-12-14)
+
+- [x] Login auto-sends the email code when the account uses email codes (methods now come back
+      from the login response), with a 30s resend countdown, the masked destination address and
+      the 15-minute expiry in the copy.
+- [x] `send-otp` refuses signed-in sessions (verified: 400, no email sent).
+- [x] Backup-code fallback on the same screen (`/2fa/verify-backup`, validated as a backup code,
+      not a 6-digit TOTP).
+- [x] Server typecheck + 96/96 tests; client typecheck, lint, build pass.

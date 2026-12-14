@@ -1,5 +1,5 @@
 import { loginSchema } from "@/lib/validations";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -22,6 +22,9 @@ export default function Login() {
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
   const [code, setCode] = useState("");
   const [twoFactorMethod, setTwoFactorMethod] = useState<"totp" | "otp">("totp");
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const [useBackupCode, setUseBackupCode] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const navigate = useNavigate();
@@ -51,8 +54,14 @@ export default function Login() {
     onSuccess: (res) => {
       if (res.success) {
         if (res.body.twoFactorRequired) {
+          const methods = res.body.twoFactorMethods ?? ["totp"];
           setTwoFactorRequired(true);
-          toast.info("Enter the code from your authenticator app.");
+          toast.info("Enter your second-factor code to finish signing in.");
+          if (methods.includes("otp")) {
+            // Email-code accounts get the code automatically.
+            setTwoFactorMethod("otp");
+            void sendEmailCode();
+          }
           return;
         }
         toast.success(res?.message ?? "Logged in successfully");
@@ -77,17 +86,60 @@ export default function Login() {
   });
 
   const onSubmit = async (data: z.infer<typeof loginSchema>) => {
+    if (data.identifier.includes("@")) setPendingEmail(data.identifier);
     mutation.mutate(data);
   };
 
+  const maskEmail = (email: string) => {
+    const [name, domain] = email.split("@");
+    if (!domain || !name) return email;
+    return `${name.slice(0, 2)}${"*".repeat(Math.max(1, name.length - 2))}@${domain}`;
+  };
+
+  async function sendEmailCode() {
+    setSendingCode(true);
+    try {
+      const response = await api.post<{ message: string }>(
+        "/auth/2fa/send-otp",
+        {},
+      );
+      setTwoFactorMethod("otp");
+      setCooldown(30);
+      toast.success(response.message);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not send a code.",
+      );
+    } finally {
+      setSendingCode(false);
+    }
+  }
+
+  // A countdown between resends, so a panicked click doesn't burn the limit.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
   const verifyTwoFactor = async () => {
-    if (!/^\d{6}$/.test(code)) {
-      toast.error("Enter the 6-digit code.");
+    const validCode = useBackupCode
+      ? code.trim().length >= 6
+      : /^\d{6}$/.test(code);
+    if (!validCode) {
+      toast.error(useBackupCode ? "Enter a backup code." : "Enter the 6-digit code.");
       return;
     }
     setVerifying(true);
     try {
-      await api.post("/auth/2fa/verify-login", { code, method: twoFactorMethod });
+      if (useBackupCode) {
+        await api.post("/auth/2fa/verify-backup", { code: code.trim() });
+      } else {
+        await api.post("/auth/2fa/verify-login", {
+          code,
+          method: twoFactorMethod,
+        });
+      }
       toast.success("Signed in.");
       await queryClient.invalidateQueries({ queryKey: ["session"] });
       navigate(safeRedirect ?? "/dashboard", { replace: true });
@@ -100,31 +152,16 @@ export default function Login() {
     }
   };
 
-  const sendEmailCode = async () => {
-    setSendingCode(true);
-    try {
-      const response = await api.post<{ message: string }>(
-        "/auth/2fa/send-otp",
-        {},
-      );
-      setTwoFactorMethod("otp");
-      toast.success(response.message);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not send a code.",
-      );
-    } finally {
-      setSendingCode(false);
-    }
-  };
-
   if (twoFactorRequired) {
+    const description = useBackupCode
+      ? "Enter one of the backup codes you saved when you set up two-factor authentication."
+      : twoFactorMethod === "otp"
+        ? `We emailed a 6-digit code to ${pendingEmail ? maskEmail(pendingEmail) : "your email"}. It expires in 15 minutes.`
+        : "Enter the 6-digit code from your authenticator app.";
     return (
       <div className="w-full max-w-100 mx-auto lg:ml-0 py-10">
         <h1 className="font-bold text-2xl md:text-[40px]">Two-factor check</h1>
-        <p className="text-sm font-semibold text-softGray">
-          Enter the 6-digit code from your authenticator app.
-        </p>
+        <p className="text-sm font-semibold text-softGray">{description}</p>
         <form
           className="mt-6 space-y-2"
           onSubmit={(event) => {
@@ -137,18 +174,22 @@ export default function Login() {
               className="mb-1.5 block text-sm font-medium"
               htmlFor="two-factor-code"
             >
-              Authentication code
+              {useBackupCode ? "Backup code" : "Authentication code"}
             </label>
             <Input
               autoComplete="one-time-code"
               className="h-14 rounded-xl border-border-soft bg-card px-4 text-center text-title tracking-[0.3em] text-mainBlack tabular-nums md:text-title dark:bg-white/5"
               id="two-factor-code"
-              inputMode="numeric"
-              maxLength={6}
+              inputMode={useBackupCode ? "text" : "numeric"}
+              maxLength={useBackupCode ? 40 : 6}
               onChange={(event) =>
-                setCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 6))
+                setCode(
+                  useBackupCode
+                    ? event.currentTarget.value
+                    : event.currentTarget.value.replace(/\D/g, "").slice(0, 6),
+                )
               }
-              placeholder="123456"
+              placeholder={useBackupCode ? "abcd-1234" : "123456"}
               value={code}
             />
           </div>
@@ -158,17 +199,33 @@ export default function Login() {
             loading={verifying}
             className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
           />
+          {!useBackupCode && (
+            <button
+              className="w-full text-center text-xs font-medium text-mainGreen underline disabled:text-softGray"
+              disabled={sendingCode || cooldown > 0}
+              onClick={() => void sendEmailCode()}
+              type="button"
+            >
+              {sendingCode
+                ? "Sending…"
+                : cooldown > 0
+                  ? `Resend available in ${cooldown}s`
+                  : twoFactorMethod === "otp"
+                    ? "Resend the code to my email"
+                    : "Email me a code instead"}
+            </button>
+          )}
           <button
-            className="w-full text-center text-xs font-medium text-mainGreen underline"
-            disabled={sendingCode}
-            onClick={() => void sendEmailCode()}
+            className="w-full text-center text-xs font-medium text-softGray underline"
+            onClick={() => {
+              setUseBackupCode((value) => !value);
+              setCode("");
+            }}
             type="button"
           >
-            {sendingCode
-              ? "Sending…"
-              : twoFactorMethod === "otp"
-                ? "Resend the code to my email"
-                : "Email me a code instead"}
+            {useBackupCode
+              ? "Use an authenticator or email code instead"
+              : "Use a backup code instead"}
           </button>
           <button
             className="w-full text-center text-xs font-medium text-softGray underline"

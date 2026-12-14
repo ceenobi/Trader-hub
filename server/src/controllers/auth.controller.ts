@@ -20,6 +20,7 @@ import {
   verifyLoginTwoFactorService,
   enableEmailTwoFactorService,
   sendTwoFactorOtpService,
+  verifyLoginBackupService,
 } from "../services/auth.service.js";
 import {
   deleteAccountService,
@@ -80,7 +81,12 @@ export const loginUserController = tryCatchFn(
       return sendSuccessResponse<AuthResponse["body"]>(res, 200, {
         success: true,
         message: result.message,
-        body: { twoFactorRequired: true },
+        body: {
+          twoFactorRequired: true,
+          ...(result.twoFactorMethods && {
+            twoFactorMethods: result.twoFactorMethods,
+          }),
+        },
       });
     }
 
@@ -453,6 +459,24 @@ export const sendTwoFactorOtpController = tryCatchFn(
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {},
+    });
+  },
+);
+
+export const verifyLoginBackupController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const result = await verifyLoginBackupService({
+      headers: fromNodeHeaders(req.headers),
+      code: req.body.code,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    forwardAuthCookies(res, result.authResponse);
     return sendSuccessResponse(res, 200, {
       success: true,
       message: result.message,

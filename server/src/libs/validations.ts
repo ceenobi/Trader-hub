@@ -1006,3 +1006,11 @@ export const twoFactorLoginCodeSchema = z.strictObject({
     .regex(/^\d{6}$/, { message: "Enter the 6-digit code" }),
   method: z.enum(["totp", "otp"]).default("totp"),
 });
+
+export const backupCodeSchema = z.strictObject({
+  code: z
+    .string({ message: "Enter a backup code" })
+    .trim()
+    .min(6, { message: "Enter a backup code" })
+    .max(40, { message: "Enter a backup code" }),
+});

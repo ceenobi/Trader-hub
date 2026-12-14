@@ -720,6 +720,16 @@ export const enableEmailTwoFactorService = async ({
 export const sendTwoFactorOtpService = async (
   headers: Headers,
 ): Promise<{ success: true; message: string } | ServiceError> => {
+  // Only a pending 2FA login may request a code; a signed-in session has no
+  // reason to and would just get a pointless email.
+  const session = await auth.api.getSession({ headers });
+  if (session) {
+    return {
+      success: false,
+      status: 400,
+      message: "You are already signed in.",
+    };
+  }
   try {
     await auth.api.sendTwoFactorOTP({ headers });
     return { success: true, message: "Code sent to your email." };
@@ -730,4 +740,25 @@ export const sendTwoFactorOtpService = async (
       message: "Could not send a code. Sign in again and retry.",
     };
   }
+};
+
+/** Second step of a 2FA login using a one-time backup code. */
+export const verifyLoginBackupService = async ({
+  headers,
+  code,
+}: {
+  headers: Headers;
+  code: string;
+}): Promise<
+  { success: true; message: string; authResponse: globalThis.Response } | ServiceError
+> => {
+  const authResponse = await auth.api.verifyBackupCode({
+    headers,
+    body: { code },
+    asResponse: true,
+  });
+  if (!authResponse.ok) {
+    return { success: false, status: 400, message: "That backup code is wrong or used." };
+  }
+  return { success: true, message: "Signed in.", authResponse };
 };
