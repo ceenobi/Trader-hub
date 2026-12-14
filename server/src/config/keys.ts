@@ -26,6 +26,7 @@ const ENV_VARS: EnvSpec[] = [
   { key: "BREVO_API_KEY", required: true },
   { key: "EMAIL_OWNER", required: false },
   { key: "CLIENT_URL", required: true },
+  { key: "ALLOWED_ORIGINS", required: false },
   { key: "PUBLIC_API_URL", required: false },
   { key: "UPSTASH_REDIS_REST_URL", required: false },
   { key: "UPSTASH_REDIS_REST_TOKEN", required: false },

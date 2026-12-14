@@ -77,6 +77,8 @@ const allowedOrigins: string[] = [
   env.CLIENT_URL,
   env.PUBLIC_API_URL,
   env.SERVER_URL,
+  // Extra origins (e.g. a local Vite server testing against this API).
+  ...(env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(",") : []),
 ]
   .filter(Boolean)
   .map((origin) => origin.replace(/\/$/, ""));

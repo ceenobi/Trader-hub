@@ -111,7 +111,11 @@ export const auth = betterAuth({
   basePath: "/api/auth",
   secret: env.BETTER_AUTH_SECRET,
   database: mongodbAdapter(db, { client: mongoClient }),
-  trustedOrigins: [env.CLIENT_URL, env.PUBLIC_API_URL].filter(Boolean),
+  trustedOrigins: [
+    env.CLIENT_URL,
+    env.PUBLIC_API_URL,
+    ...(env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(",") : []),
+  ].filter(Boolean),
   emailAndPassword: {
     enabled: true,
     // The app keeps its own "unverified users may sign in, then are routed to
