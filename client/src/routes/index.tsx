@@ -27,8 +27,9 @@ const routes: RouteObject[] = [
     hydrateFallbackElement: <Suspense />,
     handle: {
       seo: {
-        title: "Home",
-        description: "Trade with ease, connect with customers.",
+        title: "Ownashop - stock, invoices and payments for Nigerian traders",
+        description:
+          "One invoice, one account number. Ownashop confirms payments with the bank instead of screenshots, tracks stock across locations, and keeps every customer's credit in one ledger.",
       },
     },
     children: [
