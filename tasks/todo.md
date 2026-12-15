@@ -418,3 +418,18 @@ Beta with real users still means collecting real personal data, so:
 - A short beta agreement (or the draft Terms with a beta clause) should be what
   beta users accept, since the full Terms are not in force yet.
 - Product image cleanup and retention jobs keep running.
+
+# Beta readiness plan (2026-12-15)
+
+Assessed readiness for real beta users: closed beta is close, public launch is
+not (no registered company, Terms not in force, NDPC not started).
+
+- `tasks/beta-readiness.md` - the P0/P1/P2 checklist with owners.
+- `tasks/beta-agreement.md` - draft agreement for beta users, with the owner
+  questions it needs answered.
+- `tasks/data-request-process.md` - the 30-day process, the trader vs trader's
+  customer split, the request log, and the 72-hour breach duty.
+- `tasks/ndpc-registration.md` - what the NDPC filing needs; blocked on CAC.
+
+Done here: the documents. Not done: the mailbox, the filing, the beta-acceptance
+UI, and a health-check alert (all owner or dashboard actions).
