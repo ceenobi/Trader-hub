@@ -4,7 +4,7 @@
   "description": "",
   "main": "./dist/index.js",
   "scripts": {
-    "test": "tsx --test src/libs/subscription.test.ts src/libs/product.test.ts src/libs/product-list.test.ts src/libs/product-variants.test.ts src/libs/stock-transfer.test.ts src/libs/upload.test.ts src/libs/payment-initialization.test.ts src/libs/trial.test.ts src/libs/password.test.ts src/libs/invoice.test.ts src/libs/chargeback.test.ts src/libs/paystack-dispute.test.ts src/libs/refund.test.ts src/libs/workflow-logic.test.ts src/libs/payment-metrics.test.ts src/libs/sales-velocity.test.ts src/libs/stock-attention.test.ts src/libs/profit-report.test.ts src/libs/invoice-page.test.ts src/libs/receipt-pdf.test.ts",
+    "test": "tsx --test src/libs/subscription.test.ts src/libs/product.test.ts src/libs/product-list.test.ts src/libs/product-variants.test.ts src/libs/stock-transfer.test.ts src/libs/upload.test.ts src/libs/payment-initialization.test.ts src/libs/trial.test.ts src/libs/password.test.ts src/libs/object-id.test.ts src/libs/invoice.test.ts src/libs/chargeback.test.ts src/libs/paystack-dispute.test.ts src/libs/refund.test.ts src/libs/workflow-logic.test.ts src/libs/payment-metrics.test.ts src/libs/sales-velocity.test.ts src/libs/stock-attention.test.ts src/libs/profit-report.test.ts src/libs/invoice-page.test.ts src/libs/receipt-pdf.test.ts",
     "dev": "nodemon --exec tsx --inspect src/index.ts",
     "ngrok": "ngrok http 3800 --url https://salmon-daring-partially.ngrok-free.app",
     "migrate:product-images": "tsx src/scripts/migrate-product-images.ts",
