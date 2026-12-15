@@ -1,0 +1,176 @@
+# Operations runbook
+
+What to watch, who hears about it, and what to do when a trader reports a
+problem. Written for a small team running the beta; it should stay short enough
+to actually be followed.
+
+Related: [`beta-readiness.md`](./beta-readiness.md),
+[`data-request-process.md`](./data-request-process.md).
+
+---
+
+## 1. Monitoring and uptime
+
+### What to watch
+
+| Check | URL | Means |
+| --- | --- | --- |
+| API readiness | `GET /health/ready` | 200 = API + MongoDB. **503 = the API is up but cannot serve.** Monitor this one. |
+| API liveness | `GET /health` | 200 = the process answers. Render restarts the service from this, so it never fails on a database blip. |
+| Web client | the deployed client URL | The marketing site and app shell load. |
+| Public bill page | a test `/pay/:token` link | Customers can still pay. |
+| Subscriptions webhook | Paystack dashboard, webhook delivery log | Renewals and disputes are arriving. |
+
+### Where
+
+- **Render** already runs health checks against `/health` (set 2026-12-15) and
+  emails on failed deploys.
+- **External monitor** (5-minute interval, email + phone alert): create a free
+  UptimeRobot or Better Stack account and add `https://<api-host>/health/ready`
+  and the client URL. Nothing exists yet - this is the remaining setup.
+  - On Render's free plan the service sleeps, so the first check after a sleep
+    is slow: set the monitor timeout to 60s and the failure threshold to 2
+    before it alerts, or pay for an always-on instance.
+- Confirm who receives the alerts (owner email and phone) before beta starts.
+
+### What "down" means
+
+- **Sev 1:** `/health/ready` fails for more than 10 minutes, or payments cannot
+  be recorded or confirmed.
+- **Sev 2:** the client does not load, or one major flow (login, invoices) is
+  broken for some users.
+- **Sev 3:** a cosmetic or single-user problem.
+
+---
+
+## 2. Error alerting
+
+### Setup (once)
+
+1. Create a Sentry project (Node/Express for the API, React for the client).
+2. Set `SENTRY_DSN` on the API service and `VITE_SENTRY_DSN` on the client
+   build in Render. They are optional in the code, so nothing breaks without
+   them - but nothing is reported either.
+3. In Sentry, alert on: **a new issue**, **an issue regression**, and **a spike**
+   (e.g. >10 events in 5 minutes). Send to email and, if available, the phone.
+4. PostHog is for product events, not errors. Do not use it as the alert channel.
+
+### Triage (daily during beta)
+
+1. Open Sentry: new issues since yesterday.
+2. For each: is it a real user failure or noise? Check the stack trace, the
+   page/endpoint and how many people it hit.
+3. Assign severity using the definitions above, log it (a row in the beta
+   tracker or an issue on GitHub), and fix or plan it.
+4. If it touches auth or money, treat it as Sev 1 even if only one person hit
+   it - and check whether it can happen to everyone.
+
+Never paste customer data, emails, tokens or request bodies into an issue. The
+server strips cookies, headers and bodies before sending to Sentry; keep it
+that way.
+
+---
+
+## 3. Incident response
+
+1. **Detect** - monitor or a trader report.
+2. **Acknowledge** - say who is looking at it, in the tracker.
+3. **Assess** - what is broken, who is affected, is money or data at risk?
+4. **Mitigate** - the fastest safe option:
+   - recent deploy? Roll back in Render (deploy history -> previous deploy) or
+     revert the commit on `main`.
+   - provider issue (Paystack, MongoDB, Render)? Check their status pages and
+     say so.
+   - bad data? Stop writes if needed (e.g. pause the affected feature).
+5. **Communicate** - email affected traders in plain language: what happened,
+   what still works, what you are doing, when they will hear next.
+6. **Resolve** - confirm with a real check (a request, a payment, a test), not
+   "it looks fine".
+7. **Write it down** - a few lines: cause, impact, fix, what would prevent it.
+
+If personal data was exposed, switch to the breach section of
+[`data-request-process.md`](./data-request-process.md): NDPC within 72 hours.
+
+---
+
+## 4. Support runbook
+
+Channels: `support@ownashop.com` for product and billing, `privacy@ownashop.com`
+for data requests (separate process). Target: first reply within one working
+day during beta.
+
+Always start with: the trader's **business name**, the **invoice number**, and
+the **Paystack reference** if money is involved. You can look up the tenant and
+payment from those.
+
+### Common issues
+
+**"I can't log in"**
+- Five wrong passwords lock the account for 30 minutes - say so, do not unlock.
+- Otherwise: send a password reset (Settings -> forgot password on the login page).
+- Account suspended (`isSuspended`)? Check the reason before replying.
+- Removed team member? They see `/access-removed`; the owner must re-invite.
+
+**"A payment is not showing"**
+- Paystack dashboard -> Transactions: search the reference. Is it `success`?
+- If yes: the webhook may have been missed; the payment can be re-applied from
+  the payment verification path. Check the API logs for the webhook.
+- If no: the customer's payment did not complete - tell the trader to ask the
+  customer for the Paystack receipt.
+- Never record a payment just because a customer sent a screenshot: that is the
+  exact scam the product exists to stop.
+
+**"The invoice shows a balance but the customer paid"**
+- Check the payment's `allocations`: a payment settles the oldest open bills
+  first, so it may have paid a different invoice.
+- A refund or a lost chargeback reopens the balance on purpose - check the
+  invoice events for `refund` / `dispute`.
+- Only correct a real mistake; if the books are right, explain them.
+
+**"Online payments are paused"**
+- Two lost chargebacks in 90 days. Explain what pause means: online checkout
+  is off, **bank transfer still works**, nothing is deleted. Restoration is a
+  deliberate review, not an automatic timer.
+
+**"My customer says they were overcharged / I want to refund"**
+- A refund is the trader's decision and money: they send it, then record it on
+  the payment. Ownashop never moves it.
+- A chargeback is the customer's bank: the trader responds in the Paystack
+  dashboard within the bank's deadline (16 hours in Nigeria) or it auto-accepts.
+- If a customer of the trader contacts us: explain who the seller is, forward
+  it to the trader, and never release the trader's records.
+
+**"My subscription expired"**
+- Reads stay open, writes stop. Send them to Settings -> Billing; a payment
+  restores access immediately.
+
+**"Delete my account"** - the self-service path is Settings -> Account
+(password + DELETE). Owners must remove team members first. If they cannot,
+do it for them only after confirming identity from the account email.
+
+**"I invited staff but they can't get in"** - check the invitation expired
+(7 days) and whether they registered with a different email.
+
+### Escalate to the owner when
+
+- money is missing or double-charged;
+- a payment provider has reversed something unexpectedly;
+- someone reports a data breach or asks for data (use the privacy process);
+- a trader is angry about a suspension.
+
+### Reply template
+
+> Hi <name>, thanks for reaching out. I've looked at <business / INV-xxxx>.
+> <What I found, in plain words.> <What I've done or what they should do next.>
+> <If money is involved: what you confirmed and where it is.>
+> Let me know if that doesn't match what you see.
+
+---
+
+## 5. Before beta starts - remaining setup
+
+- [ ] External uptime monitor on `/health/ready` + client, alerts to owner.
+- [ ] Sentry projects created and DSNs set on Render.
+- [ ] `privacy@ownashop.com` created and receiving.
+- [ ] Someone named to answer support, and a shared inbox for it.
+- [ ] The alert recipient confirmed (who gets the email at 2am during beta).
