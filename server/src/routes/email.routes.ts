@@ -9,6 +9,7 @@ const router = Router()
  * Protected by CRON_SECRET header check.
  * (Mounted at /cron-email in server/src/index.ts, so the path here is "/".)
  */
-router.get('/', verifyCronSecret, checkEmailCron)
+// GET for manual runs, POST because QStash delivers with POST by default.
+router.route('/').get(verifyCronSecret, checkEmailCron).post(verifyCronSecret, checkEmailCron)
 
 export default router
