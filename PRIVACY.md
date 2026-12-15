@@ -77,7 +77,8 @@ Both are optional and only enabled when the deployment configures them.
 
 - **Product analytics (PostHog).** We send page paths, a small set of named
   events (registration, email verification, onboarding step, product created,
-  invoice issued, payment received, invitation sent, subscription started), and
+  invoice issued, payment received, invitation sent, subscription started, and
+  clicks on the marketing page's call-to-action buttons), and
   your internal user id with your team role. We do not send names, emails, phone
   numbers, customer details, amounts tied to a person, or any invoice content.
   Autocapture and session recording are disabled.

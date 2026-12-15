@@ -101,7 +101,8 @@ export default function PrivacyPolicy() {
         <p className="text-sm leading-6 text-softGray">
           Both are optional and only active when the deployment configures them.
           Product analytics records page paths and a few named events (for
-          example "invoice issued") under your internal user id and team role,
+          example "invoice issued" or a home-page call-to-action click) under
+          your internal user id and team role,
           never your name, email, phone, customer details, or invoice contents.
           Error monitoring records a crash's error, stack trace, page, and user
           id, with cookies, headers, and request bodies stripped. Neither is
