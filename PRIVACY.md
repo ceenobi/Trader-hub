@@ -70,4 +70,13 @@ service.
 
 ## Contact
 
-For privacy requests, contact the address published on the Ownashop website.
+Ownashop, 1 Awoyokun Street, Onipanu, Lagos, Nigeria.
+
+For privacy requests, email support@ownashop.com. We aim to answer within 30
+days, and we keep a log of every request and how it was resolved.
+
+**Who controls what.** For a business's own customer records the business is the
+controller and Ownashop stores them as a processor on its instructions. A
+customer of a business that uses Ownashop should contact that business first;
+Ownashop will not release or change those records without the business's
+instruction.

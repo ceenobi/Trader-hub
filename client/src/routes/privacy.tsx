@@ -25,6 +25,25 @@ export default function PrivacyPolicy() {
       </p>
 
       <section className="mt-8 space-y-3">
+        <h2 className="text-lg font-semibold text-mainBlack">Who we are</h2>
+        <p className="text-sm leading-6 text-softGray">
+          Ownashop is operated from 1 Awoyokun Street, Onipanu, Lagos, Nigeria.
+          For anything in this policy - including a request to see, correct or
+          delete your data - email{" "}
+          <a className="font-medium text-mainGreen underline" href={`mailto:${SUPPORT_EMAIL}`}>
+            {SUPPORT_EMAIL}
+          </a>
+          . We aim to answer within 30 days.
+        </p>
+        <p className="text-sm leading-6 text-softGray">
+          For a business's own customer records, the business is the controller
+          and Ownashop only stores them on its behalf. If you are a customer of a
+          business that uses Ownashop, contact that business first; we cannot hand
+          over or change its records without its instruction.
+        </p>
+      </section>
+
+      <section className="mt-8 space-y-3">
         <h2 className="text-lg font-semibold text-mainBlack">What we collect</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-softGray">
           <li>

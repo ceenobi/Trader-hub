@@ -133,6 +133,45 @@ Ownashop exercises no control over price, delivery, or the goods. Counsel should
 say whether that is enough, or whether disclaimer wording is required on the
 bill page itself (visible to the customer, not just in Terms).
 
+### 3.2 Prohibited and restricted goods (researched 2026-12-15)
+
+Owner direction: prohibited goods means drugs the Nigerian government treats as
+criminal, plus anything similar discovered by research. The list below is written
+against named Nigerian statutes so it is defensible, not arbitrary.
+
+**Prohibited outright** (`[LEGAL: confirm wording`):
+
+| Category | Basis |
+| --- | --- |
+| Narcotic and psychotropic drugs, including cannabis, cocaine, heroin, LSD, and similar controlled substances | NDLEA Act, Cap N30 LFN 2010, s.11 (life imprisonment for trafficking); Dangerous Drugs Act |
+| Tramadol, codeine and other controlled medicines sold without authority | NDLEA Act; NAFDAC Act |
+| **Tobacco and nicotine products, including vapes** | National Tobacco Control Act 2015 — s.13(4) bans selling or offering tobacco "through mail, internet or other online devices". This is a direct online-sale ban, not a policy choice. |
+| Prescription-only medicines | NAFDAC Act; Pharmacists Council of Nigeria Act — dispensing requires a licensed pharmacist |
+| Unregistered drugs, food, cosmetics, medical devices and packaged water | NAFDAC Act — sale requires NAFDAC registration |
+| Counterfeit or pirated goods, including fake currency | Nigeria Customs prohibition list; Trademarks Act; Copyright Act 2022 |
+| Firearms, ammunition, air pistols, replica weapons, explosives | Firearms Act; Customs prohibition list |
+| Obscene or pornographic material | Customs prohibition list |
+| Human trafficking, human parts or organs | Trafficking in Persons (Prohibition) Act 2015 |
+| Endangered species and wildlife products (ivory, etc.) | Endangered Species Act; Customs prohibition list |
+| Stolen goods, cloned cards, bank or wallet accounts, "loaded" accounts, money laundering | Criminal Code; Money Laundering (Prevention and Prohibition) Act 2022 |
+| Forged certificates, diplomas, government IDs and documents | Criminal Code |
+| Unlicensed gambling, betting, lotteries and games of skill | Paystack's Acceptable Use Policy requires their prior approval; state gaming laws require a licence |
+| Cryptocurrency, Ponzi/pyramid and get-rich-quick schemes | Paystack treats crypto as high risk; FCCPA 2018 prohibits deceptive schemes |
+
+**Allowed with conditions** (state on the bill, do not ban):
+
+- Alcohol — 18+ statement.
+- NAFDAC-registered food, cosmetics and medical devices — NAFDAC number shown.
+- Refurbished or second-hand electronics — condition disclosed.
+
+**Why this matters commercially, not just legally:** Paystack can freeze or
+terminate a merchant that breaches its Acceptable Use Policy, and every trader
+here collects through Paystack subaccounts. A prohibited-goods clause is
+therefore also the platform's own payment-continuity protection.
+
+`[OWNER: confirm you are comfortable refusing these categories, and decide what
+happens when a trader is found selling one — warning, pause, or termination]`
+
 ---
 
 ## 4. Data protection
@@ -168,23 +207,53 @@ If that is right, three things follow:
 ### 4.2 Nigerian law
 
 - The **Nigeria Data Protection Act 2023 (NDPA)** applies to trader and customer
-  data. `[LEGAL: confirm controller/processor registrations, and whether Ownashop
-  must register as a data controller of major importance]`
+  data.
+- **Registration is likely already required.** The NDPC's registration guidance
+  treats a controller as one "of major importance" — and therefore required to
+  register — if it processes the personal data of **more than 200 data subjects
+  in six months**, or operates in a listed sector. Ownashop stores customer
+  records for every trader, so 200 people is a handful of active businesses.
+  `[OWNER: budget for NDPC registration and its fees; assign the filing]`
+  `[LEGAL: confirm Ownashop's tier and whether its role is controller, processor,
+  or both]`
 - Cross-border transfer rules apply because hosting and email processing happen
   outside Nigeria. `[LEGAL: confirm the adequacy/consent route relied on]`
-- Data-subject rights in the product today: export and delete exist for **trader
-  accounts** (`GET /v1/auth/account/export`, `DELETE /v1/auth/account`). There is
-  **no** self-service way for a trader's customer to reach Ownashop, and no
-  documented internal process for a request arriving by email.
-  `[OWNER: name the person/address that handles these requests]`
+- **Response timing:** the Act requires a response "without constraint or
+  unreasonable delay" (s.34) rather than naming a number of days. The working
+  practice in Nigeria is a 30-day target, with an extension for complex requests.
+  Ownashop should adopt 30 days internally and say so publicly.
 
-### 4.3 EU/UK readers
+### 4.3 Handling data requests (recommendation)
+
+The owner is unsure who should handle these. Recommended, and small enough to do
+this week:
+
+1. **Publish one address** — `privacy@ownashop.com`, forwarding to support. Do
+   not publish a personal name. `[OWNER: create the alias]`
+2. **Split the two request types**, because they are not the same:
+   - **Trader (account holder):** already handled — self-service export
+     (`GET /v1/auth/account/export`) and delete (`DELETE /v1/auth/account`), plus
+     email. Respond within 30 days.
+   - **A trader's customer:** they are not Ownashop's data subject in the usual
+     sense; their data belongs to the trader's business. Reply by explaining that
+     the trader is the business they dealt with, and forward the request to that
+     trader. **Do not hand over customer records without the trader's
+     instruction** — releasing one trader's customer list to a third party would
+     be a much worse failure than a slow reply.
+3. **Keep a simple log** (date, who, what, action, closed) — this is what a
+   regulator asks for first, and what makes the 30-day claim real.
+4. **Publish the address** in `/privacy` and in the Terms.
+
+`[LEGAL: confirm whether Ownashop must appoint a Data Protection Officer, and
+decide whether an EU/UK representative is needed]`
+
+### 4.4 EU/UK readers
 
 - Analytics is consent-gated (PostHog is off until consent) and `/cookies`
   inventories it, because EU/UK ePrivacy rules require consent for non-essential
   cookies. GDPR also applies to EU/UK traders' data.
-- `[LEGAL: confirm whether a representative in the EU/UK is required, and whether
-  the current consent banner meets GDPR standard (reject as easy as accept)]`
+- `[LEGAL: confirm whether an EU/UK representative is required, and whether the
+  current consent banner meets GDPR standard (reject as easy as accept)]`
 
 ---
 
@@ -199,9 +268,10 @@ Ownashop. Two questions for counsel:
 2. If a customer complains to Ownashop anyway, what is the minimum response
    Ownashop must give, and does responding create any obligation?
 
-`[OWNER: decide the support policy for "a customer of a trader contacted me"
-emails. Recommended: acknowledge, explain we are the software the trader uses,
-and forward to the trader — do not adjudicate the complaint]`
+**Owner decision (2026-12-15):** confirmed — acknowledge, explain that Ownashop
+is the software the trader uses, and forward the message to the trader. Ownashop
+does not adjudicate the complaint and does not issue refunds on the trader's
+sale. `[LEGAL: confirm that responding this way creates no obligation]`
 
 ---
 
@@ -210,19 +280,73 @@ and forward to the trader — do not adjudicate the complaint]`
 Facts: 7-day trial, then monthly / six-month / annual, charged through Paystack
 on Ownashop's account.
 
-Still to decide:
+### 6.1 Refund options for Ownashop subscriptions (for the owner to choose)
 
-- **Renewal:** whether plans auto-renew and how that is disclosed.
+Owner's current position: **discretionary**. Here is what each option actually
+means in practice, so the choice is informed.
+
+| Option | What the customer is told | Cost to you | Main risk |
+| --- | --- | --- | --- |
+| **A. No refunds** | "Cancelling stops the next renewal. You keep access until the period you paid for ends." | Lowest. No outflow. | A blanket "no refunds" reads as an unfair term to a consumer regulator, and it is the weakest possible defence in a chargeback — you cannot show you honoured a policy. |
+| **B. Pro-rated** | "Cancel and we refund the unused whole months of your current period." | Predictable: you only lose unearned revenue. | Manual work every time (no self-service flow), and monthly-seat maths invites arguments about "unused". |
+| **C. First-purchase guarantee** | "14 days, no questions asked, on your first payment only." | Low: one window per trader, at the start when the amount is smallest. | Slight abuse risk (buy, export data, refund); mitigated by excluding accounts that already exported or exceeded a usage cap. |
+| **D. Discretionary** | "Refunds are considered case by case." | Unknown, and that is the problem: no ceiling, no promise, no predictability. | "Discretionary" alone promises nothing, so a refused customer's only route is a Paystack chargeback — and an undefined policy loses those. |
+
+**Recommendation: D with a published floor.** Keep discretion (so you can be
+generous with billing mistakes and outages), but bind yourself in the Terms to
+four cases you will always refund, and say everything else is discretionary:
+
+1. A **duplicate charge** — two payments for the same period.
+2. A charge taken **after the trader cancelled** or after they were told the
+   subscription ended.
+3. A **service outage** that stopped them using Ownashop for a sustained period
+   `[OWNER: pick the threshold — 7 days of a paid month is a defensible line]`.
+4. An **accidental annual purchase** reported within 14 days, where the account
+   has not been used materially since payment.
+
+Why this is better than pure discretion: it is still your policy, it costs almost
+nothing (those four cases are rare and mostly your own error), it makes the Terms
+enforceable and fair, and it removes the "there was no refund policy" argument in
+a dispute.
+
+**Decision needed:** choose A, B, C, or D-with-floor. The probe threshold in
+item 3 is also yours. Nothing can be published until this is chosen.
+
+### 6.2 Still open on subscriptions
+
+- **Renewal:** whether plans auto-renew and how that is disclosed. `[OWNER]`
+- **Cancellation:** how a trader stops renewing, and when access ends.
   `[OWNER]`
-- **Cancellation:** how a trader stops renewing and when access ends.
-  `[OWNER]`
-- **Refunds on Ownashop subscriptions:** none / pro-rated / discretionary.
-  `[OWNER: decide the actual policy]` The product has no self-service refund flow
-  today; Paystack can refund, so any policy is technically possible.
-- **Failed payment / dunning:** the subscription goes past due and access to
-  writes is limited; reading continues. `[OWNER: confirm the exact wording of what
-  stops]`
+- **Failed payment / dunning:** the subscription goes past due and writes are
+  limited; reading continues. `[OWNER: confirm the exact wording of what stops]`
 - **Price changes:** `[OWNER: notice period and method]`
+
+---
+
+## 6.3 Governing law and jurisdiction (recommendation)
+
+Owner has not fixed this yet and asked for a recommendation to review.
+
+**Recommend:**
+
+- **Governing law:** the laws of the Federal Republic of Nigeria.
+- **Jurisdiction:** the courts of **Lagos State**, exclusive.
+- **Before proceedings:** a mandatory 30-day good-faith negotiation step (email
+  to the address published in the Terms, then escalation).
+
+**Why Lagos State courts rather than arbitration:** Nigeria's Arbitration and
+Mediation Act 2023 governs arbitration and would work, but arbitration costs a
+fixed fee and often a tribunal before you recover anything — which is
+disproportionate for a subscription dispute worth a few months of fees. Lagos
+State courts are where a Lagos-based business would be sued anyway, and they keep
+small claims cheap.
+
+**When to prefer arbitration instead:** if you would rather disputes stay private,
+or if you expect larger B2B customers later. In that case the clause should name
+the seat (Lagos), the number of arbitrators (one), and the language (English).
+
+`[LEGAL: confirm both, and confirm whether "exclusive" jurisdiction is
+enforceable against a trader based outside Lagos]`
 
 ---
 
@@ -230,32 +354,42 @@ Still to decide:
 
 | Document | Status | Blocked on |
 | --- | --- | --- |
-| `/privacy` | Live | — |
+| `/privacy` | Live; customer records disclosed 2026-12-15 | `[OWNER]` alias to publish |
 | `/cookies` | Live | — |
-| `/terms` | Draft outline only (`tasks/legal-drafts.md`) | §1, §3, §6 + `[OWNER]` details |
-| Refund & cancellation policy (Ownashop subscriptions) | Draft outline only | §6 `[OWNER]` decisions |
-| Trader sales policy (refunds, chargebacks, pauses) | Drafted in `tasks/legal-drafts.md` | §3 + counsel |
+| `/terms` | **Drafted** in `tasks/legal-drafts.md` (2026-12-15) | entity registration; refund choice (§6.1) |
+| Refund & cancellation policy (Ownashop subscriptions) | Open — options given, choice pending | §6.1 decision |
+| Trader sales policy (refunds, chargebacks, pauses) | Drafted | counsel |
 | Data processing agreement | Not written | §4.1 |
-| Sub-processor list | Not written | §4.1 |
+| Sub-processor list | Not written | §4.1 `[OWNER]` |
 | Customer-record retention policy | Not written | §4.1 `[OWNER]` |
+| NDPC registration | Not started | §4.2 `[OWNER]` |
 
 ---
 
-## 8. What I need from the owner
+## 8. Owner answers recorded (2026-12-15)
 
-Answer these and the Terms can be written, not guessed:
+| Question | Answer given | Consequence for the documents |
+| --- | --- | --- |
+| Legal entity | **Not yet registered.** Trading name **Ownashop** only; registration in progress. | Terms name "Ownashop" as the operator and leave a clearly marked slot for the registered entity and number. **Do not publish until that slot is filled** — a Nigerian business name is not a separate legal person, so the individual behind it carries unlimited liability. |
+| Registered address | **1 Awoyokun Street, Onipanu, Lagos, Nigeria** | Use as the service-of-notices address in the Terms and in `/privacy`. |
+| Governing law / courts | Owner has none yet; asked for a recommendation | Adopt the §6.3 recommendation pending review: Nigerian law, Lagos State courts, 30-day negotiation first. |
+| Refund policy | **Discretionary** | Options and a recommended floor are in §6.1. Still needs a decision. |
+| Prohibited goods | Drugs the Nigerian government treats as criminal; research requested for the rest | §3.2 gives a statute-backed list, including the tobacco online-sale ban. |
+| Data protection requests | Owner unsure, asked for advice | §4.3 gives a 30-day, single-address process split between account holders and traders' customers. |
+| Trading name on the bill | **Confirmed** — what the bill shows is correct | No change needed; already shipped and tested. |
+| Trader's customer complains to Ownashop | **Confirmed** — acknowledge, explain, forward; do not adjudicate | Written into §5 and into the Terms draft. |
 
-1. Legal entity name, registration number, registered address, and whether
-   Ownashop is a registered business name or a limited company.
-2. Jurisdiction and courts for disputes; governing law.
-3. Refund policy for Ownashop's own subscriptions (none / pro-rated /
-   discretionary).
-4. Whether subscriptions auto-renew, and the notice given before a price change.
-5. Prohibited categories of goods or services on the platform.
-6. Who handles data-protection requests, and the contact address to publish.
-7. Confirmation that the trader's trading name is what you want customers to
-   rely on as the seller (it is what the bill and receipt show).
-8. Support policy for a trader's customer who complains to Ownashop.
+### Still needed from the owner
+
+1. **Registered entity name and number** once CAC registration completes (or a
+   decision to publish as a sole trader, which is possible but exposes personal
+   assets — worth a conversation).
+2. **Refund choice** — A, B, C, or D-with-floor (§6.1), plus the outage threshold.
+3. Whether subscriptions **auto-renew**, and the notice given before a price
+   change.
+4. The **`privacy@` alias** (or decision to use `support@`).
+5. What happens when a trader is found selling a prohibited item — warning,
+   paused online payments, or termination (§3.2).
 
 ## 9. Questions for counsel (one list, to send as-is)
 
@@ -274,6 +408,12 @@ Answer these and the Terms can be written, not guessed:
 7. What liability cap and exclusions are enforceable for a Nigerian SaaS
    contract?
 8. Must Ownashop give a customer a copy of their data if the trader refuses?
+9. Can Ownashop contract as an unregistered business name, or must CAC
+   registration complete first — and who is liable if it publishes first?
+10. Is "exclusive jurisdiction of Lagos State courts" enforceable against a
+    trader based outside Lagos?
+11. Does the tobacco online-sale ban (NTCA 2015 s.13(4)) create any obligation on
+    Ownashop as the payment-enabled software, not the seller?
 
 ---
 
@@ -284,3 +424,11 @@ and the liability cap are business or tax questions, not product facts. No
 number in this document is a commitment except the two the owner already made:
 **2 lost chargebacks in 90 days pauses online payments**, and **the trader
 absorbs the dispute fee**.
+
+Sources used for the research in §3.2 and §4.2 (checked 2026-12-15): NDLEA Act
+Cap N30 LFN 2010 (s.11); National Tobacco Control Act 2015 (s.13(4)); NAFDAC Act;
+Nigeria Customs prohibited-imports list; Paystack Acceptable Use Policy; NDPC
+updated guidance notice on registration of data controllers/processors of major
+importance (the 200-data-subjects-in-six-months test); NDPA 2023 s.34 (response
+without unreasonable delay); Arbitration and Mediation Act 2023. Statutes should
+be read in full by counsel before any clause is relied on.

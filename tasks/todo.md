@@ -300,3 +300,51 @@ based on what the product actually does, is in `tasks/legal-drafts.md`.
 - A live dispute and a live refund have not been run against staging.
 - `/terms` needs the answers in `tasks/legal-brief.md` section 8.
 - Data processing agreement and sub-processor list are not written.
+
+# Legal answers recorded and Terms drafted (2026-12-15)
+
+## Owner answers
+Recorded in `tasks/legal-brief.md` §8. Entity is not registered yet (trading name
+Ownashop only); address 1 Awoyokun Street, Onipanu, Lagos; trading name on the
+bill confirmed; trader-customer complaints are acknowledged and forwarded, not
+adjudicated; refunds discretionary pending a choice; governing law requested as a
+recommendation.
+
+## Research that changed the documents
+- **NDPC registration:** the "more than 200 data subjects in six months" test in
+  the NDPC registration guidance means Ownashop is likely already a controller of
+  major importance. Not started; owner task.
+- **Tobacco:** National Tobacco Control Act 2015 s.13(4) bans selling tobacco
+  "through mail, internet or other online devices". It is a prohibited category,
+  not a restricted one, and vapes fall under it.
+- **Narcotics:** NDLEA Act Cap N30 s.11 names cocaine, LSD, heroin, cannabis and
+  "similar drugs" - so the Terms reference the statute instead of guessing at a
+  list.
+- **NDPA s.34** requires a response without unreasonable delay and sets no fixed
+  number of days; 30 days is the working practice and is what we publish.
+- **Governing law:** Nigerian law + exclusive Lagos State courts recommended,
+  with a 30-day negotiation step; arbitration under AMA 2023 noted as the
+  alternative if privacy of disputes matters more than cost.
+
+## Written
+- `tasks/legal-drafts.md` now holds a **full Terms draft (16 clauses)** built from
+  the owner answers and checked against the code: auto-renew is real
+  (`disableSubscription`), cancel keeps access to period end, past-due blocks
+  writes but keeps reading. Two slots stay open - the registered entity and the
+  refund choice.
+- Prohibited goods list written into the Terms with statutes, plus a
+  "restricted with conditions" list (alcohol, NAFDAC-registered products,
+  refurbished goods).
+- Refund options A/B/C/D compared in `tasks/legal-brief.md` §6.1 with a
+  recommendation (D with a published four-case floor).
+- `/privacy` and `PRIVACY.md` now name the controller, the address, the 30-day
+  target, and the controller/processor split for trader customer records.
+
+## Verified
+- Client `lint` 0 errors and `build` passes (only `privacy.tsx` changed in code).
+- No server change in this round.
+
+## Still open
+- Refund choice (A/B/C/D-with-floor) - blocks Terms clause 9.
+- Registered entity name and number - blocks publishing `/terms` at all.
+- `privacy@ownashop.com` alias, NDPC registration, DPA, sub-processor list.
