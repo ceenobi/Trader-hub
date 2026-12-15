@@ -348,3 +348,55 @@ recommendation.
 - Refund choice (A/B/C/D-with-floor) - blocks Terms clause 9.
 - Registered entity name and number - blocks publishing `/terms` at all.
 - `privacy@ownashop.com` alias, NDPC registration, DPA, sub-processor list.
+
+# Terms page, refund floor, DPA draft and the deletion fix (2026-12-15)
+
+## Decisions applied
+- Refunds: D with a published floor; outage threshold **7 days**.
+- Prohibited item found: **pause** online payments.
+- Data requests: **privacy@ownashop.com**.
+- Entity: **private limited liability company**, so the Terms page ships as a
+  draft until incorporation completes.
+- Governing law / courts: accepted as recommended.
+
+## Built
+- `client/src/lib/legal.ts` - entity facts in one place (`registeredName`,
+  `rcNumber`, address, governing law, courts). Empty registration fields mean the
+  Terms are not in force; filling them is the only change needed to publish.
+- `client/src/routes/terms.tsx` - the 16-clause Terms page, live at `/terms`,
+  with a "Draft - not yet in force" banner and `noindex` while registration is
+  pending. Linked from `/privacy` and `/cookies`.
+- `client/src/lib/constants.ts` - `PRIVACY_EMAIL`, separate from support.
+- `/privacy` + `PRIVACY.md` - controller named, `privacy@ownashop.com` published,
+  sub-processor list added, "some of them store it outside Nigeria" disclosed,
+  and the deletion row now names customers, invoices and payments.
+- `server/src/services/account.service.ts` - **real bug**: `deleteTenantData` did
+  not delete customers, invoices, payments, stock adjustments or location
+  activity, so deleting an account left every customer's personal data behind
+  while `/privacy` promised immediate deletion. Now deleted with the tenant; the
+  unverified-account retention job gets the same fix for free. Account export
+  now includes stock adjustments.
+- `tasks/legal-drafts.md` - DPA draft (parties, purpose, obligations, 24-hour
+  breach notice so the trader can meet the 72-hour NDPA s.40(2) clock,
+  sub-processors, transfers, deletion, and an explicit list of what the DPA does
+  *not* promise).
+- `tasks/legal-brief.md` - decisions recorded; CAMA incorporation requirements
+  (single member allowed, minimum issued share capital NGN 100,000, quarter paid
+  up); counsel list extended with the refund-floor and pre-incorporation
+  questions.
+
+## Verified
+- Server `npx tsc --noEmit -p src/tsconfig.json` clean.
+- Client `npm run build` passes; `npm run lint` 0 errors.
+- `/terms` rendered in the browser: 16 clauses, no placeholder markers, arrows
+  render, `privacy@ownashop.com` present, no horizontal overflow at 390px.
+- Deletion change is typechecked only; it has no unit test because the server
+  tests are pure-logic. **Needs a staging check**: create a customer and invoice,
+  delete the account, confirm the documents are gone.
+
+## Still open
+- Registered company name + RC number (blocks publishing the Terms).
+- `privacy@ownashop.com` mailbox must exist and receive.
+- NDPC registration and fees.
+- DPA and Terms need counsel review.
+- Price-change notice figure (30 days) to confirm.

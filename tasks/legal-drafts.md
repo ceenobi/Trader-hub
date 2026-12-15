@@ -2,9 +2,14 @@
 
 Drafted 2026-12-14 from what the code and UI actually do. Every `[OWNER]` or
 `[LEGAL]` marker is a decision I cannot make for the business; do not publish
-these pages until they are filled in and reviewed. The only policy page that is
-safe to publish as-is is `/cookies` (a factual inventory) and `/privacy`
-(product policy, already live).
+these pages until they are filled in and reviewed.
+
+**State on 2026-12-15:** `/privacy` and `/cookies` are live. The Terms now exist
+as a page at `/terms`, but it renders a "Draft — not yet in force" banner and is
+marked `noindex` until the company is incorporated; the entity facts live in
+`client/src/lib/legal.ts`. The refund policy, the prohibited-goods list, the
+paused-payments rule, governing law and the data-request address are all decided
+and written. What remains is incorporation, counsel's review, and the NDPC filing.
 
 The review brief behind these drafts — the marketplace framing, merchant-of-record
 split, and the numbered list of questions for counsel — is
@@ -33,7 +38,9 @@ the register form, `/privacy`, `/cookies` and the footer.
 > ### 1. Who we are
 >
 > Ownashop is a software service for traders, operated by
-> `[OWNER: registered entity name, RC/BN number]` of 1 Awoyokun Street, Onipanu,
+> `[OWNER: registered company name and RC number - incorporation in progress;
+> until it completes the page renders a "not yet in force" banner and is marked
+> noindex]` of 1 Awoyokun Street, Onipanu,
 > Lagos, Nigeria ("Ownashop", "we", "us"). You can reach us at
 > support@ownashop.com.
 >
@@ -119,8 +126,8 @@ the register form, `/privacy`, `/cookies` and the footer.
 > condition).
 >
 > If you sell something on the prohibited list, we may pause your online payments
-> or end your access. `[OWNER: choose warning → pause → termination, or immediate
-> termination]`
+> while we look into it, and we may end your access for a serious or repeated
+> breach. See clause 10. **Decided 2026-12-15: pause first.**
 
 > ### 6. Getting paid by your customers
 >
@@ -171,18 +178,15 @@ the register form, `/privacy`, `/cookies` and the footer.
 
 > ### 9. Refunds on your subscription
 >
-> `[OWNER: insert the chosen policy. Recommended: the four guaranteed cases from
-> tasks/legal-brief.md §6.1, then discretion.]`
->
-> Draft skeleton (D with a published floor):
+> **Decided 2026-12-15: discretionary with a published floor.** Live page:
+> `client/src/routes/terms.tsx`.
 >
 > - We will refund you in full if: you were charged twice for the same period;
 >   you were charged after you cancelled or after we told you your subscription
->   had ended; or the service was unavailable to you for `[OWNER: X]` days or more
->   in a paid month.
-> - If you bought a yearly plan by mistake and tell us within **14 days**, and you
->   have not used the account materially since paying, we will refund that
->   payment.
+>   had ended; the service was unavailable to you for **7 days or more** in a
+>   paid month and you tell us within 30 days of the outage; or you bought a
+>   yearly plan by mistake and tell us within **14 days** without using the
+>   account materially since paying.
 > - Every other request is considered case by case. Email support@ownashop.com
 >   with your business name and the Paystack reference.
 > - Approved refunds go back to the card or account that paid, through Paystack,
@@ -197,9 +201,11 @@ the register form, `/privacy`, `/cookies` and the footer.
 >   still pay you, and your records stay available.
 > - We tell you when a pause happens and why. To have it reviewed, email
 >   support@ownashop.com.
-> - We may also pause online payments if we are required to by Paystack, a bank,
->   a regulator, or a court, or if we reasonably believe your account is being
->   used for fraud.
+> - We may also pause online payments **while we look into a report that you are
+>   selling a prohibited item** (clause 5a), or if we are required to by Paystack,
+>   a bank, a regulator, or a court, or if we reasonably believe your account is
+>   being used for fraud. **Decided 2026-12-15: a reported prohibited item pauses
+>   online payments; serious or repeated breaches can end access.**
 
 > ### 11. Ending the agreement
 >
@@ -226,9 +232,22 @@ the register form, `/privacy`, `/cookies` and the footer.
 
 > ### 13. Our responsibility
 >
-> `[LEGAL: limitation of liability, exclusions, and whether the cap should be the
-> fees paid in the last 3 or 12 months. Unenforceable-as-drafted clauses are worse
-> than none, so this needs a Nigerian drafter.]`
+> As written on the live page (`client/src/routes/terms.tsx`):
+>
+> - We provide Ownashop with reasonable skill and care. We do not promise that it
+>   will be error-free or uninterrupted.
+> - We are not responsible for the goods or services you sell, for your customers'
+>   claims about them, or for decisions Paystack, a bank, or a customer's bank
+>   makes about a payment.
+> - We are not liable for indirect or consequential loss, or for lost profit,
+>   revenue, goodwill or data.
+> - Our total liability to you in any 12-month period is limited to the
+>   subscription fees you paid us in that period.
+> - Nothing in these Terms limits liability that cannot be limited by Nigerian law.
+>
+> `[LEGAL: is a 12-month fee cap enforceable here, or should it be 3 months?
+> Nigerian courts can strike an unreasonably low cap, and an unfair terms argument
+> is the more likely attack on a consumer-facing SaaS contract.]`
 
 > ### 14. Governing law and disputes
 >
@@ -245,15 +264,83 @@ the register form, `/privacy`, `/cookies` and the footer.
 > in the dashboard at least **30 days** before it takes effect, and the current
 > version will always be at `/terms` with the date it changed. If you do not
 > agree, you may stop using Ownashop and delete your account before the change
-> applies. `[OWNER: confirm 30 days]`
+> applies. **Decided 2026-12-15: 30 days.**
 
 > ### 16. Contact and notices
 >
 > Ownashop — 1 Awoyokun Street, Onipanu, Lagos, Nigeria.
-> support@ownashop.com · `[OWNER: privacy@ownashop.com once created]`
+> support@ownashop.com · privacy@ownashop.com
 >
 > Notices to you go to the email address on your account. Notices to us must go
-> to the addresses above.
+> to the addresses above. `[OWNER: the privacy@ mailbox must exist before this is
+> published - the live page already prints it]`
+
+## Data processing agreement (draft, 2026-12-15)
+
+**Who needs this and why.** A trader is the controller of their own customer
+records; Ownashop stores them as a processor. Nigerian law (NDPA 2023) requires a
+written contract between controller and processor, so the DPA belongs in the
+Terms or as a document the trader can accept in-product. It is short because the
+processing is genuinely narrow — this is a draft for counsel, not a signed
+template.
+
+**Parties.** `[OWNER: registered company name, RC number]` ("Ownashop", the
+processor) and the business that accepts the Terms (the "Controller").
+
+**1. What is processed.** The Controller's own records entered into the service:
+customer name, phone number, optional email address, free-text note, credit
+balance; invoices and payments raised against those customers; and the
+Controller's business records. Ownashop does not decide what is entered.
+
+**2. Purpose and duration.** Processing lasts while the account is open, and for
+the purposes in the Privacy Policy: storing records, generating bills and
+receipts, collecting payment through Paystack, and support. No other purpose.
+
+**3. Ownashop's obligations.**
+
+- Process only on the Controller's instructions — which are the Terms, the
+  features the Controller uses, and support requests.
+- Keep records confidential and give access only to team members who need it to
+  run the service.
+- Apply the security measures in the Privacy Policy: bcrypt password hashing,
+  HTTP-only sessions scoped to a business, and tenant-scoped queries.
+- Assist the Controller in answering their customers' rights requests. Ownashop
+  will **not** answer a customer directly without the Controller's instruction.
+- Notify the Controller **without undue delay** — and in any event within 24 hours
+  of confirming one — if it becomes aware of a breach affecting the Controller's
+  records, so the Controller can meet the **72-hour** notification duty under
+  NDPA 2023 s.40(2).
+- Not engage a new sub-processor for the Controller's records without updating
+  the published list and giving notice. `[OWNER: pick the notice period — 30 days
+  is normal; silence means the trader can object before it takes effect]`
+
+**4. Sub-processors.** Paystack (payments), Render (hosting), MongoDB Atlas
+(database), Brevo (email delivery), Cloudinary (images), Upstash (cache, queues,
+rate limits), and — only when configured, and only with consent — PostHog
+(analytics) and Sentry (errors). Published in `/privacy`.
+
+**5. International transfers.** Some sub-processors store data outside Nigeria.
+`[LEGAL: name the transfer mechanism relied on — adequacy, contractual clauses,
+or consent]`
+
+**6. Deletion and return.** The Controller can export every record at any time
+(Settings → Account → Download my data) and delete the account there. **Deletion
+is immediate and irreversible**: customer records, invoices, payments, stock
+adjustments and activity records go with the tenant, and product images are
+removed by the cleanup job within about 24 hours. `[LEGAL: confirm whether a
+short grace window is expected before irreversible deletion, and whether any
+record must be retained for accounting or tax purposes]`
+
+**7. What this agreement does not promise.** There is no per-tenant audit log of
+processing, no configurable retention period, and no breach-detection tooling
+beyond application logging. Saying so is better than a clause a lawyer can
+disprove in one request.
+
+**8. Liability and law.** Follows the Terms: Nigerian law, Lagos State courts.
+
+`[LEGAL: review, especially §3 (assistance), §6 (deletion) and whether the
+trader or Ownashop is the controller for invoice records once a payment is
+collected]`
 
 ## Ownashop's role in trader sales (draft - decisions recorded)
 
@@ -285,10 +372,11 @@ section keeps the facts so the clause is not written from memory.
   stops renewing; access continues until the end of the paid period. This matches
   the server exactly (`cancelTenantSubscriptionService` sets `willRenew: false` and
   returns "You keep access until the end of the paid period").
-- Refunds: `[OWNER: decide - A none / B pro-rated / C 14-day first purchase /
-  D discretionary with the guaranteed floor]`. The product has no self-service
-  refund flow today. Paystack can refund transactions, so any policy you choose is
-  technically possible.
+- Refunds: **D with a published floor, 7-day outage threshold (decided
+  2026-12-15)**. The four guaranteed cases are in Terms clause 9; everything else
+  is case by case. The product has no self-service refund flow today. Paystack can
+  refund transactions, so the policy is technically possible — but the four cases
+  that trigger it are handled by you manually through Paystack.
 - Trader sales are separate: a refund or chargeback on a customer invoice is the
   trader's own decision and cost. Ownashop only records it and reopens the invoice
   balance; it never moves the money. **Written into Terms clause 7.**
@@ -300,8 +388,9 @@ section keeps the facts so the clause is not written from memory.
 ## Privacy Policy gaps (for `/privacy`)
 
 - Controller identity and contact: **Ownashop, 1 Awoyokun Street, Onipanu, Lagos,
-  Nigeria**, plus a request address `[OWNER: privacy@ownashop.com once the alias
-  exists]`. Add both to `/privacy` and to Terms clause 16.
+  Nigeria**, plus **privacy@ownashop.com** (decided 2026-12-15; published on the
+  page, in `PRIVACY.md` and in Terms clause 16). `[OWNER: prove the mailbox
+  receives before launch]`
 - Lawful basis per purpose (contract, consent, legitimate interest): `[LEGAL]`.
 - International transfers (Render, MongoDB Atlas, Upstash, PostHog, Sentry can
   process outside Nigeria): `[LEGAL]`.

@@ -117,6 +117,12 @@ export const sideBarLinks: SidebarLinkGroup[] = [
 export const SUPPORT_EMAIL = "support@ownashop.com";
 export const SUPPORT_PHONE = "+2348090909090";
 
+/**
+ * Where data-protection requests go. A separate address from support so a right
+ * to access or erasure request is not lost in product questions.
+ */
+export const PRIVACY_EMAIL = "privacy@ownashop.com";
+
 export const footerLinks: SidebarLinkItem[] = [
   {
     name: "Home",

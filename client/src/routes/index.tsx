@@ -8,6 +8,7 @@ import Suspense from "@/components/ui/suspense";
 import VerifyLayout from "@/routes/account/layout";
 import OnboardingLayout from "@/routes/onboarding/layout";
 import { guestMiddleware, requireAuth } from "@/middlewares/auth";
+import { isLegalEntityRegistered } from "@/lib/legal";
 import {
   loadCustomer,
   loadInvoice,
@@ -637,6 +638,23 @@ const routes: RouteObject[] = [
         },
         lazy: async () => {
           const { default: Component } = await import("@/routes/privacy");
+          return { Component };
+        },
+      },
+      {
+        path: "terms",
+        handle: {
+          seo: {
+            title: "Terms of Use",
+            description:
+              "The agreement between you and Ownashop: what the service is, how payments and chargebacks work, billing, and fair use.",
+            // Draft until the company registration completes. Remove `noindex`
+            // and link /terms from the register form and footer at that point.
+            noindex: !isLegalEntityRegistered(),
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("@/routes/terms");
           return { Component };
         },
       },

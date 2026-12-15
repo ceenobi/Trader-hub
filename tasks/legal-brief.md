@@ -169,8 +169,15 @@ terminate a merchant that breaches its Acceptable Use Policy, and every trader
 here collects through Paystack subaccounts. A prohibited-goods clause is
 therefore also the platform's own payment-continuity protection.
 
-`[OWNER: confirm you are comfortable refusing these categories, and decide what
-happens when a trader is found selling one — warning, pause, or termination]`
+**Owner decision (2026-12-15): pause.** When a trader is found selling a
+prohibited item, online payments are paused while it is looked into; a serious or
+repeated breach can end access. Bank transfer keeps working during a pause, so the
+trader can still trade while the investigation runs — which is also the fairer
+position, since a report is not a finding. Written into Terms clauses 5a and 10.
+
+`[OWNER: decide how a report reaches you — email to support, or a form. Today
+there is no in-product report path, so the clause describes a process that only
+exists through support email]`
 
 ---
 
@@ -228,8 +235,11 @@ If that is right, three things follow:
 The owner is unsure who should handle these. Recommended, and small enough to do
 this week:
 
-1. **Publish one address** — `privacy@ownashop.com`, forwarding to support. Do
-   not publish a personal name. `[OWNER: create the alias]`
+1. **Publish one address** — **`privacy@ownashop.com`, decided 2026-12-15**,
+   forwarding to support. No personal name is published. Published in `/privacy`,
+   `PRIVACY.md` and Terms clause 16. `[OWNER: the alias itself still has to be
+   created at the mail host and proven to receive — the address is live in the
+   documents but the mailbox may not exist yet]`
 2. **Split the two request types**, because they are not the same:
    - **Trader (account holder):** already handled — self-service export
      (`GET /v1/auth/account/export`) and delete (`DELETE /v1/auth/account`), plus
@@ -299,8 +309,8 @@ four cases you will always refund, and say everything else is discretionary:
 1. A **duplicate charge** — two payments for the same period.
 2. A charge taken **after the trader cancelled** or after they were told the
    subscription ended.
-3. A **service outage** that stopped them using Ownashop for a sustained period
-   `[OWNER: pick the threshold — 7 days of a paid month is a defensible line]`.
+3. A **service outage** that stopped them using Ownashop for **7 days or more in
+   a paid month**.
 4. An **accidental annual purchase** reported within 14 days, where the account
    has not been used materially since payment.
 
@@ -309,30 +319,38 @@ nothing (those four cases are rare and mostly your own error), it makes the Term
 enforceable and fair, and it removes the "there was no refund policy" argument in
 a dispute.
 
-**Decision needed:** choose A, B, C, or D-with-floor. The probe threshold in
-item 3 is also yours. Nothing can be published until this is chosen.
+**Owner decision (2026-12-15): D with the published floor, outage threshold 7
+days.** Written into Terms clause 9 (page: `/terms`).
 
-### 6.2 Still open on subscriptions
+Two conditions I added while drafting, both easy to drop if you disagree:
 
-- **Renewal:** whether plans auto-renew and how that is disclosed. `[OWNER]`
-- **Cancellation:** how a trader stops renewing, and when access ends.
-  `[OWNER]`
-- **Failed payment / dunning:** the subscription goes past due and writes are
-  limited; reading continues. `[OWNER: confirm the exact wording of what stops]`
-- **Price changes:** `[OWNER: notice period and method]`
+- The outage case asks the trader to tell us **within 30 days of the outage**. A
+  time limit is normal, but it is the kind of condition that reads badly next to
+  "we will refund you". Drop it if you would rather the promise be
+  unconditional.
+- "Not used materially" for the accidental-purchase case is not defined in the
+  contract on purpose, so you keep discretion; if you want a number, a cap on
+  invoices issued since payment is the measurable version.
+
+### 6.2 Recorded on subscriptions
+
+- **Renewal:** paid plans renew automatically (`willRenew`); cancelling sets it
+  false and calls Paystack `disableSubscription`. Disclosed in Terms clause 8.
+- **Cancellation:** Settings → Billing → Cancel subscription; access continues to
+  the end of the paid period, which is what the service actually returns.
+- **Failed payment / dunning:** the subscription goes past due; reading continues
+  and writes are blocked. Disclosed as "you may not be able to add or change
+  anything until it is settled".
+- **Price changes:** 30 days' notice by email and in the dashboard, never applied
+  to a period already paid for. `[OWNER: confirm 30 days is the number you want]`
 
 ---
 
-## 6.3 Governing law and jurisdiction (recommendation)
+## 6.3 Governing law and jurisdiction (recorded)
 
-Owner has not fixed this yet and asked for a recommendation to review.
-
-**Recommend:**
-
-- **Governing law:** the laws of the Federal Republic of Nigeria.
-- **Jurisdiction:** the courts of **Lagos State**, exclusive.
-- **Before proceedings:** a mandatory 30-day good-faith negotiation step (email
-  to the address published in the Terms, then escalation).
+**Owner decision (2026-12-15): accepted the recommendation** — Nigerian law,
+exclusive Lagos State courts, 30-day good-faith negotiation first. Written into
+Terms clause 14.
 
 **Why Lagos State courts rather than arbitration:** Nigeria's Arbitration and
 Mediation Act 2023 governs arbitration and would work, but arbitration costs a
@@ -345,8 +363,36 @@ small claims cheap.
 or if you expect larger B2B customers later. In that case the clause should name
 the seat (Lagos), the number of arbitrators (one), and the language (English).
 
-`[LEGAL: confirm both, and confirm whether "exclusive" jurisdiction is
-enforceable against a trader based outside Lagos]`
+`[LEGAL: confirm whether "exclusive" jurisdiction is enforceable against a trader
+based outside Lagos]`
+
+---
+
+## 6.4 Moving from a business name to a limited company (owner decision)
+
+**Owner decision (2026-12-15): incorporate a private limited liability company
+instead of trading as a business name.** This is the right call: a business name
+is not a separate legal person, so the individual behind it carries unlimited
+personal liability for every trader's dispute.
+
+What this changes, and what it does not:
+
+| Item | Effect |
+| --- | --- |
+| Company name | Must differ from the reserved name; CAC checks availability. The trading name Ownashop can continue as a business name of the company. |
+| Share capital | CAMA 2020 s.27(2): a private company must state a minimum issued share capital of **₦100,000**, with at least a quarter paid up. |
+| Who can own it | **One person is enough** — CAMA 2020 allows a single-member private company. No second shareholder needed. |
+| Directors | At least one director; a sole member can be the sole director. `[LEGAL: confirm whether a company secretary is required at this size]` |
+| Bank account | A corporate account in the company's name is needed before Paystack can onboard the company as a merchant. |
+| Paystack | The merchant/subaccount arrangement must eventually sit under the company, not the individual. `[OWNER: plan the switch before taking real money]` |
+| Existing data | The company must be named as controller in `/privacy` and as operator in the Terms **from the day it is incorporated**, and the old business-name wording removed. |
+| Tax | A company files its own CIT and VAT; a business name is taxed in the individual's hands. `[OWNER: confirm with an accountant]` |
+
+**Where the documents stand:** `client/src/lib/legal.ts` holds the entity facts in
+one place — `registeredName`, `rcNumber`, and the address. While those first two
+are empty, `/terms` renders a "Draft — not yet in force" banner and the page is
+marked `noindex`. Filling in those two strings is the only code change needed to
+put the Terms in force; no clause has to be edited.
 
 ---
 
@@ -354,14 +400,14 @@ enforceable against a trader based outside Lagos]`
 
 | Document | Status | Blocked on |
 | --- | --- | --- |
-| `/privacy` | Live; customer records disclosed 2026-12-15 | `[OWNER]` alias to publish |
+| `/privacy` | Live; names the controller, the address, the 30-day target, the sub-processors, and the controller/processor split | `[OWNER]` confirm the mailbox exists |
 | `/cookies` | Live | — |
-| `/terms` | **Drafted** in `tasks/legal-drafts.md` (2026-12-15) | entity registration; refund choice (§6.1) |
-| Refund & cancellation policy (Ownashop subscriptions) | Open — options given, choice pending | §6.1 decision |
-| Trader sales policy (refunds, chargebacks, pauses) | Drafted | counsel |
-| Data processing agreement | Not written | §4.1 |
-| Sub-processor list | Not written | §4.1 `[OWNER]` |
-| Customer-record retention policy | Not written | §4.1 `[OWNER]` |
+| `/terms` | **Page live at `/terms` as a draft**: banner says not in force, `noindex` set | entity registration only (`registeredName`, `rcNumber` in `client/src/lib/legal.ts`) |
+| Refund & cancellation policy (Ownashop subscriptions) | **Decided and written** — Terms clause 9, D with a four-case floor, 7-day outage threshold | — |
+| Trader sales policy (refunds, chargebacks, pauses) | Written — Terms clauses 7 and 10 | counsel |
+| Data processing agreement | **Drafted** in `tasks/legal-drafts.md` | counsel; entity |
+| Sub-processor list | **Published** in `/privacy` and `PRIVACY.md` | confirm regions |
+| Customer-record retention on deletion | **Decided and enforced in code** — deleted with the tenant | staging test |
 | NDPC registration | Not started | §4.2 `[OWNER]` |
 
 ---
@@ -370,26 +416,28 @@ enforceable against a trader based outside Lagos]`
 
 | Question | Answer given | Consequence for the documents |
 | --- | --- | --- |
-| Legal entity | **Not yet registered.** Trading name **Ownashop** only; registration in progress. | Terms name "Ownashop" as the operator and leave a clearly marked slot for the registered entity and number. **Do not publish until that slot is filled** — a Nigerian business name is not a separate legal person, so the individual behind it carries unlimited liability. |
-| Registered address | **1 Awoyokun Street, Onipanu, Lagos, Nigeria** | Use as the service-of-notices address in the Terms and in `/privacy`. |
-| Governing law / courts | Owner has none yet; asked for a recommendation | Adopt the §6.3 recommendation pending review: Nigerian law, Lagos State courts, 30-day negotiation first. |
-| Refund policy | **Discretionary** | Options and a recommended floor are in §6.1. Still needs a decision. |
+| Legal entity | **Incorporating a private limited liability company**, not trading as a business name. | `/terms` renders as a draft with a banner and `noindex` until `registeredName` and `rcNumber` are filled in `client/src/lib/legal.ts`. §6.4 lists what incorporation changes. |
+| Registered address | **1 Awoyokun Street, Onipanu, Lagos, Nigeria** | Service-of-notices address in Terms clause 16 and in `/privacy`. |
+| Governing law / courts | **Accepted the recommendation** | Nigerian law, exclusive Lagos State courts, 30-day negotiation first — Terms clause 14. |
+| Refund policy | **D with a published floor**, outage threshold **7 days** | Terms clause 9. Two drafting conditions noted in §6.1. |
 | Prohibited goods | Drugs the Nigerian government treats as criminal; research requested for the rest | §3.2 gives a statute-backed list, including the tobacco online-sale ban. |
-| Data protection requests | Owner unsure, asked for advice | §4.3 gives a 30-day, single-address process split between account holders and traders' customers. |
+| Enforcement on a prohibited item | **Pause online payments** | Terms clauses 5a and 10. Bank transfer keeps working during the pause. |
+| Data protection requests | Asked for advice; **accepted `privacy@ownashop.com`** | §4.3 gives a 30-day, single-address process split between account holders and traders' customers. Published in `/privacy`, `PRIVACY.md` and Terms clause 16. |
 | Trading name on the bill | **Confirmed** — what the bill shows is correct | No change needed; already shipped and tested. |
-| Trader's customer complains to Ownashop | **Confirmed** — acknowledge, explain, forward; do not adjudicate | Written into §5 and into the Terms draft. |
+| Trader's customer complains to Ownashop | **Confirmed** — acknowledge, explain, forward; do not adjudicate | Written into §5 and Terms clause 2. |
+| Customer records on deletion | Recommendation accepted: **delete them with the account** | Implemented in `deleteTenantData`: customers, invoices, payments, stock adjustments and location activity now go with the tenant. |
+| Sub-processor disclosure | Recommendation accepted | Published in `/privacy` and `PRIVACY.md`. |
 
 ### Still needed from the owner
 
-1. **Registered entity name and number** once CAC registration completes (or a
-   decision to publish as a sole trader, which is possible but exposes personal
-   assets — worth a conversation).
-2. **Refund choice** — A, B, C, or D-with-floor (§6.1), plus the outage threshold.
-3. Whether subscriptions **auto-renew**, and the notice given before a price
-   change.
-4. The **`privacy@` alias** (or decision to use `support@`).
-5. What happens when a trader is found selling a prohibited item — warning,
-   paused online payments, or termination (§3.2).
+1. **Registered company name, RC number and incorporation date** — the only thing
+   blocking `/terms` going live. Two strings in `client/src/lib/legal.ts`.
+2. The **`privacy@ownashop.com` mailbox** must actually exist and receive, because
+   three documents now publish it.
+3. Confirmation of the **30-day price-change notice** (§6.2).
+4. Where a **prohibited-item report** arrives — today only through support email,
+   which is what the Terms describe.
+5. NDPC registration filing and fees (§4.2).
 
 ## 9. Questions for counsel (one list, to send as-is)
 
@@ -408,22 +456,33 @@ enforceable against a trader based outside Lagos]`
 7. What liability cap and exclusions are enforceable for a Nigerian SaaS
    contract?
 8. Must Ownashop give a customer a copy of their data if the trader refuses?
-9. Can Ownashop contract as an unregistered business name, or must CAC
-   registration complete first — and who is liable if it publishes first?
+9. How far can the Terms be published before CAC incorporation completes, and
+   who carries the liability if a contract is made in the company's intended
+   name before it exists?
 10. Is "exclusive jurisdiction of Lagos State courts" enforceable against a
     trader based outside Lagos?
 11. Does the tobacco online-sale ban (NTCA 2015 s.13(4)) create any obligation on
     Ownashop as the payment-enabled software, not the seller?
+12. Is the four-case refund floor in Terms clause 9 (duplicate charge, charge
+    after cancellation, 7-day outage, accidental annual purchase) enforceable,
+    and is the 30-day reporting window on the outage case an unfair term?
 
 ---
 
 ## 10. What is deliberately not decided here
 
 Volume of disputes, pricing, tax treatment of trader sales (VAT and who remits),
-and the liability cap are business or tax questions, not product facts. No
-number in this document is a commitment except the two the owner already made:
-**2 lost chargebacks in 90 days pauses online payments**, and **the trader
-absorbs the dispute fee**.
+and the liability cap are business or tax questions, not product facts. The
+numbers this document does commit to are the ones the owner has actually chosen:
+
+- **2 lost chargebacks in 90 days pauses online payments.**
+- **The trader absorbs the dispute fee.**
+- **Refunds on Ownashop subscriptions follow the four-case floor, then
+  discretion, with a 7-day outage threshold.**
+- **A registered prohibited item pauses online payments; serious or repeated
+  breaches can end access.**
+- **Nigerian law, exclusive Lagos State courts, 30 days of negotiation first.**
+- **Data requests go to `privacy@ownashop.com` with a 30-day target.**
 
 Sources used for the research in §3.2 and §4.2 (checked 2026-12-15): NDLEA Act
 Cap N30 LFN 2010 (s.11); National Tobacco Control Act 2015 (s.13(4)); NAFDAC Act;

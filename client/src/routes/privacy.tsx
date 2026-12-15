@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
-import { SUPPORT_EMAIL } from "@/lib/constants";
+import { PRIVACY_EMAIL } from "@/lib/constants";
 import { openConsentPreferences } from "@/lib/consent";
 
 const retention = [
@@ -9,7 +9,7 @@ const retention = [
   ["Expired team invitations", "Deleted after their 7-day expiry."],
   ["Queued email records", "Deleted after sending, or 30 days after a failure."],
   ["Sessions", "Deleted on logout, reset, or deletion; otherwise they expire."],
-  ["Deleted accounts", "Records deleted immediately; images within about 24 hours."],
+  ["Deleted accounts", "Records deleted immediately, including customers, invoices and payments; images within about 24 hours."],
 ];
 
 export default function PrivacyPolicy() {
@@ -30,8 +30,11 @@ export default function PrivacyPolicy() {
           Ownashop is operated from 1 Awoyokun Street, Onipanu, Lagos, Nigeria.
           For anything in this policy - including a request to see, correct or
           delete your data - email{" "}
-          <a className="font-medium text-mainGreen underline" href={`mailto:${SUPPORT_EMAIL}`}>
-            {SUPPORT_EMAIL}
+          <a
+            className="font-medium text-mainGreen underline"
+            href={`mailto:${PRIVACY_EMAIL}`}
+          >
+            {PRIVACY_EMAIL}
           </a>
           . We aim to answer within 30 days.
         </p>
@@ -115,7 +118,9 @@ export default function PrivacyPolicy() {
           (Render, MongoDB Atlas, Upstash), payments (Paystack), email delivery
           (Brevo), image hosting (Cloudinary), and - only when a deployment
           configures them - product analytics (PostHog) and error monitoring
-          (Sentry). They process data on our behalf to provide the service.
+          (Sentry). They process data on our behalf, only for those purposes, and
+          some of them store it outside Nigeria. We do not sell personal data or
+          share it with advertisers or data brokers.
         </p>
       </section>
 
@@ -147,17 +152,17 @@ export default function PrivacyPolicy() {
       <section className="mt-8 space-y-3">
         <h2 className="text-lg font-semibold text-mainBlack">Your choices</h2>
         <p className="text-sm leading-6 text-softGray">
-          You can export your business records from Settings → Account, or
-          delete your account there with your password and the word DELETE. An
-          owner must remove active team members first.
+          You can export your business records from Settings → Account →
+          Download my data, or delete your account there with your password and
+          the word DELETE. An owner must remove active team members first.
         </p>
         <p className="text-sm leading-6 text-softGray">
           Questions about your data? Email{" "}
           <a
             className="font-medium text-mainGreen underline-offset-2 hover:underline"
-            href={`mailto:${SUPPORT_EMAIL}?subject=Privacy%20question`}
+            href={`mailto:${PRIVACY_EMAIL}?subject=Privacy%20question`}
           >
-            {SUPPORT_EMAIL}
+            {PRIVACY_EMAIL}
           </a>
           .
         </p>
@@ -169,6 +174,12 @@ export default function PrivacyPolicy() {
           to="/auth/register"
         >
           Back to sign up
+        </Link>
+        <Link
+          className="text-mainGreen underline-offset-2 hover:underline"
+          to="/terms"
+        >
+          Terms of Use
         </Link>
         <Link
           className="text-mainGreen underline-offset-2 hover:underline"
