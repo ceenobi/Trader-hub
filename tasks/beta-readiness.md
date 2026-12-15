@@ -36,7 +36,10 @@ Scores and reasoning are in the conversation; this file is the working checklist
   (customer records would sit on the device), so it needs the owner's call.
   The marketing page's "works offline" claim is true for the loaded app and
   the saved payment queue.
-- Integration tests for deletion and payment reversal against a real Mongo.
+- Integration tests: **done** - `src/tests/` now covers tenant deletion
+  (including Better Auth rows and another tenant's data) and payment reversal
+  against a real MongoDB. They run in CI against a `mongo` service container
+  and skip locally unless `TEST_MONGO_URI` is set.
 - Support runbook: stuck payment, refused refund, suspended payments -
   **written** in [`operations-runbook.md`](./operations-runbook.md) §4.
 - Social proof from beta traders (real quotes only).
