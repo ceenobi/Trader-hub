@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CreditCard, Info, Landmark, Trash2 } from "lucide-react";
+import { AlertTriangle, CreditCard, Info, Landmark, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type z from "zod";
@@ -11,6 +11,7 @@ import { FormBox } from "@/components/ui/formbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTenantSummaryQuery } from "@/features/tenant/api";
 import { api } from "@/lib/api";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 import { queryClient } from "@/lib/utils";
 import { payoutAccountFormSchema } from "@/lib/validations";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -20,9 +21,10 @@ type PayoutAccountFormData = z.infer<typeof payoutAccountFormSchema>;
 
 export default function PaymentMethodsSettings() {
   const tenantQuery = useQuery(getTenantSummaryQuery());
+  const tenantSummary = tenantQuery.data?.body;
   const sessionQuery = useQuery(getSessionQuery());
   const isOwner = sessionQuery.data?.tenantRole === "owner";
-  const payoutAccount = tenantQuery.data?.body.payoutAccount ?? null;
+  const payoutAccount = tenantSummary?.payoutAccount ?? null;
   const banksQuery = useQuery({
     queryKey: ["paystack-banks"],
     queryFn: () => api.get<TenantBanksResponse["body"]>("/tenant/banks"),
@@ -87,6 +89,30 @@ export default function PaymentMethodsSettings() {
 
   return (
     <div className="space-y-6">
+      {tenantSummary?.paymentsSuspended && (
+        <Alert
+          className="border-status-out/25 bg-status-out/5 text-warm-ink dark:bg-status-out/10"
+          role="status"
+        >
+          <AlertTriangle aria-hidden="true" className="text-status-out" />
+          <AlertTitle>Online payments are paused</AlertTitle>
+          <AlertDescription className="text-warm-ink/80">
+            {tenantSummary.paymentsSuspendedReason
+              ? `You reached ${tenantSummary.paymentsSuspendedReason}, so card and Paystack transfer checkout is switched off on your bills.`
+              : "Card and Paystack transfer checkout is switched off on your bills."}{" "}
+            Bank transfer still works and customers can keep paying you that way,
+            and none of your records were changed. Email{" "}
+            <a
+              className="font-semibold underline"
+              href={`mailto:${SUPPORT_EMAIL}?subject=Ownashop%20support%20-%20paused%20payments`}
+            >
+              {SUPPORT_EMAIL}
+            </a>{" "}
+            to have it reviewed.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
         <div>
           <h2 className="font-semibold text-mainBlack">

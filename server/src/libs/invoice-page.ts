@@ -20,7 +20,12 @@ const formatDate = (value: string | Date): string =>
     year: "numeric",
   });
 
-const layout = (title: string, content: string, headExtra = ""): string => `<!doctype html>
+const layout = (
+  title: string,
+  content: string,
+  headExtra = "",
+  footNote = "Powered by Ownashop · Trade with ease",
+): string => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -144,7 +149,7 @@ ${headExtra}
 </head>
 <body>
   ${content}
-  <p class="foot">Powered by Ownashop · Trade with ease</p>
+  <p class="foot">${footNote}</p>
 </body>
 </html>`;
 
@@ -360,6 +365,8 @@ export const renderInvoicePage = (
         ${contactBlock(invoice.business.phone)}
       </div>
     </main>`,
+    "",
+    `Billed by ${escapeHtml(invoice.business.name)} · Powered by Ownashop`,
   );
 };
 
