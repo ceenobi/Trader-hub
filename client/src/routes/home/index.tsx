@@ -1,4 +1,6 @@
 import { Link } from "react-router";
+import { useEffect } from "react";
+import { motion, type MotionProps } from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
@@ -17,6 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscriptionPlans } from "@/features/subscriptions/api";
 import { cn, formatNaira } from "@/lib/utils";
 import { DashboardPreview } from "./dashboard-preview";
+import { Reveal } from "./reveal";
+import { useReveal } from "./use-reveal";
 
 /**
  * The public marketing page, served at `/`.
@@ -120,48 +124,59 @@ function Hero() {
     <section className="border-b border-border-soft bg-surface-subtle">
       <div className="mx-auto w-full max-w-6xl px-4 pb-12 pt-14 sm:px-6 sm:pt-20">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="mx-auto w-fit rounded-full border border-border-soft bg-card px-3 py-1 text-micro font-medium text-softGray">
-            For wholesale traders in Nigeria
-          </p>
-          <h1 className="mt-5 font-heading text-display font-semibold leading-[1.08] tracking-tight text-mainBlack sm:text-display-lg">
-            Get paid. No fake alerts.
-          </h1>
-          <p className="mx-auto mt-4 max-w-xl text-body-lg text-softGray">
-            One invoice, one account number. Your customer pays from their bank
-            app, and Ownashop confirms it with the bank - not with a screenshot.
-          </p>
-          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <ButtonLink
-              to="/auth/register"
-              className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90 sm:w-auto"
-            >
-              Start free for 7 days
-              <ArrowRight className="size-4" />
-            </ButtonLink>
-            <a
-              href="#features"
-              className={cn(
-                "inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border-soft bg-card px-6 font-medium text-mainBlack transition-colors hover:bg-surface-subtle sm:w-auto",
-                focusRing,
-              )}
-            >
-              See how it works
-            </a>
-          </div>
-          <p className="mt-3 text-micro text-softGray">
-            No card needed. Every feature on every plan.
-          </p>
+          <Reveal>
+            <p className="mx-auto w-fit rounded-full border border-border-soft bg-card px-3 py-1 text-micro font-medium text-softGray">
+              For wholesale traders in Nigeria
+            </p>
+          </Reveal>
+          <Reveal delay={0.06}>
+            <h1 className="mt-5 font-heading text-display font-semibold leading-[1.08] tracking-tight text-mainBlack sm:text-display-lg">
+              Get paid. No fake alerts.
+            </h1>
+          </Reveal>
+          <Reveal delay={0.12}>
+            <p className="mx-auto mt-4 max-w-xl text-body-lg text-softGray">
+              One invoice, one account number. Your customer pays from their bank
+              app, and Ownashop confirms it with the bank - not with a screenshot.
+            </p>
+          </Reveal>
+          <Reveal delay={0.18}>
+            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <ButtonLink
+                to="/auth/register"
+                className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90 sm:w-auto"
+              >
+                Start free for 7 days
+                <ArrowRight className="size-4" />
+              </ButtonLink>
+              <a
+                href="#features"
+                className={cn(
+                  "inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border-soft bg-card px-6 font-medium text-mainBlack transition-colors hover:bg-surface-subtle sm:w-auto",
+                  focusRing,
+                )}
+              >
+                See how it works
+              </a>
+            </div>
+          </Reveal>
+          <Reveal delay={0.24}>
+            <p className="mt-3 text-micro text-softGray">
+              No card needed. Every feature on every plan.
+            </p>
+          </Reveal>
         </div>
 
-        <div className="mx-auto mt-10 max-w-5xl sm:mt-14">
+        <Reveal className="mx-auto mt-10 max-w-5xl sm:mt-14" delay={0.2}>
           <DashboardPreview />
-        </div>
+        </Reveal>
       </div>
     </section>
   );
 }
 
 function MarketSection() {
+  const { containerProps, itemProps } = useReveal();
   const rows = [
     { icon: Package, label: "Bundles, cartons or pieces" },
     { icon: Tags, label: "Retail, semi-wholesale or bulk prices" },
@@ -171,19 +186,29 @@ function MarketSection() {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
-        <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr] lg:items-end">
-          <h2 className="font-heading text-heading font-semibold tracking-tight text-mainBlack lg:text-display">
+        <motion.div
+          {...containerProps}
+          className="grid gap-5 lg:grid-cols-[1.2fr_1fr] lg:items-end"
+        >
+          <motion.h2
+            {...itemProps}
+            className="font-heading text-heading font-semibold tracking-tight text-mainBlack lg:text-display"
+          >
             Built for the way your oja trades.
-          </h2>
-          <p className="text-body-lg text-softGray">
+          </motion.h2>
+          <motion.p {...itemProps} className="text-body-lg text-softGray">
             The network drops, buyers negotiate, and some customers take goods
             now and pay later. Ownashop is designed around that market, not
             around a Western shop with fixed prices and fast internet.
-          </p>
-        </div>
-        <ul className="mt-8 grid gap-3 sm:grid-cols-3">
+          </motion.p>
+        </motion.div>
+        <motion.ul
+          {...containerProps}
+          className="mt-8 grid gap-3 sm:grid-cols-3"
+        >
           {rows.map((row) => (
-            <li
+            <motion.li
+              {...itemProps}
               key={row.label}
               className="flex items-center gap-3 rounded-2xl border border-border-soft bg-card px-4 py-3.5"
             >
@@ -193,9 +218,9 @@ function MarketSection() {
               <span className="text-body font-medium text-mainBlack">
                 {row.label}
               </span>
-            </li>
+            </motion.li>
           ))}
-        </ul>
+        </motion.ul>
       </div>
     </section>
   );
@@ -205,13 +230,18 @@ function FeatureCard({
   title,
   children,
   vignette,
+  itemProps,
 }: {
   title: string;
   children: React.ReactNode;
   vignette: React.ReactNode;
+  itemProps?: MotionProps;
 }) {
   return (
-    <article className="flex flex-col rounded-2xl border border-border-soft bg-card p-5">
+    <motion.article
+      {...itemProps}
+      className="flex flex-col rounded-2xl border border-border-soft bg-card p-5 transition-colors hover:border-mainGreen/40"
+    >
       <h3 className="font-heading text-title font-semibold text-mainBlack">
         {title}
       </h3>
@@ -219,11 +249,12 @@ function FeatureCard({
       <div aria-hidden="true" className="mt-auto pt-5">
         {vignette}
       </div>
-    </article>
+    </motion.article>
   );
 }
 
 function FeatureGrid() {
+  const { containerProps, itemProps } = useReveal();
   // Vignettes are tiny pieces of the real product, so a trader recognises the
   // feature before reading the heading.
   const whatsapp = (
@@ -392,31 +423,36 @@ function FeatureGrid() {
   return (
     <section id="features" className="scroll-mt-20 border-b border-border-soft">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
-        <div className="mx-auto max-w-2xl text-center">
+        <Reveal className="mx-auto max-w-2xl text-center">
           <h2 className="font-heading text-heading font-semibold tracking-tight text-mainBlack lg:text-display">
             Everything a wholesale shop needs. Nothing it doesn&rsquo;t.
           </h2>
           <p className="mt-3 text-body-lg text-softGray">
             Built for busy markets and customers who prefer transfer.
           </p>
-        </div>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        </Reveal>
+        <motion.div
+          {...containerProps}
+          className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
           {features.map((feature) => (
             <FeatureCard
               key={feature.title}
               title={feature.title}
               vignette={feature.vignette}
+              itemProps={itemProps}
             >
               {feature.body}
             </FeatureCard>
           ))}
-        </div>
+        </motion.div>
       </div>
     </section>
   );
 }
 
 function NumbersBand() {
+  const { containerProps, itemProps } = useReveal();
   const numbers = [
     {
       value: "1",
@@ -430,18 +466,21 @@ function NumbersBand() {
   return (
     <section className="border-b border-border-soft bg-brand-forest text-white">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <motion.div
+          {...containerProps}
+          className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4"
+        >
           {numbers.map((number) => (
-            <div key={number.value + number.label}>
+            <motion.div {...itemProps} key={number.value + number.label}>
               <p className="font-heading text-display-lg font-semibold tabular-nums">
                 {number.value}
               </p>
               <p className="mt-2 max-w-52 text-body leading-6 text-white/75">
                 {number.label}
               </p>
-            </div>
+            </motion.div>
           ))}
-        </div>
+        </motion.div>
       </div>
     </section>
   );
@@ -451,7 +490,7 @@ function LocationsSection() {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
-        <div className="flex flex-col gap-6 rounded-2xl border border-border-soft bg-surface-warm p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+        <Reveal className="flex flex-col gap-6 rounded-2xl border border-border-soft bg-surface-warm p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
           <div className="max-w-xl">
             <h2 className="font-heading text-heading font-semibold tracking-tight text-warm-ink lg:text-display">
               One shop or five markets. Same ledger.
@@ -477,7 +516,7 @@ function LocationsSection() {
               </span>
             ))}
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );
@@ -486,11 +525,12 @@ function LocationsSection() {
 function PricingSection() {
   const { data, isPending, isError } = useSubscriptionPlans();
   const plans = data?.body ?? [];
+  const { containerProps, itemProps } = useReveal();
 
   return (
     <section id="pricing" className="scroll-mt-20 border-b border-border-soft">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
-        <div className="mx-auto max-w-2xl text-center">
+        <Reveal className="mx-auto max-w-2xl text-center">
           <h2 className="font-heading text-heading font-semibold tracking-tight text-mainBlack lg:text-display">
             One price. Every feature.
           </h2>
@@ -498,9 +538,12 @@ function PricingSection() {
             Start with 7 days free. No card needed - pick a plan when
             you&rsquo;re ready.
           </p>
-        </div>
+        </Reveal>
 
-        <div className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-3">
+        <motion.div
+          {...containerProps}
+          className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-3"
+        >
           {isPending &&
             [0, 1, 2].map((index) => (
               <div
@@ -530,7 +573,8 @@ function PricingSection() {
           )}
 
           {plans.map((plan) => (
-            <div
+            <motion.div
+              {...itemProps}
               key={plan.id}
               className="flex flex-col rounded-2xl border border-border-soft bg-card p-5"
             >
@@ -556,9 +600,9 @@ function PricingSection() {
                   Start free
                 </ButtonLink>
               </div>
-            </div>
+            </motion.div>
           ))}
-        </div>
+        </motion.div>
 
         <p className="mt-5 text-center text-micro text-softGray">
           Prices in naira. Cancel any time and keep access to the end of the
@@ -572,7 +616,7 @@ function PricingSection() {
 function ClosingCta() {
   return (
     <section className="bg-surface-subtle">
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 text-center sm:px-6">
+      <Reveal className="mx-auto w-full max-w-6xl px-4 py-16 text-center sm:px-6">
         <BadgeCheck className="mx-auto size-8 text-mainGreen" />
         <h2 className="mx-auto mt-4 max-w-xl font-heading text-heading font-semibold tracking-tight text-mainBlack sm:text-display">
           Put your market day in order.
@@ -592,7 +636,7 @@ function ClosingCta() {
           <Check className="mr-1 inline size-3" />
           7 days free · no card · cancel any time
         </p>
-      </div>
+      </Reveal>
     </section>
   );
 }
@@ -693,6 +737,15 @@ function SiteFooter() {
 }
 
 export default function Home() {
+  // Smooth anchor scrolling for this page only. Applied to <html> because that
+  // is the scroll container; removed on unmount so dashboard route changes stay
+  // instant. The global reduced-motion rule in index.css overrides it.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("scroll-smooth");
+    return () => root.classList.remove("scroll-smooth");
+  }, []);
+
   return (
     <div className="min-h-svh bg-background">
       <SiteNav />
