@@ -4,15 +4,11 @@ import logger from "../config/logger.js";
 import {
   SUSPENSION_WINDOW_DAYS,
   disputeOutcome,
-  planReversal,
   shouldSuspendOnlinePayments,
   suspensionWindowStart,
 } from "../libs/chargeback.js";
-import { bumpListGeneration } from "../libs/cache.js";
-import { nextInvoiceStatus } from "../libs/invoice.js";
 import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import authUserModel from "../models/auth-user.model.js";
-import customerModel from "../models/customer.model.js";
 import invoiceModel from "../models/invoice.model.js";
 import paymentModel, { type IPayment } from "../models/payment.model.js";
 import tenantModel from "../models/tenant.model.js";
@@ -20,6 +16,7 @@ import type { PaymentDispute } from "../types/invoice.js";
 import type { ProviderPaymentEvent } from "../types/subscription.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
+import { reversePaymentAcrossInvoices } from "./payment-reversal.service.js";
 
 /**
  * Chargebacks on trader sales.
@@ -145,99 +142,6 @@ const announceResolved = async (
 };
 
 /**
- * Reopens the invoices a reversed payment had paid.
- *
- * Uses the recorded allocations, so an invoice that never received part of this
- * payment is left alone. A payment recorded before allocations existed falls
- * back to its own invoice.
- */
-const reopenInvoices = async (
-  payment: IPayment,
-  dispute: PaymentDispute,
-  now: Date,
-): Promise<void> => {
-  const amountToReverse = availableKobo(dispute);
-  const paidInvoiceId = payment.invoiceId.toString();
-  const allocations = payment.allocations?.length
-    ? payment.allocations
-    : [{ invoiceId: paidInvoiceId, amountKobo: payment.amountKobo }];
-
-  const { invoiceReversals, unallocatedKobo } = planReversal({
-    allocations,
-    paidInvoiceId,
-    amountKobo: amountToReverse,
-  });
-
-  for (const reversal of invoiceReversals) {
-    if (!Types.ObjectId.isValid(reversal.invoiceId)) continue;
-
-    const invoice = await invoiceModel.findOne({
-      _id: reversal.invoiceId,
-      tenantId: payment.tenantId,
-    });
-    if (!invoice) continue;
-
-    // A cancelled bill has no balance to reopen; leave it closed.
-    if (invoice.status === "void" || invoice.status === "draft") {
-      logger.warn(
-        { invoiceId: reversal.invoiceId, disputeId: dispute.disputeId },
-        "Chargeback hit an invoice that is not open",
-      );
-      continue;
-    }
-
-    invoice.amountPaidKobo = Math.max(
-      0,
-      invoice.amountPaidKobo - reversal.amountKobo,
-    );
-    invoice.balanceKobo = Math.max(
-      0,
-      invoice.totalKobo - invoice.amountPaidKobo,
-    );
-    invoice.status = nextInvoiceStatus(
-      invoice.totalKobo,
-      invoice.amountPaidKobo,
-    );
-    if (invoice.status !== "paid") invoice.paidAt = undefined;
-
-    invoice.events.push({
-      type: "dispute",
-      message: `Chargeback: ${formatNairaFromKobo(reversal.amountKobo)} taken back by the customer's bank`,
-      amountKobo: reversal.amountKobo,
-      createdAt: now,
-    });
-    await invoice.save();
-  }
-
-  // Money that went to customer credit never touched an invoice.
-  if (unallocatedKobo > 0) {
-    const invoice = await invoiceModel
-      .findById(payment.invoiceId)
-      .select("customerId")
-      .lean();
-    if (invoice?.customerId) {
-      const customer = await customerModel
-        .findOne({ _id: invoice.customerId, tenantId: payment.tenantId })
-        .select("creditBalanceKobo")
-        .lean();
-      const reduceBy = Math.min(
-        customer?.creditBalanceKobo ?? 0,
-        unallocatedKobo,
-      );
-      if (reduceBy > 0) {
-        await customerModel.updateOne(
-          { _id: invoice.customerId, tenantId: payment.tenantId },
-          { $inc: { creditBalanceKobo: -reduceBy } },
-        );
-      }
-    }
-  }
-
-  // Invoice totals feed the product and report views.
-  await bumpListGeneration("products");
-};
-
-/**
  * Applies one dispute webhook. Safe to call for every delivery: replays and
  * duplicates cannot reverse a payment twice.
  */
@@ -296,7 +200,14 @@ export const processChargebackEvent = async (
     );
     if (!claimed) return;
 
-    await reopenInvoices(claimed, dispute, now);
+    await reversePaymentAcrossInvoices({
+      payment: claimed,
+      amountKobo: availableKobo(dispute),
+      eventType: "dispute",
+      describe: (amount) =>
+        `Chargeback: ${formatNairaFromKobo(amount)} taken back by the customer's bank`,
+      now,
+    });
     await applyLossToTenant(claimed, dispute, now);
     return;
   }

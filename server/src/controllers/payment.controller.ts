@@ -5,6 +5,7 @@ import {
   sendErrorResponse,
   sendSuccessResponse,
 } from "../libs/response-handlers.js";
+import { recordPaymentRefundService } from "../services/refund.service.js";
 import {
   getPaymentRangeSummaryService,
   getPaymentReceiptService,
@@ -99,5 +100,35 @@ export const downloadPaymentReceiptController = tryCatchFn(
     res.setHeader("Cache-Control", "no-store");
     pdf.pipe(res);
     pdf.end();
+  },
+);
+
+export const recordPaymentRefundController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await recordPaymentRefundService(
+      tenant.id,
+      userId,
+      req.params.paymentId as string,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: {
+        refundedKobo: result.refundedKobo,
+        refundableKobo: result.refundableKobo,
+        invoice: result.invoice,
+      },
+    });
   },
 );

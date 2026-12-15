@@ -205,7 +205,32 @@ input, and stop cleared progress from being re-saved by the layout's in-memory s
   raised from the dashboard to exercise the full loop.
 - Trader-facing copy explaining the pause is in the email only; a banner on
   Settings -> Payment methods is not built yet.
-- Refund/adjustment recording action and receipt branding are still open.
+- Receipt branding ("<Trader> via Ownashop") is still open.
+
+# Refund recording (done - 2026-12-15)
+
+## What shipped
+- `POST /v1/payments/:paymentId/refunds` records a refund the trader already made
+  (`bank-transfer`, `cash`, or `paystack`), with an optional note.
+- Owner/manager only. Not behind `requireActiveSubscription`, because correcting the
+  ledger must stay possible even if the trader's own subscription lapsed.
+- The amount is claimed atomically (`$expr` guard against `amountKobo`), so two tabs or
+  a double tap can never refund more than the payment collected.
+- Payments gained `refundedKobo` + `refunds[]` (audit trail). Payment revenue aggregates
+  now subtract `refundedKobo`, so totals report money actually kept.
+- The invoices the payment paid are reopened via `reversePaymentAcrossInvoices` - the
+  same function chargebacks use - with a `refund` event on each affected invoice.
+- Dashboard: refund form and refund history on the payment detail page, refunded amount
+  under the amount in the payments list.
+
+## Verified
+- `npx tsc --noEmit -p src/tsconfig.json` clean; `npm test` 115 pass (4 new refund rules);
+  client `lint` 0 errors, `build` succeeds.
+
+## Deliberate limits
+- A fully refunded payment keeps `status: "succeeded"` with `refundableKobo: 0` rather than a
+  new `refunded` status, so no existing filter or metric had to change.
+- Ownashop does not call Paystack to move refund money: the trader's settlement is theirs.
 
 ## Live test on staging (2026-12-15)
 - Payout account saved for TheLuz -> Paystack subaccount `ACCT_0hsibxbbuv7si02`

@@ -22,6 +22,23 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const DISPUTE_OUTCOMES = ["pending", "won", "lost"] as const;
 export type DisputeOutcome = (typeof DISPUTE_OUTCOMES)[number];
 
+/**
+ * How the trader sent money back. `paystack` means they used the Paystack
+ * dashboard; Ownashop records it rather than triggering it, because the refund
+ * leaves the trader's own settlement balance.
+ */
+export const REFUND_METHODS = ["bank-transfer", "cash", "paystack"] as const;
+export type RefundMethod = (typeof REFUND_METHODS)[number];
+
+/** One refund against a payment. Refunds are additive: a payment can have many. */
+export interface PaymentRefund {
+  amountKobo: number;
+  method: RefundMethod;
+  note?: string;
+  recordedBy?: string;
+  createdAt: Date;
+}
+
 /** A chargeback filed by a customer against one of the trader's payments. */
 export interface PaymentDispute {
   disputeId: string;

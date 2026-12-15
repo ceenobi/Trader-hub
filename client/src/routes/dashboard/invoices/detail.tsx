@@ -349,7 +349,9 @@ export default function InvoiceDetail() {
                         className={`absolute left-0 top-1 z-10 size-2.5 rounded-full ring-4 ring-card ${
                           event.type === "paid"
                             ? "bg-status-healthy"
-                            : event.type === "void"
+                            : event.type === "void" ||
+                                event.type === "dispute" ||
+                                event.type === "refund"
                               ? "bg-status-out"
                               : "bg-mainGreen text-white"
                         }`}

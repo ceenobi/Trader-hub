@@ -3,9 +3,11 @@ import {
   DISPUTE_OUTCOMES,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  REFUND_METHODS,
   type PaymentAllocation,
   type PaymentDispute,
   type PaymentMethod,
+  type PaymentRefund,
   type PaymentStatus,
 } from "../types/invoice.js";
 
@@ -24,6 +26,10 @@ export interface IPayment extends Document {
   allocations: PaymentAllocation[];
   /** Present once a customer disputes this payment. */
   dispute?: PaymentDispute;
+  /** Running total the trader has sent back, in kobo. */
+  refundedKobo: number;
+  /** Audit trail; refundedKobo is the sum of these. */
+  refunds: PaymentRefund[];
   /** Lease held by the delivery that is applying this payment. */
   claimToken?: string;
   claimExpiresAt?: Date;
@@ -62,6 +68,21 @@ const paymentDisputeSchema = new Schema<PaymentDispute>(
   { _id: false },
 );
 
+const paymentRefundSchema = new Schema<PaymentRefund>(
+  {
+    amountKobo: { type: Number, required: true, min: 1 },
+    method: {
+      type: String,
+      enum: [...REFUND_METHODS],
+      required: true,
+    },
+    note: { type: String, trim: true, maxlength: 280 },
+    recordedBy: { type: String, trim: true },
+    createdAt: { type: Date, default: Date.now, required: true },
+  },
+  { _id: false },
+);
+
 const PaymentSchema = new Schema<IPayment>(
   {
     tenantId: {
@@ -92,6 +113,8 @@ const PaymentSchema = new Schema<IPayment>(
       required: true,
     },
     dispute: { type: paymentDisputeSchema, required: false },
+    refundedKobo: { type: Number, default: 0, min: 0, required: true },
+    refunds: { type: [paymentRefundSchema], default: [], required: true },
     claimToken: { type: String, trim: true },
     claimExpiresAt: Date,
     recordedBy: { type: Schema.Types.ObjectId, ref: "User" },

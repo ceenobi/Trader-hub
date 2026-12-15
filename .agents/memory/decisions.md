@@ -511,3 +511,23 @@ See `.agents/memory/index.md` for the format and rules.
 - **Consequences:** A replayed `create`/`remind` webhook cannot walk a resolved dispute back or
   reverse twice (the lost transition is an atomic `$ne: "lost"` claim). Pausing is a tenant
   flag, not a deleted subaccount, so it is reversible by support.
+
+## Refunds are recorded, never triggered
+
+- **Context:** Chargebacks handled money taken back by a bank, but there was no way to record a
+  refund the trader chose to make, so the invoice kept reading "paid" after the trader sent money
+  back and the revenue figure stayed inflated.
+- **Decision:** A refund is something the trader already did outside Ownashop (bank app, cash, or
+  the Paystack dashboard); `POST /v1/payments/:id/refunds` records it. `refunds[]` is the audit
+  trail and `refundedKobo` is the running total. Payment revenue aggregates now subtract
+  `refundedKobo`, so the dashboard reports money actually kept.
+- **Ownership:** owner/manager only. The amount is claimed with an atomic `$expr` guard against
+  `amountKobo`, so two concurrent requests can never refund more than the payment collected.
+- **Reversal:** refunds and chargebacks share `reversePaymentAcrossInvoices`, which reopens exactly
+  the invoices the payment's recorded allocations reached.
+- **Not behind `requireActiveSubscription`:** correcting the ledger must stay possible when the
+  trader's own subscription has lapsed, otherwise the books stay wrong while they are unpaid. The
+  lost-chargeback webhook path already behaves this way.
+- **Consequences:** A fully refunded payment keeps `status: "succeeded"` with `refundableKobo: 0`
+  rather than a new `refunded` status, so no historical filter or metric had to change. If a
+  distinct status is wanted later, it is a migration plus a filter/analytics change.

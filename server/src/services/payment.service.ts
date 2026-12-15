@@ -15,7 +15,7 @@ import {
   publicApiUrl,
 } from "../libs/invoice-token.js";
 import type { listPaymentsQuerySchema } from "../libs/validations.js";
-import type { PaymentDispute } from "../types/invoice.js";
+import type { PaymentDispute, PaymentRefund } from "../types/invoice.js";
 import customerModel from "../models/customer.model.js";
 import invoiceModel from "../models/invoice.model.js";
 import paymentModel from "../models/payment.model.js";
@@ -36,6 +36,8 @@ type PaymentRow = {
   channel?: string;
   paidAt?: Date;
   dispute?: PaymentDispute;
+  refundedKobo?: number;
+  refunds?: PaymentRefund[];
   recordedBy?: Types.ObjectId;
   note?: string;
   createdAt: Date;
@@ -113,6 +115,17 @@ const serializePayment = ({
         resolvedAt: payment.dispute.resolvedAt ?? null,
       }
     : null,
+  refundedKobo: payment.refundedKobo ?? 0,
+  refundableKobo: Math.max(
+    0,
+    payment.amountKobo - (payment.refundedKobo ?? 0),
+  ),
+  refunds: (payment.refunds ?? []).map((refund) => ({
+    amountKobo: refund.amountKobo,
+    method: refund.method,
+    note: refund.note ?? null,
+    createdAt: refund.createdAt,
+  })),
   invoice: invoice
     ? {
         _id: invoice._id.toString(),
@@ -207,13 +220,21 @@ export const listPaymentsService = async (
       todayManualKobo: number;
     }>([
       { $match: { tenantId: tenantObjectId } },
-      { $addFields: { when: { $ifNull: ["$paidAt", "$createdAt"] } } },
+      {
+        $addFields: {
+          when: { $ifNull: ["$paidAt", "$createdAt"] },
+          // Refunded money is no longer revenue.
+          netKobo: {
+            $subtract: ["$amountKobo", { $ifNull: ["$refundedKobo", 0] }],
+          },
+        },
+      },
       {
         $group: {
           _id: null,
           totalKobo: {
             $sum: {
-              $cond: [{ $eq: ["$status", "succeeded"] }, "$amountKobo", 0],
+              $cond: [{ $eq: ["$status", "succeeded"] }, "$netKobo", 0],
             },
           },
           succeededCount: {
@@ -234,7 +255,7 @@ export const listPaymentsService = async (
                     { $gte: ["$when", startOfLagosDay(new Date())] },
                   ],
                 },
-                "$amountKobo",
+                "$netKobo",
                 0,
               ],
             },
@@ -262,7 +283,7 @@ export const listPaymentsService = async (
                     { $gte: ["$when", startOfLagosMonth(new Date())] },
                   ],
                 },
-                "$amountKobo",
+                "$netKobo",
                 0,
               ],
             },
@@ -361,7 +382,14 @@ export const getPaymentRangeSummaryService = async (
         ],
       },
     },
-    { $addFields: { when: { $ifNull: ["$paidAt", "$createdAt"] } } },
+    {
+      $addFields: {
+        when: { $ifNull: ["$paidAt", "$createdAt"] },
+        netKobo: {
+          $subtract: ["$amountKobo", { $ifNull: ["$refundedKobo", 0] }],
+        },
+      },
+    },
     {
       $group: {
         _id: {
@@ -369,7 +397,7 @@ export const getPaymentRangeSummaryService = async (
           bucket: bucketExpression,
           provider: "$provider",
         },
-        amountKobo: { $sum: "$amountKobo" },
+        amountKobo: { $sum: "$netKobo" },
         count: { $sum: 1 },
       },
     },

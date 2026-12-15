@@ -29,7 +29,7 @@ import { INVITABLE_TENANT_ROLES } from "../types/tenant.js";
 import {
   CUSTOMER_PRICE_PROFILES,
 } from "../types/customer.js";
-import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from "../types/invoice.js";
+import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, REFUND_METHODS } from "../types/invoice.js";
 import { NOTIFICATION_CATEGORIES } from "./notification-types.js";
 import { PAYMENT_RANGES } from "./payment-metrics.js";
 
@@ -298,6 +298,19 @@ export const recordInvoicePaymentSchema = z.strictObject({
     .min(1, { message: "Amount must be at least 1 kobo" })
     .max(1_000_000_000_000),
   method: z.enum(["cash", "manual"]),
+  note: z.string().trim().max(280).optional(),
+});
+
+/** A refund the trader already sent back; Ownashop records it, never moves it. */
+export const recordRefundSchema = z.strictObject({
+  amountKobo: z
+    .number({ message: "Enter the amount" })
+    .int({ message: "Amount must be a whole number of kobo" })
+    .min(1, { message: "Amount must be at least 1 kobo" })
+    .max(1_000_000_000_000),
+  method: z.enum(REFUND_METHODS, {
+    message: "Choose how you sent the money back",
+  }),
   note: z.string().trim().max(280).optional(),
 });
 

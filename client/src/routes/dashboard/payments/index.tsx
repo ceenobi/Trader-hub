@@ -56,8 +56,15 @@ function PaymentCard({ payment }: { payment: PaymentListItem }) {
         </span>
       </div>
       <div className="flex items-end justify-between border-t border-border-soft pt-2">
-        <span className="font-semibold tabular-nums text-mainBlack">
-          {formatKobo(payment.amountKobo)}
+        <span className="flex flex-col">
+          <span className="font-semibold tabular-nums text-mainBlack">
+            {formatKobo(payment.amountKobo)}
+          </span>
+          {payment.refundedKobo > 0 && (
+            <span className="text-caption text-status-out">
+              {formatKobo(payment.refundedKobo)} refunded
+            </span>
+          )}
         </span>
         <span className="text-caption text-ink-500">
           {formatDate(payment.paidAt ?? payment.createdAt)}
@@ -163,8 +170,15 @@ export default function Payments() {
         id: "amount",
         header: () => <span className="block text-right">Amount</span>,
         cell: ({ row }) => (
-          <span className="block text-right font-semibold tabular-nums text-mainBlack">
-            {formatKobo(row.original.amountKobo)}
+          <span className="block text-right">
+            <span className="block font-semibold tabular-nums text-mainBlack">
+              {formatKobo(row.original.amountKobo)}
+            </span>
+            {row.original.refundedKobo > 0 && (
+              <span className="block text-caption text-status-out">
+                {formatKobo(row.original.refundedKobo)} refunded
+              </span>
+            )}
           </span>
         ),
       },

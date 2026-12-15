@@ -1,27 +1,43 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import {
   ArrowLeft,
   Copy,
   Download,
   MessageCircle,
   ReceiptText,
+  Undo2,
 } from "lucide-react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
+import { z } from "zod";
+import ActionBtn from "@/components/ui/actionBtn";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
+import { FormBox } from "@/components/ui/formbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   downloadPaymentReceipt,
   usePayment,
+  useRecordPaymentRefund,
 } from "@/features/payments/api";
 import { PAYMENT_STATUS_CLASSES, PAYMENT_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
+import { paymentRefundFormSchema } from "@/lib/validations";
+
+type RefundFormData = z.infer<typeof paymentRefundFormSchema>;
 
 const PROVIDER_LABELS = {
   paystack: "Paystack",
   cash: "Cash",
   manual: "Bank transfer",
+} as const;
+
+const REFUND_METHOD_LABELS = {
+  "bank-transfer": "Bank transfer",
+  cash: "Cash",
+  paystack: "Paystack dashboard",
 } as const;
 
 function PaymentDetailSkeleton() {
@@ -57,9 +73,34 @@ function PaymentDetailSkeleton() {
 export default function PaymentDetail() {
   const { paymentId = "" } = useParams();
   const paymentQuery = usePayment(paymentId);
+  const recordRefund = useRecordPaymentRefund();
   const [downloading, setDownloading] = useState(false);
 
   const payment = paymentQuery.data?.body;
+
+  const {
+    register: registerRefund,
+    handleSubmit: handleRefundSubmit,
+    control: refundControl,
+    reset: resetRefund,
+    formState: { errors: refundErrors },
+  } = useForm<RefundFormData>({
+    resolver: zodResolver(paymentRefundFormSchema),
+    mode: "onChange",
+    defaultValues: { amount: "", method: "bank-transfer", note: "" },
+  });
+
+  // Prefill the full refundable amount once the payment loads, so a full refund
+  // is one tap and a partial one is just an edit.
+  const refundableKobo = payment?.refundableKobo ?? 0;
+  useEffect(() => {
+    if (refundableKobo <= 0) return;
+    resetRefund({
+      amount: String(refundableKobo / 100),
+      method: "bank-transfer",
+      note: "",
+    });
+  }, [refundableKobo, resetRefund]);
 
   if (paymentQuery.isPending) return <PaymentDetailSkeleton />;
 
@@ -114,6 +155,32 @@ export default function PaymentDetail() {
     }
   };
 
+  const submitRefund = (values: RefundFormData) => {
+    const amountKobo = Math.round(Number(values.amount) * 100);
+    if (amountKobo > payment.refundableKobo) {
+      toast.error(`You can refund up to ${formatKobo(payment.refundableKobo)}.`);
+      return;
+    }
+
+    recordRefund.mutate(
+      {
+        paymentId: payment._id,
+        data: {
+          amountKobo,
+          method: values.method,
+          ...(values.note && { note: values.note }),
+        },
+      },
+      {
+        onSuccess: (response) => {
+          toast.success(response.message);
+          resetRefund({ amount: "", method: "bank-transfer", note: "" });
+        },
+        onError: (error) => toast.error(error.message),
+      },
+    );
+  };
+
   const dispute = payment.dispute;
 
   return (
@@ -154,6 +221,12 @@ export default function PaymentDetail() {
               {payment.channel ? ` · ${payment.channel}` : ""} ·{" "}
               {formatDate(payment.paidAt ?? payment.createdAt)}
             </p>
+            {payment.refundedKobo > 0 && (
+              <p className="mt-1 text-caption text-status-out">
+                {formatKobo(payment.refundedKobo)} refunded ·{" "}
+                {formatKobo(payment.refundableKobo)} left
+              </p>
+            )}
           </section>
 
           {dispute && (
@@ -261,6 +334,39 @@ export default function PaymentDetail() {
               </dl>
             </section>
           )}
+
+          {payment.refunds.length > 0 && (
+            <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="font-semibold text-mainBlack">Refunds</h2>
+                <p className="text-micro text-softGray">
+                  {formatKobo(payment.refundedKobo)} of{" "}
+                  {formatKobo(payment.amountKobo)} returned
+                </p>
+              </div>
+              <ul className="divide-y divide-border-soft">
+                {payment.refunds.map((refund, index) => (
+                  <li
+                    className="py-3 first:pt-0 last:pb-0"
+                    key={`${refund.createdAt}-${index}`}
+                  >
+                    <p className="font-medium tabular-nums text-mainBlack">
+                      {formatKobo(refund.amountKobo)}
+                    </p>
+                    <p className="text-caption text-ink-500">
+                      {REFUND_METHOD_LABELS[refund.method]} ·{" "}
+                      {formatDate(refund.createdAt)}
+                    </p>
+                    {refund.note && (
+                      <p className="truncate text-caption text-ink-500">
+                        {refund.note}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:self-start">
@@ -273,6 +379,65 @@ export default function PaymentDetail() {
               <p className="truncate text-micro text-softGray">
                 {payment.invoice.customerPhone}
               </p>
+            </section>
+          )}
+
+          {payment.status === "succeeded" && payment.refundableKobo > 0 && (
+            <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">
+              <h2 className="font-semibold text-mainBlack">Record a refund</h2>
+              <p className="text-micro text-softGray">
+                Only after you have actually sent the money back. This reopens
+                the invoice balance so your books match your bank; Ownashop never
+                moves the money itself.
+              </p>
+              <form
+                className="space-y-3"
+                noValidate
+                onSubmit={handleRefundSubmit(submitRefund)}
+              >
+                <FormBox
+                  errors={refundErrors.amount}
+                  id="refund-amount"
+                  label="Amount (₦)"
+                  name="amount"
+                  register={registerRefund}
+                  type="number"
+                />
+                <FormBox
+                  control={refundControl}
+                  errors={refundErrors.method}
+                  id="refund-method"
+                  inputType="select"
+                  label="How you sent it"
+                  name="method"
+                  options={[
+                    { name: "Bank transfer", id: "bank-transfer" },
+                    { name: "Cash", id: "cash" },
+                    { name: "Paystack dashboard", id: "paystack" },
+                  ]}
+                  register={registerRefund}
+                  type="select"
+                />
+                <FormBox
+                  errors={refundErrors.note}
+                  id="refund-note"
+                  label="Note (optional)"
+                  name="note"
+                  register={registerRefund}
+                  type="text"
+                />
+                <ActionBtn
+                  className="h-11 w-full rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+                  loading={recordRefund.isPending}
+                  text={
+                    <>
+                      <Undo2 aria-hidden="true" />
+                      {recordRefund.isPending ? "Recording…" : "Record refund"}
+                    </>
+                  }
+                  type="submit"
+                />
+              </form>
             </section>
           )}
 

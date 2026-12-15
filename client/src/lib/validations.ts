@@ -467,6 +467,18 @@ export const invoicePaymentFormSchema = z.strictObject({
   note: z.string().trim().max(280),
 });
 
+export const paymentRefundFormSchema = z.strictObject({
+  amount: z
+    .string()
+    .trim()
+    .min(1, { message: "Enter the amount" })
+    .refine((value) => Number.isFinite(Number(value)) && Number(value) > 0, {
+      message: "Enter a valid amount",
+    }),
+  method: z.enum(["bank-transfer", "cash", "paystack"]),
+  note: z.string().trim().max(280),
+});
+
 export const businessProfileFormSchema = z.strictObject({
   businessName: createStoreSchema.shape.businessName,
   address: createStoreSchema.shape.address,
