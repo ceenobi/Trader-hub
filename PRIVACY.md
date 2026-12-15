@@ -29,7 +29,7 @@ We do not store card details. Payments are processed by Paystack.
 | Queued email records | Deleted after a successful send; failed or stuck records are deleted **30 days** after their last attempt. |
 | Sessions | Deleted on logout, password reset, and account deletion; otherwise they expire with the cookie lifetime. |
 | Rate-limit counters | Expire automatically shortly after the rate-limit window ends. |
-| Deleted accounts | Personal and business records are deleted immediately. Product image assets are removed by the upload cleanup job within about 24 hours. |
+| Deleted accounts | Your account, business records, **customer records, invoices and payments** are deleted immediately when you delete your account. Product image assets are removed by the upload cleanup job within about 24 hours. |
 
 Retention cleanup runs from the existing scheduled job (`GET /cron-email`), so
 no additional scheduler is required.
@@ -37,8 +37,9 @@ no additional scheduler is required.
 ## Your choices
 
 - **Export:** `GET /v1/auth/account/export` returns a JSON copy of your account,
-  business, products, stock, team, invitations, and subscription records. The
-  dashboard page at **Account → Download my data** does this for you.
+  business, products, stock, stock adjustments, team, invitations, customers,
+  invoices, payments, and subscription records. The dashboard page at
+  **Account → Download my data** does this for you.
 - **Delete:** `DELETE /v1/auth/account` permanently deletes your account after
   password confirmation. A business owner must remove other active team members
   first; deleting the owner then removes the whole business.
@@ -50,6 +51,25 @@ no additional scheduler is required.
 Passwords are hashed with bcrypt. Sessions are HTTP-only cookies, regenerated on
 sign-in, and revoked when a password is reset or an account is deleted. Access
 to business data is always scoped to the signed-in user's business.
+
+## Who processes it for us
+
+We use a small number of service providers. Each one is bound to process data
+only for the purpose below, and some of them store data outside Nigeria.
+
+| Provider | What it does |
+| --- | --- |
+| Paystack | Takes card and transfer payments, holds your settlement account, and handles disputes on payments. Ownashop does not receive your customers' money. |
+| Render | Runs the application servers. |
+| MongoDB Atlas | Stores the database. |
+| Brevo | Delivers account email: verification, password reset, invitations, receipts. |
+| Cloudinary | Hosts product images you upload. |
+| Upstash | Runs the cache, the email queue, and rate-limit counters. |
+| PostHog | Product analytics, only when it is configured and you consent. |
+| Sentry | Error reports, only when it is configured. |
+
+We do not sell personal data, and we do not share it with advertisers or data
+brokers.
 
 ## Analytics and error monitoring
 
@@ -72,7 +92,7 @@ service.
 
 Ownashop, 1 Awoyokun Street, Onipanu, Lagos, Nigeria.
 
-For privacy requests, email support@ownashop.com. We aim to answer within 30
+For privacy requests, email privacy@ownashop.com. We aim to answer within 30
 days, and we keep a log of every request and how it was resolved.
 
 **Who controls what.** For a business's own customer records the business is the

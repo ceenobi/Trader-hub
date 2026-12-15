@@ -147,6 +147,12 @@ export default function CookiePolicy() {
         </Link>
         <Link
           className="text-mainGreen underline-offset-2 hover:underline"
+          to="/terms"
+        >
+          Terms of Use
+        </Link>
+        <Link
+          className="text-mainGreen underline-offset-2 hover:underline"
           to="/auth/register"
         >
           Back to sign up

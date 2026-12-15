@@ -577,3 +577,25 @@ See `.agents/memory/index.md` for the format and rules.
   already required. Not started; tracked as an owner task.
 - **Consequences:** the Terms draft in `tasks/legal-drafts.md` is written against these answers and
   must not be published while the refund choice (§6.1) and the entity slot are open.
+
+## Legal decisions locked (owner, 2026-12-15, second round)
+
+- **Refunds on Ownashop subscriptions: discretionary with a published floor.** Always refund: duplicate
+  charge, charge after cancellation, 7+ days unavailable in a paid month (reported within 30 days),
+  accidental annual purchase within 14 days without material use. Everything else case by case. The
+  floor exists so a refused customer cannot argue "there was no policy" in a chargeback.
+- **Prohibited item found: pause online payments**, not terminate. A report is not a finding, and bank
+  transfer keeps working, so the trader can still sell while we look. Serious or repeated breach can
+  end access.
+- **Data requests: `privacy@ownashop.com`**, 30-day target, log kept. Published in `/privacy`,
+  `PRIVACY.md` and Terms clause 16. The mailbox must actually exist before launch.
+- **Entity: private limited liability company, not a business name.** A business name is not a legal
+  person, so the individual carries unlimited liability for every trader dispute. `client/src/lib/legal.ts`
+  holds `registeredName` / `rcNumber`; while empty, `/terms` shows a draft banner and is `noindex`.
+  Filling those two strings is the whole switch; no clause changes.
+- **Governing law: Nigerian law, exclusive Lagos State courts, 30 days of negotiation first.** Arbitration
+  (AMA 2023) only if disputes must stay private or B2B customers arrive.
+- **Customer records are deleted with the tenant.** `deleteTenantData` now also deletes customers,
+  invoices, payments, stock adjustments and location activity. Before this, a trader could delete their
+  account and leave every customer's name and phone number in the database — while `/privacy` claimed
+  records were deleted immediately. Any new tenant-scoped collection must be added to that function.

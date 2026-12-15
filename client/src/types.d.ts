@@ -120,6 +120,7 @@ export type AccountExport = {
   stores: Array<Record<string, unknown>>;
   products: Array<Record<string, unknown>>;
   stockTransfers: Array<Record<string, unknown>>;
+  stockAdjustments: Array<Record<string, unknown>>;
   invites: Array<Record<string, unknown>>;
   customers: Array<Record<string, unknown>>;
   invoices: Array<Record<string, unknown>>;

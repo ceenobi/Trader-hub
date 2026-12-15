@@ -11,10 +11,12 @@ import authUserModel from "../models/auth-user.model.js";
 import customerModel from "../models/customer.model.js";
 import invitationModel from "../models/invitation.model.js";
 import invoiceModel from "../models/invoice.model.js";
+import LocationActivity from "../models/location-activity.model.js";
 import memberModel from "../models/member.model.js";
 import notificationModel from "../models/notification.model.js";
 import paymentModel from "../models/payment.model.js";
 import productModel from "../models/product.model.js";
+import StockAdjustment from "../models/stock-adjustment.model.js";
 import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel from "../models/store.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
@@ -34,6 +36,7 @@ type ExportAccountResult =
         stores: unknown[];
         products: unknown[];
         stockTransfers: unknown[];
+        stockAdjustments: unknown[];
         invites: unknown[];
         customers: unknown[];
         invoices: unknown[];
@@ -60,6 +63,9 @@ const deleteAuthUsers = async (userIds: string[]): Promise<void> => {
  * Delete every record owned by a tenant, including its users and queued mail.
  * Callers must first confirm there are no other active members.
  *
+ * Every tenant-scoped collection must be listed here: a missed one leaves
+ * customer names and phone numbers in the database after the trader asked us to
+ * delete them, which is both a privacy failure and a false claim on /privacy.
  * Product images are not deleted here: the upload cleanup cron removes any
  * Cloudinary asset no longer referenced by a product, so a failed sweep never
  * blocks account deletion.
@@ -84,6 +90,11 @@ export const deleteTenantData = async (
     storeModel.deleteMany({ tenantId }),
     productModel.deleteMany({ tenantId }),
     stockTransferModel.deleteMany({ tenantId }),
+    StockAdjustment.deleteMany({ tenantId }),
+    customerModel.deleteMany({ tenantId }),
+    invoiceModel.deleteMany({ tenantId }),
+    paymentModel.deleteMany({ tenantId }),
+    LocationActivity.deleteMany({ tenantId }),
     invitationModel.deleteMany({ organizationId: tenantKey }),
     subscriptionModel.deleteMany({ tenant: tenantId }),
     subscriptionPaymentModel.deleteMany({ tenant: tenantId }),
@@ -140,6 +151,7 @@ export const exportAccountService = async (
         stores: [],
         products: [],
         stockTransfers: [],
+        stockAdjustments: [],
         invites: [],
         customers: [],
         invoices: [],
@@ -167,6 +179,7 @@ export const exportAccountService = async (
     stores,
     products,
     stockTransfers,
+    stockAdjustments,
     invites,
     subscription,
     subscriptionPayments,
@@ -187,6 +200,7 @@ export const exportAccountService = async (
     storeModel.find({ tenantId }).lean(),
     productModel.find({ tenantId }).lean(),
     stockTransferModel.find({ tenantId }).lean(),
+    StockAdjustment.find({ tenantId }).lean(),
     canSeeTeam
       ? invitationModel
           .find({ organizationId: member.organizationId })
@@ -227,6 +241,7 @@ export const exportAccountService = async (
       stores,
       products,
       stockTransfers,
+      stockAdjustments,
       invites,
       customers,
       invoices,
