@@ -555,3 +555,25 @@ See `.agents/memory/index.md` for the format and rules.
 - **Consequences:** The controller/processor split, DPA, sub-processor list, and retention on
   account deletion are still open and tracked in `tasks/legal-brief.md` §4. Do not publish
   `/terms` before those are answered.
+
+## Legal position recorded (owner answers, 2026-12-15)
+
+- **Entity:** only the trading name "Ownashop" exists; CAC registration is in progress. Terms name
+  the operator and leave a marked slot for the registered entity and number. Nothing legal is
+  published until that slot is filled — a business name is not a separate legal person.
+- **Address:** 1 Awoyokun Street, Onipanu, Lagos is the service-of-notices and privacy address.
+  Published in `/privacy` and `PRIVACY.md`.
+- **Governing law:** recommendation only — Nigerian law, exclusive Lagos State courts, with a
+  mandatory 30-day negotiation step before proceedings. Arbitration (AMA 2023) is the alternative
+  if disputes should stay private; it costs more than a small subscription claim is worth.
+- **Prohibited goods:** driven by statute, not taste. NDLEA Act s.11 (narcotics), NAFDAC Act
+  (unregistered/prescription products), National Tobacco Control Act 2015 s.13(4) — which bans
+  selling tobacco through the internet outright, so tobacco is prohibited rather than restricted —
+  plus the customs prohibition list and Paystack's Acceptable Use Policy.
+- **Data requests:** one published address (`support@ownashop.com` for now), 30-day internal
+  target, request log, and two separate flows: account holders self-serve, a trader's customer is
+  redirected to the trader and never given records without the trader's instruction.
+- **NDPC registration:** the 200-data-subjects-in-six-months test means registration is likely
+  already required. Not started; tracked as an owner task.
+- **Consequences:** the Terms draft in `tasks/legal-drafts.md` is written against these answers and
+  must not be published while the refund choice (§6.1) and the entity slot are open.
