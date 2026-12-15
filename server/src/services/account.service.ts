@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import logger from "../config/logger.js";
 import { authDb } from "../config/auth.js";
 import { verifyPassword } from "../libs/password.js";
+import { idVariants } from "../libs/object-id.js";
 import {
   destroyTenantSessions,
   destroyUserSessions,
@@ -51,10 +52,13 @@ type DeleteAccountResult = { success: true; message: string } | ServiceError;
 
 const deleteAuthUsers = async (userIds: string[]): Promise<void> => {
   const objectIds = userIds.map((id) => new Types.ObjectId(id));
+  // `account`, `session` and `member` store `userId` as an ObjectId; match the
+  // string form too so a record written by an older path is not left behind.
+  const userIdFilter = { $in: userIds.flatMap(idVariants) };
   await Promise.all([
-    authDb.collection("account").deleteMany({ userId: { $in: userIds } }),
-    authDb.collection("session").deleteMany({ userId: { $in: userIds } }),
-    authDb.collection("member").deleteMany({ userId: { $in: userIds } }),
+    authDb.collection("account").deleteMany({ userId: userIdFilter }),
+    authDb.collection("session").deleteMany({ userId: userIdFilter }),
+    authDb.collection("member").deleteMany({ userId: userIdFilter }),
     authDb.collection("user").deleteMany({ _id: { $in: objectIds } }),
   ]);
 };
@@ -262,7 +266,8 @@ export const deleteAccountService = async (
   }
 
   const account = await authDb.collection("account").findOne({
-    userId,
+    // Raw driver: no casting, and the adapter stores userId as an ObjectId.
+    userId: { $in: idVariants(userId) },
     providerId: "credential",
   });
   const passwordMatches = account?.password

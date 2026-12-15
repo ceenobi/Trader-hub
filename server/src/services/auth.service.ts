@@ -13,6 +13,7 @@ import type {
 } from "../types/tenant.js";
 import { EmailService } from "./email.service.js";
 import { destroyUserSessions } from "../libs/session.js";
+import { idVariants } from "../libs/object-id.js";
 import { businessSlug } from "../libs/slug.js";
 
 type sessionUser = {
@@ -215,14 +216,22 @@ export const registerUserService = async (
     // Never leave a half-created account behind, and never reveal why.
     logger.error({ err: error }, "Registration failed");
     if (createdOrgId) {
-      await authDb.collection("member").deleteMany({ organizationId: createdOrgId });
+      // Raw driver writes and reads `organizationId` as an ObjectId, so match
+      // both shapes: a string filter here silently deletes nothing.
+      await authDb
+        .collection("member")
+        .deleteMany({ organizationId: { $in: idVariants(createdOrgId) } });
       await authDb
         .collection("organization")
         .deleteMany({ _id: new Types.ObjectId(createdOrgId) });
     }
     if (createdUserId) {
-      await authDb.collection("account").deleteMany({ userId: createdUserId });
-      await authDb.collection("session").deleteMany({ userId: createdUserId });
+      const userIdFilter = { $in: idVariants(createdUserId) };
+      await authDb.collection("account").deleteMany({ userId: userIdFilter });
+      await authDb.collection("session").deleteMany({ userId: userIdFilter });
+      await authDb
+        .collection("member")
+        .deleteMany({ userId: userIdFilter });
       await authDb
         .collection("user")
         .deleteMany({ _id: new Types.ObjectId(createdUserId) });
