@@ -173,8 +173,18 @@ input, and stop cleared progress from being re-saved by the layout's in-memory s
 
 ## Still open
 - Backfill subaccounts for existing payout accounts (re-save or a script).
-- Live Paystack test of subaccount creation + split (needs a real bank account).
 - Merchant-of-record, receipts, refunds, chargeback policy; legal review.
+
+## Live test on staging (2026-12-15)
+- Payout account saved for TheLuz -> Paystack subaccount `ACCT_0hsibxbbuv7si02`
+  (production tenant Ownatek -> `ACCT_ay1yd0d2w5hglno`).
+- INV-0001 (₦1,000) paid through the public bill with the Paystack test checkout.
+  After the owner pointed the Paystack webhook at staging, the webhook confirmed
+  it: the invoice became `paid` (balance 0) and the payment record `succeeded`.
+- Incidental bug found and fixed (66e0827): a product saved without variant axes
+  stored no `options`, so the next product save (invoice stock decrement) failed
+  with `variants.0.options is required`. The variant schema now keeps the empty
+  object and no longer requires it; regression test added (99 pass).
 
 # Terms of Use page (open - needs owner/legal input)
 
