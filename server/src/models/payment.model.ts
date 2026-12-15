@@ -33,6 +33,8 @@ export interface IPayment extends Document {
   /** Lease held by the delivery that is applying this payment. */
   claimToken?: string;
   claimExpiresAt?: Date;
+  /** Client-generated key for a saved offline payment, so replays are safe. */
+  idempotencyKey?: string;
   recordedBy?: mongoose.Types.ObjectId;
   note?: string;
   createdAt: Date;
@@ -117,6 +119,7 @@ const PaymentSchema = new Schema<IPayment>(
     refunds: { type: [paymentRefundSchema], default: [], required: true },
     claimToken: { type: String, trim: true },
     claimExpiresAt: Date,
+    idempotencyKey: { type: String, trim: true },
     recordedBy: { type: Schema.Types.ObjectId, ref: "User" },
     note: { type: String, trim: true, maxlength: 280 },
   },
@@ -125,6 +128,9 @@ const PaymentSchema = new Schema<IPayment>(
 
 PaymentSchema.index({ invoiceId: 1, createdAt: -1 });
 PaymentSchema.index({ tenantId: 1, createdAt: -1 });
+// One payment per client key: an offline payment replayed after a timeout can
+// never charge the same customer twice.
+PaymentSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 // Chargeback lookups: one dispute per provider id, and the window count that
 // decides whether a trader keeps online payments.
 PaymentSchema.index({ "dispute.disputeId": 1 }, { sparse: true });

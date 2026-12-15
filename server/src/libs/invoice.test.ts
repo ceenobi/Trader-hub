@@ -4,6 +4,7 @@ import {
   allocatePaymentKobo,
   computeInvoiceTotals,
   nextInvoiceStatus,
+  summarizeAllocation,
   resolveProfilePriceKobo,
   resolveQuantityPriceKobo,
 } from "./invoice.js";
@@ -92,4 +93,25 @@ test("invoice status reflects what has been paid", () => {
   assert.equal(nextInvoiceStatus(10_000, 0), "sent");
   assert.equal(nextInvoiceStatus(10_000, 4_000), "partial");
   assert.equal(nextInvoiceStatus(10_000, 10_000), "paid");
+});
+
+test("a replayed payment is summarized from its stored allocations", () => {
+  // Full settlement: the surplus is zero.
+  assert.deepEqual(
+    summarizeAllocation(10_000, [{ amountKobo: 10_000 }]),
+    { allocatedKobo: 10_000, surplusKobo: 0 },
+  );
+  // Spread over two bills.
+  assert.deepEqual(
+    summarizeAllocation(10_000, [
+      { amountKobo: 6_000 },
+      { amountKobo: 3_000 },
+    ]),
+    { allocatedKobo: 9_000, surplusKobo: 1_000 },
+  );
+  // Never negative, even if the stored allocations exceed the amount.
+  assert.deepEqual(summarizeAllocation(1_000, [{ amountKobo: 2_000 }]), {
+    allocatedKobo: 2_000,
+    surplusKobo: 0,
+  });
 });

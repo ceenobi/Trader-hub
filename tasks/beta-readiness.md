@@ -14,7 +14,7 @@ Scores and reasoning are in the conversation; this file is the working checklist
 | 2 | Run the data-request process | owner | Process written: [`data-request-process.md`](./data-request-process.md) |
 | 3 | Register with the NDPC | owner | Prep notes: [`ndpc-registration.md`](./ndpc-registration.md) |
 | 4 | Beta agreement users accept | owner + counsel | Draft: [`beta-agreement.md`](./beta-agreement.md) |
-| 5 | Alert when the API is down or erroring | owner | Needs a dashboard action (see below) |
+| 5 | Alert when the API is down or erroring | owner | **Done 2026-12-15** - health checks set on Render |
 | 6 | One real Paystack dispute from the dashboard | owner | Logic is tested with signed webhooks; the provider path is not |
 
 ### Item 5 in detail

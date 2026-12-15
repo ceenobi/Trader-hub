@@ -18,6 +18,7 @@ import tenantModel from "../models/tenant.model.js";
 import authUserModel from "../models/auth-user.model.js";
 import type { ProviderPaymentEvent } from "../types/subscription.js";
 import { applyPaymentAllocation } from "./invoice.service.js";
+import { summarizeAllocation } from "../libs/invoice.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
 import { captureServerEvent } from "../config/analytics.js";
@@ -143,6 +144,25 @@ export const recordInvoicePaymentService = async (
   }
 
   const tenantObjectId = new Types.ObjectId(tenantId);
+
+  // A saved offline payment can be sent more than once (the phone may not know
+  // whether the first attempt reached us). The key makes the replay return the
+  // original result instead of recording a second payment. Checked before the
+  // invoice state, because the first attempt may already have paid it.
+  if (input.idempotencyKey) {
+    const existing = await paymentModel.findOne({
+      tenantId: tenantObjectId,
+      idempotencyKey: input.idempotencyKey,
+    });
+    if (existing) {
+      return {
+        success: true,
+        message: "Payment recorded.",
+        ...summarizeAllocation(existing.amountKobo, existing.allocations),
+      };
+    }
+  }
+
   const invoice = await invoiceModel.findOne({
     _id: new Types.ObjectId(invoiceId),
     tenantId: tenantObjectId,
@@ -159,18 +179,44 @@ export const recordInvoicePaymentService = async (
   }
 
   const reference = `${input.method === "cash" ? "CASH" : "MAN"}-${crypto.randomUUID()}`;
-  const payment = await paymentModel.create({
-    tenantId: tenantObjectId,
-    invoiceId: invoice._id,
-    ...(invoice.customerId && { customerId: invoice.customerId }),
-    provider: input.method,
-    reference,
-    amountKobo: input.amountKobo,
-    status: "pending",
-    channel: input.method,
-    recordedBy: new Types.ObjectId(userId),
-    ...(input.note && { note: input.note }),
-  });
+  let payment;
+  try {
+    payment = await paymentModel.create({
+      tenantId: tenantObjectId,
+      invoiceId: invoice._id,
+      ...(invoice.customerId && { customerId: invoice.customerId }),
+      provider: input.method,
+      reference,
+      amountKobo: input.amountKobo,
+      status: "pending",
+      channel: input.method,
+      recordedBy: new Types.ObjectId(userId),
+      ...(input.note && { note: input.note }),
+      ...(input.idempotencyKey && { idempotencyKey: input.idempotencyKey }),
+    });
+  } catch (error) {
+    // Two deliveries of the same saved payment raced; the unique key let only
+    // one through, so answer the loser with the winner's result.
+    const duplicate =
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === 11000;
+    if (duplicate && input.idempotencyKey) {
+      const replay = await paymentModel.findOne({
+        tenantId: tenantObjectId,
+        idempotencyKey: input.idempotencyKey,
+      });
+      if (replay) {
+        return {
+          success: true,
+          message: "Payment recorded.",
+          ...summarizeAllocation(replay.amountKobo, replay.allocations),
+        };
+      }
+    }
+    throw error;
+  }
 
   const allocation = await applyPaymentAllocation({
     tenantId: tenantObjectId,
