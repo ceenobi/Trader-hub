@@ -96,7 +96,7 @@ export default function SidebarPanel({
         )}
       >
         {isOpenSidebar && (
-          <Link aria-label="Ownashop dashboard" to="/dashboard">
+          <Link aria-label="Ownashop dashboard" to="/">
             <img alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" src="/logo-green.svg" />
           </Link>
         )}
