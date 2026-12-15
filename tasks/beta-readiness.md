@@ -48,10 +48,11 @@ Scores and reasoning are in the conversation; this file is the working checklist
 - Low-stock email, live check (2026-12-15): the full path was run against the
   dev database - scanned 2 products, alerted 1 (zero stock against a threshold
   of 20), the email was queued and the queue drained (Brevo accepted it), and
-  `lastLowStockAlertAt` updated. **Staging cannot run it yet:** no Render cron
-  job or QStash schedule calls `/cron-low-stock`, and its `CRON_SECRET` is not
-  available to the agent. The same applies to the `/cron-email` backstop.
-  `[OWNER: schedule both on Render, or run one curl with the secret]`
+  `lastLowStockAlertAt` updated. Then on **staging**, through a signed QStash
+  request: 200, 3 products alerted and the email queue drained. The QStash
+  schedules for all five cron endpoints now exist (see
+  [`operations-runbook.md`](./operations-runbook.md) §5), so the
+  `/cron-email` backstop runs too. No Render cron jobs are needed.
 - Social proof from beta traders (real quotes only).
 - Review the PostHog funnel after the first weeks using `marketing_cta_clicked`.
 

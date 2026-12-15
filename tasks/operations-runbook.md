@@ -182,7 +182,31 @@ do it for them only after confirming identity from the account email.
 
 ---
 
-## 5. Before beta starts - remaining setup
+## 5. Scheduled jobs (QStash, not Render)
+
+Render cron jobs are a paid resource, so the schedules live in **QStash**
+(region eu). The endpoints accept a verified QStash signature, so no shared
+secret is copied into the scheduler; the `x-cron-secret` header still works for
+manual runs.
+
+| Endpoint | Cron (UTC) | Does |
+| --- | --- | --- |
+| `/cron-email` | `*/30 * * * *` | Email backstop drain + retention sweep |
+| `/cron-low-stock` | `0 7 * * *` | Low-stock alerts (08:00 Lagos) |
+| `/cron-subscriptions` | `0 * * * *` | Expire trials and stale paid periods |
+| `/cron-notifications` | `0 8 * * *` | Daily notifications (09:00 Lagos) |
+| `/cron-uploads` | `30 2 * * *` | Cleanup of unclaimed uploads |
+
+Where to change them: the Upstash console -> QStash -> Schedules (or the
+Upstash MCP). They point at the staging URL today; repoint them at production
+when it exists. QStash cron expressions are **UTC**, not Lagos time.
+
+Verified 2026-12-15: a signed QStash POST to `/cron-low-stock` on staging
+returned 200, alerted 3 products and drained the email queue.
+
+---
+
+## 6. Before beta starts - remaining setup
 
 - [ ] External uptime monitor on `/health/ready` + client, alerts to owner.
 - [ ] Sentry projects created and DSNs set on Render.
