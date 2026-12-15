@@ -4,6 +4,7 @@ import { UserRole } from "../types/auth.js";
 import type { TenantRole } from "../types/tenant.js";
 import { sendErrorResponse } from "../libs/response-handlers.js";
 import { env } from "../config/keys.js";
+import { Receiver } from "@upstash/qstash";
 import { auth } from "../config/auth.js";
 import memberModel from "../models/member.model.js";
 import { getTenantSubscription } from "../services/subscription.service.js";
@@ -226,21 +227,56 @@ export const requireAdmin = (
 };
 
 // Verify the scheduled-job secret (cron endpoints)
-export const verifyCronSecret = (
+//
+// Two ways in:
+// - `x-cron-secret` for manual runs and any external scheduler.
+// - a QStash signature, so a QStash schedule needs no shared secret. The
+//   signature covers the body and (when the URL is passed) the endpoint, and
+//   is valid for 5 minutes; a replay only re-runs an idempotent cron.
+let qstashReceiver: Receiver | null = null;
+const getQstashReceiver = (): Receiver | null => {
+  if (!env.QSTASH_CURRENT_SIGNING_KEY || !env.QSTASH_NEXT_SIGNING_KEY) {
+    return null;
+  }
+  qstashReceiver ??= new Receiver({
+    currentSigningKey: env.QSTASH_CURRENT_SIGNING_KEY,
+    nextSigningKey: env.QSTASH_NEXT_SIGNING_KEY,
+  });
+  return qstashReceiver;
+};
+
+export const verifyCronSecret = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   const header = req.headers["x-cron-secret"];
   const cronSecret = Array.isArray(header) ? header[0] : header;
-  if (!cronSecret || !timingSafeStringEqual(cronSecret, env.CRON_SECRET)) {
-    return sendErrorResponse(
-      res,
-      401,
-      "Unauthorized: invalid or missing CRON_SECRET",
-    );
+  if (cronSecret && timingSafeStringEqual(cronSecret, env.CRON_SECRET)) {
+    return next();
   }
-  next();
+
+  const signature = req.headers["upstash-signature"];
+  const receiver = getQstashReceiver();
+  if (typeof signature === "string" && receiver) {
+    // Rebuild the public URL QStash published to, not the internal one the
+    // proxy forwards (x-forwarded-proto is https on Render).
+    const proto = req.get("x-forwarded-proto") ?? req.protocol;
+    const url = `${proto}://${req.get("host")}${req.originalUrl}`;
+    try {
+      // GET requests have no body; QStash signs the empty body.
+      await receiver.verify({ signature, body: "", url });
+      return next();
+    } catch {
+      // Fall through to the 401 below.
+    }
+  }
+
+  return sendErrorResponse(
+    res,
+    401,
+    "Unauthorized: invalid or missing CRON_SECRET",
+  );
 };
 
 /**
