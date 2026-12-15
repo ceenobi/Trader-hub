@@ -457,6 +457,7 @@ export type PaymentReceiptData = {
   customerPhone: string;
   businessName: string;
   businessLocation: string;
+  refundedKobo: number;
 };
 
 const loadPaymentContext = async (tenantId: string, paymentId: string) => {
@@ -595,6 +596,7 @@ export const getPaymentReceiptService = async (
       businessLocation:
         (store as unknown as { store?: { location?: string } } | null)?.store
           ?.location ?? "",
+      refundedKobo: payment.refundedKobo ?? 0,
     },
   };
 };

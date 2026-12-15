@@ -260,3 +260,43 @@ based on what the product actually does, is in `tasks/legal-drafts.md`.
 - [ ] Link Terms from the register page (currently only the Privacy Policy is referenced),
       privacy, and cookie pages.
 - [ ] Re-run lint/build and publish.
+
+# Receipt branding, paused-payments banner, legal brief (done - 2026-12-15)
+
+## Receipt and bill now name the seller
+- The receipt PDF footer reads "<business> · Billed via Ownashop" instead of only
+  "Powered by Ownashop", so the customer can see who they paid.
+- The public bill footer reads "Billed by <business> · Powered by Ownashop".
+  Covered by a test (`invoice-page.test.ts`) because this is now a legal
+  position, not decoration.
+- A receipt for a refunded payment no longer claims the full amount: it adds
+  "Refunded" and "Net received" rows. Fully refunded receipts render too
+  (`receipt-pdf.test.ts`, 3 cases).
+
+## Paused payments is visible in the dashboard
+- `GET /v1/tenant/summary` now returns `paymentsSuspended`,
+  `paymentsSuspendedAt`, `paymentsSuspendedReason`, and `lostChargebackCount`.
+- Settings -> Payment methods shows a banner when online payments are paused,
+  stating the reason, that bank transfer still works, that no records were
+  changed, and the support address to have it reviewed. Visible to every role,
+  not just the owner, so a staff member is not confused when a customer cannot
+  pay online.
+
+## Legal brief
+- `tasks/legal-brief.md` is the review brief: the marketplace question, the
+  money-flow facts with file references, the refund/chargeback position, the
+  suspension policy, data protection (NDPA + GDPR/ePrivacy), and two numbered
+  question lists (one for the owner, one to send to counsel as-is).
+- `tasks/legal-drafts.md` links to it and keeps the page copy.
+- `PRIVACY.md` and `/privacy` now describe the trader's customer records, which
+  were stored but not disclosed. The controller/processor split and the DPA are
+  still open (flagged in the brief).
+
+## Verified
+- `npx tsc --noEmit -p src/tsconfig.json` clean; `npm test` 119 pass (4 new
+  receipt/bill tests); client `lint` 0 errors, `build` succeeds.
+
+## Still open
+- A live dispute and a live refund have not been run against staging.
+- `/terms` needs the answers in `tasks/legal-brief.md` section 8.
+- Data processing agreement and sub-processor list are not written.

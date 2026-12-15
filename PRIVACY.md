@@ -9,6 +9,11 @@ It is a product policy, not legal advice; have a lawyer review it before launch.
   verification status, last login time, and team role.
 - **Business data:** business name, locations, products, prices, stock, stock
   transfers, team membership, invitations, and subscription status.
+- **Your customer records:** the customers you create so you can bill them —
+  name, phone number, an optional email address, any note you add, and their
+  credit balance. You decide what to enter, and you are responsible for telling
+  your customers you keep it. Ownashop only stores it for you and never contacts
+  them or markets to them.
 - **Operational data:** session records, rate-limit counters, queued email
   records, and product image assets.
 

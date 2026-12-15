@@ -6,6 +6,10 @@ these pages until they are filled in and reviewed. The only policy page that is
 safe to publish as-is is `/cookies` (a factual inventory) and `/privacy`
 (product policy, already live).
 
+The review brief behind these drafts — the marketplace framing, merchant-of-record
+split, and the numbered list of questions for counsel — is
+[`tasks/legal-brief.md`](./legal-brief.md). Start there; this file is the page copy.
+
 ## Applicable jurisdictions (facts, not legal advice)
 
 - The business operates in Nigeria: NGN pricing, Paystack, Lagos support phone,

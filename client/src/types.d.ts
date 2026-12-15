@@ -1067,6 +1067,10 @@ export type TenantSummary = {
   role: TenantRole;
   memberCount: number;
   payoutAccount: PayoutAccount | null;
+  paymentsSuspended: boolean;
+  paymentsSuspendedAt: string | null;
+  paymentsSuspendedReason: string | null;
+  lostChargebackCount: number;
 };
 
 export type PayoutAccount = {

@@ -44,6 +44,17 @@ export const buildReceiptPdf = (
       ? ([["Phone", data.customerPhone]] as Array<[string, string]>)
       : []),
     ["Amount paid", formatNairaFromKobo(data.amountKobo)],
+    // A receipt that still claims the full amount after money went back would
+    // be wrong; the customer and the trader both rely on this line.
+    ...(data.refundedKobo > 0
+      ? ([
+          ["Refunded", `-${formatNairaFromKobo(data.refundedKobo)}`],
+          [
+            "Net received",
+            formatNairaFromKobo(data.amountKobo - data.refundedKobo),
+          ],
+        ] as Array<[string, string]>)
+      : []),
     ["Method", data.provider],
     ["Status", data.status],
     ["Date", (data.paidAt ?? data.createdAt).toLocaleString("en-NG")],
@@ -70,7 +81,10 @@ export const buildReceiptPdf = (
     .font("Helvetica")
     .fontSize(8)
     .fillColor("#727e79")
-    .text("Powered by Ownashop. Keep this receipt for your records.");
+    .text(
+      `${data.businessName} · Billed via Ownashop. Keep this receipt for your records.`,
+      { width: 335 },
+    );
 
   return doc;
 };

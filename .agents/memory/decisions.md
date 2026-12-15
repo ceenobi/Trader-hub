@@ -531,3 +531,27 @@ See `.agents/memory/index.md` for the format and rules.
 - **Consequences:** A fully refunded payment keeps `status: "succeeded"` with `refundableKobo: 0`
   rather than a new `refunded` status, so no historical filter or metric had to change. If a
   distinct status is wanted later, it is a migration plus a filter/analytics change.
+
+## The seller on a customer's bill is the trader, never Ownashop
+
+- **Context:** Chargebacks and refunds made it concrete that a customer's contract is with the
+  trader. The bill and receipt carried "Powered by Ownashop" as the only ownership signal, which
+  is the wrong way round for a dispute or a consumer complaint.
+- **Decision:** The bill footer reads "Billed by <business> · Powered by Ownashop" and the receipt
+  footer "<business> · Billed via Ownashop". `invoice-page.test.ts` locks the bill wording in,
+  because it is a legal position copied from `tasks/legal-brief.md`, not styling.
+- **Money is unchanged:** Paystack settles to the trader's subaccount with `bearer: "subaccount"`
+  and platform `percentage_charge` 0, so no sale revenue reaches Ownashop. That is the factual
+  basis for "software only" in the brief.
+- **Consequences:** Any future co-branding or "Ownashop market" framing has to revisit the brief
+  first. Do not add Ownashop as the seller in either template.
+
+## Customer records are disclosed as trader-controlled data
+
+- **Context:** Ownashop stores the trader's customers (name, phone, optional email, notes, credit)
+  but `PRIVACY.md` and `/privacy` only described account and business data.
+- **Decision:** Both now say the trader decides what to enter and is responsible for telling their
+  customers; Ownashop only stores it and never contacts or markets to them.
+- **Consequences:** The controller/processor split, DPA, sub-processor list, and retention on
+  account deletion are still open and tracked in `tasks/legal-brief.md` §4. Do not publish
+  `/terms` before those are answered.

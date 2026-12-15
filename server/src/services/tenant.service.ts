@@ -46,6 +46,11 @@ type TenantSummaryResult =
           accountNumber: string;
           accountName: string;
         } | null;
+        /** Online card/transfer checkout is paused after repeated lost chargebacks. */
+        paymentsSuspended: boolean;
+        paymentsSuspendedAt: Date | null;
+        paymentsSuspendedReason: string | null;
+        lostChargebackCount: number;
       };
     }
   | ServiceError;
@@ -95,7 +100,12 @@ export const getTenantSummaryService = async (
   actorId: string,
 ): Promise<TenantSummaryResult> => {
   const [tenant, actor, memberCount, owner] = await Promise.all([
-    tenantModel.findById(tenantId).select("name owner payoutAccount").lean(),
+    tenantModel
+      .findById(tenantId)
+      .select(
+        "name owner payoutAccount paymentsSuspendedAt paymentsSuspendedReason lostChargebackCount",
+      )
+      .lean(),
     memberModel.findOne({ userId: actorId }).lean(),
     memberModel.countDocuments({
       organizationId: tenantId,
@@ -124,6 +134,10 @@ export const getTenantSummaryService = async (
       role: actor.role,
       memberCount,
       payoutAccount: tenant.payoutAccount ?? null,
+      paymentsSuspended: Boolean(tenant.paymentsSuspendedAt),
+      paymentsSuspendedAt: tenant.paymentsSuspendedAt ?? null,
+      paymentsSuspendedReason: tenant.paymentsSuspendedReason ?? null,
+      lostChargebackCount: tenant.lostChargebackCount ?? 0,
     },
   };
 };

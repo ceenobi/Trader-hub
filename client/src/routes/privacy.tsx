@@ -38,6 +38,14 @@ export default function PrivacyPolicy() {
             membership, invitations, and subscription status.
           </li>
           <li>
+            <strong className="text-mainBlack">Your customer records:</strong>{" "}
+            the customers you create so you can bill them - name, phone, an
+            optional email, any note you add, and their credit balance. You
+            decide what to enter and you are responsible for telling your
+            customers you keep it. We only store it for you, and we never
+            contact or market to them.
+          </li>
+          <li>
             <strong className="text-mainBlack">Operational data:</strong>{" "}
             sessions, rate-limit counters, queued emails, and product images.
           </li>
