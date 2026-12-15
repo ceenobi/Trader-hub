@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-09
+Updated: 2026-12-15
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -105,6 +105,14 @@ described in [PRD.md](./PRD.md).
   receipt. `/dashboard/payments` renders the metric cards, filters, and responsive table, and
   `/dashboard/payments/:paymentId` shows the full payment with copy-link, WhatsApp share, and
   PDF download.
+- Refunds and chargebacks are recorded on the payment, never moved by Ownashop. A trader records
+  a refund they already sent (bank transfer, cash, or Paystack), which reopens the invoice it had
+  paid and shows `Refunded` / `Net received` on the receipt. Paystack dispute webhooks
+  (`charge.dispute.*`) are signed-verified, stored on the payment, and on a lost dispute reverse
+  the payment and reopen the invoice. Two lost disputes in a rolling 90 days pause the trader's
+  online payments (bank transfer keeps working) while keeping the payout account; the reason and
+  counter appear on Settings → Payment methods and in `GET /v1/tenant/summary`. Repeat events
+  are idempotent and a lost dispute is final.
 - Stock balance updates report failure honestly: Mongoose array filters cannot guard a
   quantity, so the guard lives in the document query and the update checks `modifiedCount`
   with timestamps disabled. Legacy stock rows without a `condition` are healed on write;
@@ -236,8 +244,22 @@ described in [PRD.md](./PRD.md).
 ## Verification
 
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes.
-- Server tests: `npm test` — 55/55 pass.
+- Server tests: `npm test` — 122/122 pass.
 - Client build/type-check: `npm run build` — passes.
-- Client lint: `npm run lint` — passes.
+- Client lint: `npm run lint` — passes (0 errors, 2 known react-hook-form warnings).
 - Before deploying to an existing database, run `npm run migrate:tenants` and
   `npm run migrate:stock-conditions` once from `server/`.
+
+### Staging checks run (2026-12-15)
+
+- **Refunds**, on a real Paystack payment: partial refund reopened the invoice as
+  `partial`; an over-refund was refused with `409`; the remainder reopened it fully;
+  a further refund was refused; the receipt PDF downloaded with the refund rows.
+- **Chargebacks**, driven by signed `charge.dispute.*` webhooks (Paystack only opens
+  disputes from its dashboard): a lost dispute reversed the payment and reopened the
+  invoice; a second lost dispute paused online payments and kept the payout account;
+  a replayed event changed nothing. Test data was removed afterwards.
+- **Account deletion**: `DELETE /v1/auth/account` succeeded and the database kept no
+  user, account, session, member, tenant, organization, customer, invoice or payment
+  rows. This also confirmed the ObjectId fix; before it the call returned `401`.
+- The repeatable procedure is in [`tasks/runbook-refund-dispute.md`](./tasks/runbook-refund-dispute.md).
