@@ -660,6 +660,34 @@ const routes: RouteObject[] = [
         },
       },
       {
+        path: "about",
+        handle: {
+          seo: {
+            title: "About Ownashop",
+            description:
+              "Why Ownashop exists: software for Nigerian wholesale traders, built around weak networks, negotiated prices, credit and bank-confirmed payments.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("@/routes/about");
+          return { Component };
+        },
+      },
+      {
+        path: "contact",
+        handle: {
+          seo: {
+            title: "Contact Ownashop",
+            description:
+              "Reach Ownashop: support, privacy and data requests, phone, and office address in Lagos.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("@/routes/contact");
+          return { Component };
+        },
+      },
+      {
         path: "cookies",
         handle: {
           seo: {
