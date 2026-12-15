@@ -19,11 +19,12 @@ Scores and reasoning are in the conversation; this file is the working checklist
 
 ### Item 5 in detail
 
-- Render's service has no health check path configured. Set it to `/health`
-  in the Render dashboard (the endpoint exists and needs no auth or rate limit).
-- Render can email on failed deploys; for runtime errors use Sentry, which the
-  server already supports when `SENTRY_DSN` is set, and PostHog for product
-  events. Decide who receives the alert before beta starts.
+- Render's health check is set to `/health` (2026-12-15).
+- `/health/ready` was added: it returns 503 when MongoDB is unreachable, so an
+  uptime monitor can detect a broken API instead of a process that answers.
+- Still to set up: an external uptime monitor on `/health/ready` and the client,
+  Sentry DSNs on Render, and who receives the alerts. The full process is in
+  [`operations-runbook.md`](./operations-runbook.md).
 
 ## P1 - during beta
 
@@ -36,7 +37,8 @@ Scores and reasoning are in the conversation; this file is the working checklist
   The marketing page's "works offline" claim is true for the loaded app and
   the saved payment queue.
 - Integration tests for deletion and payment reversal against a real Mongo.
-- Support runbook: stuck payment, refused refund, suspended payments.
+- Support runbook: stuck payment, refused refund, suspended payments -
+  **written** in [`operations-runbook.md`](./operations-runbook.md) §4.
 - Social proof from beta traders (real quotes only).
 - Review the PostHog funnel after the first weeks using `marketing_cta_clicked`.
 

@@ -25,7 +25,9 @@ Create a **Web Service** from this repo with:
 - Root directory: `server`
 - Build command: `npm ci --ignore-scripts && npm rebuild bcrypt esbuild`
 - Start command: `npm start` (`tsx src/index.ts`; `tsx` is a production dependency)
-- Health check path: `/health`
+- Health check path: `/health` (liveness - Render restarts the service from it)
+- Readiness check for uptime monitors: `/health/ready` (returns 503 when MongoDB is
+  unreachable, so a monitor catches a broken API; see `tasks/operations-runbook.md`)
 - Region: closest to your users (Frankfurt works well for Nigeria; Atlas must allow Render's
   egress or `0.0.0.0/0` in its network access list).
 

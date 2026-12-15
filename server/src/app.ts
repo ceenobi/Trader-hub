@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { type NextFunction, Response, Request } from "express";
 import compression from "compression";
 import helmet from "helmet";
+import mongoose from "mongoose";
 import type {} from "./types/express.js";
 import { env } from "./config/keys.js";
 import {
@@ -120,13 +121,30 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 //health check - no logs, session, or rate limiter required
-app.use("/health", (req: Request, res: Response) => {
+app.get("/health", (req: Request, res: Response) => {
+  // Liveness only: is the process answering? Render uses this to decide
+  // whether to restart the service, so it must not fail on a database blip.
   res.status(200).json({
     status: "success",
     message: "Server is running",
     environment: env.NODE_ENV,
     timestamp: req.requestTime,
     uptime: process.uptime(),
+  });
+});
+
+// Readiness: can this instance actually serve requests? Uptime monitors should
+// watch this one, because a process that answers while MongoDB is gone is
+// "up" in the worst way. 503 makes a monitor alert; /health would not.
+app.get("/health/ready", (req: Request, res: Response) => {
+  const databaseConnected = mongoose.connection.readyState === 1;
+  res.status(databaseConnected ? 200 : 503).json({
+    status: databaseConnected ? "success" : "error",
+    message: databaseConnected
+      ? "Server and database are ready"
+      : "Database is not connected",
+    database: databaseConnected ? "connected" : "disconnected",
+    timestamp: req.requestTime,
   });
 });
 
