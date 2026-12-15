@@ -4,6 +4,7 @@ import { verifyCronSecret } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.get("/", verifyCronSecret, runNotificationCronController);
+// GET for manual runs, POST because QStash delivers with POST by default.
+router.route("/").get(verifyCronSecret, runNotificationCronController).post(verifyCronSecret, runNotificationCronController);
 
 export default router;

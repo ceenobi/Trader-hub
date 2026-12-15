@@ -10,6 +10,7 @@ const router = Router();
  * after 24 hours. Protected by the CRON_SECRET header check. Mounted before
  * session/body middleware.
  */
-router.get("/", verifyCronSecret, checkUploadCron);
+// GET for manual runs, POST because QStash delivers with POST by default.
+router.route("/").get(verifyCronSecret, checkUploadCron).post(verifyCronSecret, checkUploadCron);
 
 export default router;

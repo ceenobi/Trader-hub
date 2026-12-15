@@ -9,6 +9,7 @@ const router = Router();
  * Marks stale trials and expired paid periods as expired. Protected by the
  * CRON_SECRET header check. Mounted before session/body middleware.
  */
-router.get("/", verifyCronSecret, expireSubscriptionsController);
+// GET for manual runs, POST because QStash delivers with POST by default.
+router.route("/").get(verifyCronSecret, expireSubscriptionsController).post(verifyCronSecret, expireSubscriptionsController);
 
 export default router;
