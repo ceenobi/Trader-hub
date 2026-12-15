@@ -1,5 +1,7 @@
 import {
   accountExistsTemplate,
+  chargebackOpenedTemplate,
+  chargebackResolvedTemplate,
   dunningTemplate,
   invoiceReminderTemplate,
   invoiceTemplate,
@@ -184,6 +186,58 @@ export class EmailService {
       to,
       `Receipt for ${invoiceNumber} - ${businessName}`,
       htmlBody,
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendChargebackOpenedEmail({
+    to,
+    invoiceNumber,
+    amountKobo,
+    dueDate,
+    link,
+  }: {
+    to: string;
+    invoiceNumber: string;
+    amountKobo: number;
+    dueDate?: Date | null;
+    link: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    await queueEmail(
+      to,
+      `A customer disputed invoice ${invoiceNumber}`,
+      chargebackOpenedTemplate({ invoiceNumber, amountKobo, dueDate, dashboardLink: link }),
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendChargebackResolvedEmail({
+    to,
+    invoiceNumber,
+    amountKobo,
+    outcome,
+    suspended,
+    link,
+  }: {
+    to: string;
+    invoiceNumber: string;
+    amountKobo: number;
+    outcome: "won" | "lost";
+    suspended: boolean;
+    link: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    await queueEmail(
+      to,
+      outcome === "won"
+        ? `Chargeback on ${invoiceNumber} went your way`
+        : `You lost the chargeback on ${invoiceNumber}`,
+      chargebackResolvedTemplate({
+        invoiceNumber,
+        amountKobo,
+        outcome,
+        suspended,
+        dashboardLink: link,
+      }),
     );
     return { success: true, queued: true };
   }

@@ -173,7 +173,39 @@ input, and stop cleared progress from being re-saved by the layout's in-memory s
 
 ## Still open
 - Backfill subaccounts for existing payout accounts (re-save or a script).
-- Merchant-of-record, receipts, refunds, chargeback policy; legal review.
+- Legal review of the marketplace framing (brief drafted in `tasks/legal-drafts.md`).
+- Trader-initiated refund recording (a refund action in the dashboard).
+
+# Chargeback and dispute handling (done - 2026-12-15)
+
+## What shipped
+- Paystack `charge.dispute.create` / `.remind` / `.resolve` are normalised by the
+  provider and handled by `server/src/services/chargeback.service.ts`.
+- A dispute is recorded on its payment (`dispute` subdocument) with the raw provider
+  status and an outcome of `pending | won | lost`.
+- Loss is decided from `transaction.status === "reversed"`; `resolution` is only a
+  fallback (`merchant-accepted`, `auto-accepted`). "declined" alone is not a loss.
+- A lost dispute sets the payment to `reversed` and reopens the invoices it paid, using
+  allocations recorded when the payment was applied. It writes a `dispute` event on each
+  affected invoice and takes back any part that had become customer credit.
+- The trader is notified in-app and by email when a dispute opens (with the bank
+  deadline) and when it is decided.
+- 2 lost chargebacks in a rolling 90 days pauses the trader's online payments
+  (`paymentsSuspendedAt`). The public bill falls back to bank transfer, so customers can
+  still pay.
+- The dashboard shows the dispute state on the payment detail page and `reversed` in the
+  payments list.
+
+## Verified
+- `npx tsc --noEmit -p src/tsconfig.json` clean; `npm test` 111 pass (9 new chargeback
+  rules, 3 new dispute payload tests); client `lint` 0 errors and `build` succeeds.
+
+## Still open
+- A live dispute has not been replayed against staging; Paystack test mode disputes must be
+  raised from the dashboard to exercise the full loop.
+- Trader-facing copy explaining the pause is in the email only; a banner on
+  Settings -> Payment methods is not built yet.
+- Refund/adjustment recording action and receipt branding are still open.
 
 ## Live test on staging (2026-12-15)
 - Payout account saved for TheLuz -> Paystack subaccount `ACCT_0hsibxbbuv7si02`

@@ -1,7 +1,10 @@
 import mongoose, { Document, Schema } from "mongoose";
 import {
+  DISPUTE_OUTCOMES,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  type PaymentAllocation,
+  type PaymentDispute,
   type PaymentMethod,
   type PaymentStatus,
 } from "../types/invoice.js";
@@ -17,6 +20,10 @@ export interface IPayment extends Document {
   status: PaymentStatus;
   channel?: string;
   paidAt?: Date;
+  /** Invoices this payment paid, so a chargeback can be reversed exactly. */
+  allocations: PaymentAllocation[];
+  /** Present once a customer disputes this payment. */
+  dispute?: PaymentDispute;
   /** Lease held by the delivery that is applying this payment. */
   claimToken?: string;
   claimExpiresAt?: Date;
@@ -25,6 +32,35 @@ export interface IPayment extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const paymentAllocationSchema = new Schema<PaymentAllocation>(
+  {
+    invoiceId: { type: String, required: true, trim: true },
+    amountKobo: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+const paymentDisputeSchema = new Schema<PaymentDispute>(
+  {
+    disputeId: { type: String, required: true, trim: true },
+    status: { type: String, required: true, trim: true },
+    resolution: { type: String, trim: true },
+    outcome: {
+      type: String,
+      enum: [...DISPUTE_OUTCOMES],
+      default: "pending",
+      required: true,
+    },
+    reason: { type: String, trim: true, maxlength: 300 },
+    amountKobo: { type: Number, required: true, min: 0 },
+    refundAmountKobo: { type: Number, min: 0 },
+    openedAt: { type: Date, required: true },
+    remindedAt: Date,
+    resolvedAt: Date,
+  },
+  { _id: false },
+);
 
 const PaymentSchema = new Schema<IPayment>(
   {
@@ -50,6 +86,12 @@ const PaymentSchema = new Schema<IPayment>(
     },
     channel: { type: String, trim: true },
     paidAt: Date,
+    allocations: {
+      type: [paymentAllocationSchema],
+      default: [],
+      required: true,
+    },
+    dispute: { type: paymentDisputeSchema, required: false },
     claimToken: { type: String, trim: true },
     claimExpiresAt: Date,
     recordedBy: { type: Schema.Types.ObjectId, ref: "User" },
@@ -60,6 +102,14 @@ const PaymentSchema = new Schema<IPayment>(
 
 PaymentSchema.index({ invoiceId: 1, createdAt: -1 });
 PaymentSchema.index({ tenantId: 1, createdAt: -1 });
+// Chargeback lookups: one dispute per provider id, and the window count that
+// decides whether a trader keeps online payments.
+PaymentSchema.index({ "dispute.disputeId": 1 }, { sparse: true });
+PaymentSchema.index({
+  tenantId: 1,
+  "dispute.outcome": 1,
+  "dispute.resolvedAt": -1,
+});
 
 const paymentModel =
   mongoose.models.Payment ||

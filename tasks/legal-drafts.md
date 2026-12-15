@@ -49,6 +49,26 @@ safe to publish as-is is `/cookies` (a factual inventory) and `/privacy`
 - Governing law and disputes: `[OWNER/LEGAL: jurisdiction, courts, dispute process]`.
 - Changes to these terms: `[OWNER: how changes are notified]`.
 
+## Ownashop's role in trader sales (draft - decisions recorded)
+
+The code settles customer invoice payments straight into the trader's own
+Paystack subaccount (`bearer: "subaccount"`, platform `percentage_charge` 0).
+Ownashop never holds customer money.
+
+- Merchant of record: the trader, for the goods and services they sell.
+  Ownashop is merchant of record only for its own subscription charges.
+- Refunds on a sale: the trader decides and funds them. `[LEGAL: confirm no
+  refund obligation attaches to Ownashop purely from presenting the bill page]`
+- Chargebacks on a sale: this is the trader's bank dispute. Paystack debits the
+  trader's subaccount and applies its dispute fee there, not to Ownashop.
+- What Ownashop does when a chargeback is lost (implemented): records the
+  dispute on the payment, emails the trader with the bank's deadline, reopens
+  the invoice balance, and pauses the trader's online payments after 2 lost
+  chargebacks in a rolling 90 days. Bank transfer on their invoices keeps
+  working, so customers are never stranded mid-sale.
+- `[OWNER: confirm the trader name shown on the public bill and receipt is the
+  trading name you intend customers to rely on]`
+
 ## Refund and Cancellation Policy (draft outline)
 
 - Free trial: no payment, no card; it simply ends after 7 days.
@@ -58,6 +78,9 @@ safe to publish as-is is `/cookies` (a factual inventory) and `/privacy`
 - Refunds: `[OWNER: decide the actual policy - none, pro-rated, or discretionary]`.
   The product has no self-service refund flow today. Paystack can refund
   transactions, so any policy you choose is technically possible.
+- Trader sales are separate: a refund or chargeback on a customer invoice is the
+  trader's own decision and cost. Ownashop only reopens the invoice balance when
+  the trader loses the chargeback (see the section above).
 - Failed payments: the subscription becomes past due `[OWNER: what access
   applies while past due]`.
 - Billing mistakes or disputes: contact support@ownashop.com with the Paystack

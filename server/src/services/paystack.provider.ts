@@ -492,6 +492,45 @@ class PaystackProvider implements PaymentProvider {
       return toPaymentEvent(data);
     }
 
+    // Chargebacks: charge.dispute.create / .remind / .resolve. The amount that
+    // matters is the one that was actually collected, which lives on the
+    // transaction, not on the dispute itself.
+    if (eventType.startsWith("charge.dispute.")) {
+      const stage =
+        eventType === "charge.dispute.create"
+          ? "opened"
+          : eventType === "charge.dispute.remind"
+            ? "reminded"
+            : eventType === "charge.dispute.resolve"
+              ? "resolved"
+              : null;
+      if (!stage) return null;
+
+      const transaction = getRecord(data, "transaction");
+      const reference =
+        getString(transaction, "reference") ??
+        getString(data, "transaction_reference");
+      const disputeId =
+        getString(data, "id") ?? getNumber(data, "id")?.toString();
+      if (!reference || !disputeId) return null;
+
+      return {
+        type: "dispute.updated",
+        stage,
+        disputeId,
+        reference,
+        status: getString(data, "status") ?? "pending",
+        resolution: getString(data, "resolution"),
+        transactionStatus: getString(transaction, "status"),
+        amountKobo:
+          getNumber(transaction, "amount") ?? getNumber(data, "amount") ?? 0,
+        refundAmountKobo: getNumber(data, "refund_amount"),
+        reason: getString(data, "reason") ?? getString(data, "note"),
+        openedAt: getDate(data, "created_at") ?? getDate(data, "createdAt"),
+        dueAt: getDate(data, "due_at") ?? getDate(data, "dueAt"),
+      };
+    }
+
     if (eventType === "invoice.update") {
       const invoiceStatus = getString(data, "status");
       if (invoiceStatus !== "success" && invoiceStatus !== "paid") return null;

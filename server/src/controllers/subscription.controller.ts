@@ -7,6 +7,7 @@ import {
 import { subscriptionCheckoutSchema } from "../libs/validations.js";
 import { paystackProvider } from "../services/paystack.provider.js";
 import { processInvoicePaymentEvent } from "../services/invoice-payment.service.js";
+import { processChargebackEvent } from "../services/chargeback.service.js";
 import {
   getSubscriptionPlans,
   expireStaleSubscriptions,
@@ -168,6 +169,9 @@ export const paystackWebhookController = tryCatchFn(
       // Invoice payments share the same provider event; the handler ignores
       // references that are not invoice payments.
       await processInvoicePaymentEvent(event);
+      // Chargebacks are separate: they reopen invoices and can pause a trader's
+      // online payments. Also a no-op for references we did not issue.
+      await processChargebackEvent(event);
     }
 
     return sendSuccessResponse(res, 200, {

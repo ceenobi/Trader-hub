@@ -794,7 +794,7 @@ export type InvoicePayment = {
   provider: "paystack" | "cash" | "manual";
   reference: string;
   amountKobo: number;
-  status: "pending" | "succeeded" | "failed";
+  status: "pending" | "succeeded" | "failed" | "reversed";
   channel: string | null;
   paidAt: string | null;
   createdAt: string;
@@ -836,7 +836,7 @@ export type InvoicePaymentResponse = ApiSuccessResponse<{
 }>;
 
 export type PaymentProvider = "paystack" | "cash" | "manual";
-export type PaymentStatus = "pending" | "succeeded" | "failed";
+export type PaymentStatus = "pending" | "succeeded" | "failed" | "reversed";
 
 export type PaymentInvoiceRef = {
   _id: string;
@@ -847,6 +847,15 @@ export type PaymentInvoiceRef = {
   balanceKobo: number;
   customerName: string;
   customerPhone: string;
+};
+
+export type PaymentDisputeInfo = {
+  disputeId: string;
+  status: string;
+  outcome: "pending" | "won" | "lost";
+  reason: string | null;
+  amountKobo: number;
+  resolvedAt: string | null;
 };
 
 export type PaymentListItem = {
@@ -860,6 +869,7 @@ export type PaymentListItem = {
   paidAt: string | null;
   createdAt: string;
   recordedBy: string | null;
+  dispute: PaymentDisputeInfo | null;
   invoice: PaymentInvoiceRef | null;
 };
 

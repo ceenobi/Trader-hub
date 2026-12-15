@@ -83,6 +83,24 @@ export type ProviderPaymentEvent =
   | {
       type: "subscription.disabled";
       subscriptionCode: string;
+    }
+  | {
+      /**
+       * A customer disputed a payment. Ownashop only acts on disputes for
+       * trader invoice payments; own subscriptions are our own chargebacks.
+       */
+      type: "dispute.updated";
+      stage: "opened" | "reminded" | "resolved";
+      disputeId: string;
+      reference: string;
+      status: string;
+      resolution?: string;
+      transactionStatus?: string;
+      amountKobo: number;
+      refundAmountKobo?: number;
+      reason?: string;
+      openedAt?: Date;
+      dueAt?: Date;
     };
 
 export type SubscriptionCheckoutStatus =

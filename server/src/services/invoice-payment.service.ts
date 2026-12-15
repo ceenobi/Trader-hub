@@ -34,7 +34,7 @@ const isPayable = (status: string): boolean =>
 const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
   const tenant = await tenantModel
     .findById(tenantId)
-    .select("owner payoutAccount paystackSubaccountCode")
+    .select("owner payoutAccount paystackSubaccountCode paymentsSuspendedAt")
     .lean();
   if (!tenant?.owner) {
     return {
@@ -42,6 +42,7 @@ const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
       phone: undefined,
       payoutAccount: tenant?.payoutAccount ?? null,
       subaccountCode: tenant?.paystackSubaccountCode,
+      paymentsSuspended: Boolean(tenant?.paymentsSuspendedAt),
     };
   }
   const owner = await authUserModel
@@ -53,6 +54,7 @@ const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
     phone: owner?.phone,
     payoutAccount: tenant.payoutAccount ?? null,
     subaccountCode: tenant.paystackSubaccountCode,
+    paymentsSuspended: Boolean(tenant.paymentsSuspendedAt),
   };
 };
 
@@ -180,6 +182,7 @@ export const recordInvoicePaymentService = async (
   const paidAt = new Date();
   payment.status = "succeeded";
   payment.paidAt = paidAt;
+  payment.allocations = allocation.allocations;
   await payment.save();
   await sendReceiptEmail(invoice, input.amountKobo, paidAt);
   await notifyPayment(invoice, input.amountKobo, payment._id.toString(), userId);
@@ -258,7 +261,7 @@ export const processInvoicePaymentEvent = async (
   // Another delivery already claimed (or finished) this payment.
   if (!claim) return;
 
-  await applyPaymentAllocation({
+  const allocation = await applyPaymentAllocation({
     tenantId: invoice.tenantId,
     invoice,
     amountKobo: event.amount,
@@ -272,6 +275,7 @@ export const processInvoicePaymentEvent = async (
         status: "succeeded",
         paidAt: event.paidAt,
         channel: "paystack",
+        allocations: allocation.allocations,
       },
       $unset: { claimToken: 1, claimExpiresAt: 1 },
     },
@@ -314,7 +318,10 @@ export const getPublicInvoiceService = async (token: string) => {
     number: invoice.number,
     status: invoice.status,
     payable: isPayable(invoice.status) && invoice.balanceKobo > 0,
-    onlinePaymentEnabled: Boolean(contact.subaccountCode),
+    // A trader whose online payments are paused still gets bank transfer: the
+    // page falls back to the account details below.
+    onlinePaymentEnabled:
+      Boolean(contact.subaccountCode) && !contact.paymentsSuspended,
     business: {
       name: store?.businessName ?? "Ownashop business",
       location: store?.store.location ?? "",
@@ -392,6 +399,17 @@ export const initializeInvoicePaymentService = async (
       success: false,
       status: 400,
       message: "This invoice has no email address for the payment receipt.",
+    };
+  }
+
+  if (contact.paymentsSuspended) {
+    payment.status = "failed";
+    await payment.save();
+    return {
+      success: false,
+      status: 403,
+      message:
+        "Online payments are paused for this business. Pay by bank transfer using the details on the bill.",
     };
   }
 

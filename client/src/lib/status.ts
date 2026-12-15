@@ -89,10 +89,12 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   succeeded: "Succeeded",
   pending: "Pending",
   failed: "Failed",
+  reversed: "Reversed",
 };
 
 export const PAYMENT_STATUS_CLASSES: Record<PaymentStatus, string> = {
   succeeded: "bg-status-healthy-bg text-status-healthy",
   pending: "bg-status-low-bg text-status-low",
   failed: "bg-status-out-bg text-status-out",
+  reversed: "bg-status-out-bg text-status-out",
 };

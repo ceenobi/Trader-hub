@@ -30,6 +30,8 @@ export const INVOICE_EVENT_TYPES = [
   "reminder",
   "void",
   "link_rotated",
+  // A customer's bank took a payment back; the balance is open again.
+  "dispute",
 ] as const;
 export type InvoiceEventType = (typeof INVOICE_EVENT_TYPES)[number];
 
