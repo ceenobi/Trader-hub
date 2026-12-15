@@ -23,15 +23,28 @@ Related: [`beta-readiness.md`](./beta-readiness.md),
 
 ### Where
 
-- **Render** already runs health checks against `/health` (set 2026-12-15) and
-  emails on failed deploys.
+- **Render** runs health checks against `/health` on both services
+  (`ownashop-staging` and `ownashop-api`, confirmed 2026-12-15) and emails on
+  failed deploys.
 - **External monitor** (5-minute interval, email + phone alert): create a free
   UptimeRobot or Better Stack account and add `https://<api-host>/health/ready`
   and the client URL. Nothing exists yet - this is the remaining setup.
   - On Render's free plan the service sleeps, so the first check after a sleep
     is slow: set the monitor timeout to 60s and the failure threshold to 2
     before it alerts, or pay for an always-on instance.
-- Confirm who receives the alerts (owner email and phone) before beta starts.
+
+### Who gets alerts (recommended)
+
+| Alert | Goes to | Why |
+| --- | --- | --- |
+| Uptime down (Sev 1) | `support@ownashop.com` + the owner's phone (SMS) | A shared address survives staffing changes; the phone is for the 2am case only. |
+| Sentry: new issue, regression, spike | `support@ownashop.com` | Triage daily during beta. |
+| Failed deploy | Render's account email | Comes from Render automatically. |
+| Payment webhook failures | `support@ownashop.com` | Check the Paystack delivery log during the daily review. |
+
+The `support@` mailbox must actually exist and be monitored before beta (it is
+published across the product). If the owner prefers a personal address, use it
+for Sev 1 only and keep support@ as the shared inbox.
 
 ### What "down" means
 
@@ -48,11 +61,13 @@ Related: [`beta-readiness.md`](./beta-readiness.md),
 ### Setup (once)
 
 1. Create a Sentry project (Node/Express for the API, React for the client).
+   Suggested names: `ownashop-api` and `ownashop-client`.
 2. Set `SENTRY_DSN` on the API service and `VITE_SENTRY_DSN` on the client
    build in Render. They are optional in the code, so nothing breaks without
    them - but nothing is reported either.
 3. In Sentry, alert on: **a new issue**, **an issue regression**, and **a spike**
-   (e.g. >10 events in 5 minutes). Send to email and, if available, the phone.
+   (e.g. >10 events in 5 minutes). Send to `support@ownashop.com` and, if
+   available, the owner's phone.
 4. PostHog is for product events, not errors. Do not use it as the alert channel.
 
 ### Triage (daily during beta)

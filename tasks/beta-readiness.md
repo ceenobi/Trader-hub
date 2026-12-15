@@ -14,16 +14,19 @@ Scores and reasoning are in the conversation; this file is the working checklist
 | 2 | Run the data-request process | owner | Process written: [`data-request-process.md`](./data-request-process.md) |
 | 3 | Register with the NDPC | owner | Prep notes: [`ndpc-registration.md`](./ndpc-registration.md) |
 | 4 | Beta agreement users accept | owner + counsel | Draft: [`beta-agreement.md`](./beta-agreement.md) |
-| 5 | Alert when the API is down or erroring | owner | **Done 2026-12-15** - health checks set on Render |
+| 5 | Alert when the API is down or erroring | owner | **Partly done 2026-12-15** - Render health checks confirmed on both services; external monitor and Sentry projects still need accounts |
 | 6 | One real Paystack dispute from the dashboard | owner | Logic is tested with signed webhooks; the provider path is not |
 
 ### Item 5 in detail
 
-- Render's health check is set to `/health` (2026-12-15).
+- Render runs health checks against `/health` on **both** services
+  (`ownashop-staging` and `ownashop-api`, confirmed 2026-12-15) and emails on
+  failed deploys.
 - `/health/ready` was added: it returns 503 when MongoDB is unreachable, so an
   uptime monitor can detect a broken API instead of a process that answers.
-- Still to set up: an external uptime monitor on `/health/ready` and the client,
-  Sentry DSNs on Render, and who receives the alerts. The full process is in
+- Still to set up (needs accounts): an external uptime monitor on
+  `/health/ready` and the client, Sentry projects and DSNs on Render. The
+  recommended alert recipients and exact settings are in
   [`operations-runbook.md`](./operations-runbook.md).
 
 ## P1 - during beta
@@ -42,6 +45,13 @@ Scores and reasoning are in the conversation; this file is the working checklist
   and skip locally unless `TEST_MONGO_URI` is set.
 - Support runbook: stuck payment, refused refund, suspended payments -
   **written** in [`operations-runbook.md`](./operations-runbook.md) §4.
+- Low-stock email, live check (2026-12-15): the full path was run against the
+  dev database - scanned 2 products, alerted 1 (zero stock against a threshold
+  of 20), the email was queued and the queue drained (Brevo accepted it), and
+  `lastLowStockAlertAt` updated. **Staging cannot run it yet:** no Render cron
+  job or QStash schedule calls `/cron-low-stock`, and its `CRON_SECRET` is not
+  available to the agent. The same applies to the `/cron-email` backstop.
+  `[OWNER: schedule both on Render, or run one curl with the secret]`
 - Social proof from beta traders (real quotes only).
 - Review the PostHog funnel after the first weeks using `marketing_cta_clicked`.
 
