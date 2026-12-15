@@ -15,6 +15,7 @@ import {
   publicApiUrl,
 } from "../libs/invoice-token.js";
 import type { listPaymentsQuerySchema } from "../libs/validations.js";
+import type { PaymentDispute } from "../types/invoice.js";
 import customerModel from "../models/customer.model.js";
 import invoiceModel from "../models/invoice.model.js";
 import paymentModel from "../models/payment.model.js";
@@ -31,9 +32,10 @@ type PaymentRow = {
   provider: "paystack" | "cash" | "manual";
   reference: string;
   amountKobo: number;
-  status: "pending" | "succeeded" | "failed";
+  status: "pending" | "succeeded" | "failed" | "reversed";
   channel?: string;
   paidAt?: Date;
+  dispute?: PaymentDispute;
   recordedBy?: Types.ObjectId;
   note?: string;
   createdAt: Date;
@@ -101,6 +103,16 @@ const serializePayment = ({
   paidAt: payment.paidAt ?? null,
   createdAt: payment.createdAt,
   recordedBy: recordedBy ?? null,
+  dispute: payment.dispute
+    ? {
+        disputeId: payment.dispute.disputeId,
+        status: payment.dispute.status,
+        outcome: payment.dispute.outcome,
+        reason: payment.dispute.reason ?? null,
+        amountKobo: payment.dispute.amountKobo,
+        resolvedAt: payment.dispute.resolvedAt ?? null,
+      }
+    : null,
   invoice: invoice
     ? {
         _id: invoice._id.toString(),

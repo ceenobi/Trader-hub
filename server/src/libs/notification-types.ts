@@ -14,6 +14,10 @@ export const NOTIFICATION_TYPES: Record<NotificationCategory, string[]> = {
     "payment_received",
     "subscription_payment",
     "subscription_payment_failed",
+    "chargeback_opened",
+    "chargeback_lost",
+    "chargeback_won",
+    "payments_suspended",
   ],
   transfers: [
     "transfer_dispatched",

@@ -491,3 +491,23 @@ See `.agents/memory/index.md` for the format and rules.
   (client `ownashop.vercel.app`, API `onrender.com`), so production cookies are
   `SameSite=None; Secure`. Safari may still block third-party cookies; a custom domain later
   removes that risk.
+
+## Chargebacks: trader owns the dispute, Ownashop keeps the books
+
+- **Context:** Invoice payments settle into the trader's Paystack subaccount, so a chargeback
+  debits the trader, not Ownashop. Nothing in the code handled `charge.dispute.*`, so a lost
+  dispute left an invoice reading "paid" after the money had gone back.
+- **Decision:** The trader is merchant of record for their sales and absorbs the Paystack
+  dispute fee. Ownashop records the dispute on the payment, emails the trader the bank's
+  deadline, reopens the paid invoice when the dispute is lost, and pauses *online* payments
+  after 2 lost chargebacks in a rolling 90 days (owner decision, 2026-12-15). Bank transfer on
+  their invoices keeps working so customers are never stranded.
+- **Loss signal:** `transaction.status === "reversed"` is authoritative; `resolution` is only
+  used as a fallback (`merchant-accepted` / `auto-accepted`). Paystack's own resolution values
+  are `merchant-accepted | declined`, so never treat "declined" as a loss by itself.
+- **Reversal:** payments record `allocations` (invoiceId + amount) at the moment they are
+  applied, so a chargeback reverses exactly the invoices the money reached instead of guessing.
+  Money that landed in customer credit is taken back off the credit balance.
+- **Consequences:** A replayed `create`/`remind` webhook cannot walk a resolved dispute back or
+  reverse twice (the lost transition is an atomic `$ne: "lost"` claim). Pausing is a tenant
+  flag, not a deleted subaccount, so it is reversible by support.

@@ -114,6 +114,8 @@ export default function PaymentDetail() {
     }
   };
 
+  const dispute = payment.dispute;
+
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -153,6 +155,30 @@ export default function PaymentDetail() {
               {formatDate(payment.paidAt ?? payment.createdAt)}
             </p>
           </section>
+
+          {dispute && (
+            <section className="rounded-2xl border border-border-soft bg-surface-warm p-5 sm:p-6">
+              <h2 className="font-semibold text-warm-ink">
+                {dispute.outcome === "pending"
+                  ? "Chargeback in progress"
+                  : dispute.outcome === "won"
+                    ? "Chargeback won"
+                    : "Chargeback lost"}
+              </h2>
+              <p className="mt-2 text-body text-warm-ink">
+                {dispute.outcome === "pending"
+                  ? `The customer's bank is reviewing ${formatKobo(dispute.amountKobo)}. Send evidence in Paystack before the deadline, or the money goes back.`
+                  : dispute.outcome === "won"
+                    ? `The bank decided in your favour. The ${formatKobo(dispute.amountKobo)} stays with you.`
+                    : `${formatKobo(dispute.amountKobo)} went back to the customer and the invoice balance is open again. Any dispute fee is taken from your settlement, not from Ownashop.`}
+              </p>
+              {dispute.reason && (
+                <p className="mt-1 text-caption text-ink-500">
+                  Reason given: {dispute.reason}
+                </p>
+              )}
+            </section>
+          )}
 
           <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <h2 className="font-semibold text-mainBlack">Payment details</h2>

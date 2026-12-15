@@ -21,6 +21,7 @@ const STATUS_OPTIONS = [
   { name: "Succeeded", id: "succeeded" },
   { name: "Pending", id: "pending" },
   { name: "Failed", id: "failed" },
+  { name: "Reversed", id: "reversed" },
 ];
 
 const PROVIDER_OPTIONS = [

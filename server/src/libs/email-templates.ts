@@ -1,3 +1,8 @@
+import {
+  MAX_LOST_DISPUTES,
+  SUSPENSION_WINDOW_DAYS,
+} from "./chargeback.js";
+
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (character) => {
     const entities: Record<string, string> = {
@@ -343,3 +348,74 @@ export const invoiceReminderTemplate = ({
     "View and pay invoice",
     "No account is needed - the link opens your bill.",
   );
+
+const shortDate = (date: Date): string =>
+  date.toLocaleDateString("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+/**
+ * Sent the moment a customer disputes a payment. This is time-critical: the
+ * trader has to send evidence before the bank's deadline or they lose by
+ * default, so the email says that plainly and nothing else.
+ */
+export const chargebackOpenedTemplate = ({
+  invoiceNumber,
+  amountKobo,
+  dueDate,
+  dashboardLink,
+}: {
+  invoiceNumber: string;
+  amountKobo: number;
+  dueDate?: Date | null;
+  dashboardLink: string;
+}) =>
+  baseLayout(
+    "A customer disputed a payment",
+    "Hello,",
+    `<p style="margin:0;">The customer who paid invoice <strong>${escapeHtml(invoiceNumber)}</strong> has asked their bank to reverse <strong>${formatNaira(amountKobo)}</strong>.</p>
+      <p style="margin:16px 0 0;">The money is on hold while the dispute is decided. Open your Paystack dashboard and send proof of the sale - a receipt, delivery note, or your chat with the customer${dueDate ? ` - before <strong>${shortDate(dueDate)}</strong>` : ""}.</p>
+      <p style="margin:16px 0 0;">If no evidence is sent, the bank usually refunds the customer and the invoice reopens in Ownashop.</p>`,
+    dashboardLink,
+    "Respond in Paystack",
+    "Nothing is deducted from your Ownashop account for this.",
+  );
+
+/** Sent when the bank decides a dispute. */
+export const chargebackResolvedTemplate = ({
+  invoiceNumber,
+  amountKobo,
+  outcome,
+  suspended,
+  dashboardLink,
+}: {
+  invoiceNumber: string;
+  amountKobo: number;
+  outcome: "won" | "lost";
+  suspended: boolean;
+  dashboardLink: string;
+}) =>
+  outcome === "won"
+    ? baseLayout(
+        "The chargeback went your way",
+        "Hello,",
+        `<p style="margin:0;">The bank decided the dispute on invoice <strong>${escapeHtml(invoiceNumber)}</strong> in your favour. The ${formatNaira(amountKobo)} stays with you and the invoice keeps its paid status.</p>`,
+        dashboardLink,
+        "Open Ownashop",
+      )
+    : baseLayout(
+        "You lost a chargeback",
+        "Hello,",
+        `<p style="margin:0;">The bank decided the dispute on invoice <strong>${escapeHtml(invoiceNumber)}</strong> in the customer's favour. ${formatNaira(amountKobo)} has gone back to the customer, and the invoice balance is open again in Ownashop.</p>
+         <p style="margin:16px 0 0;">Any dispute fee Paystack applies is taken from your settlement balance, not from Ownashop.</p>
+         ${
+           suspended
+             ? `<p style="margin:16px 0 0;">This is your ${MAX_LOST_DISPUTES}${MAX_LOST_DISPUTES === 2 ? "nd" : "th"} lost chargeback in ${SUSPENSION_WINDOW_DAYS} days, so new online payments are paused on your account. Bank transfer on your invoices still works, and none of your records were touched.</p>`
+             : ""
+         }
+         <p style="margin:16px 0 0;">You can still collect what you are owed by bank transfer, and contact support any time.</p>`,
+        dashboardLink,
+        "Open Ownashop",
+      );

@@ -15,6 +15,14 @@ export interface ITenant extends Document {
   };
   /** Paystack settlement subaccount for this business's payout bank. */
   paystackSubaccountCode?: string;
+  /**
+   * Set when repeated lost chargebacks stop this trader taking online
+   * payments. Bank transfer keeps working; see chargeback.service.ts.
+   */
+  paymentsSuspendedAt?: Date;
+  paymentsSuspendedReason?: string;
+  /** Lifetime count of lost chargebacks, for support. */
+  lostChargebackCount: number;
 }
 
 const TenantSchema: Schema<ITenant> = new Schema(
@@ -67,6 +75,9 @@ const TenantSchema: Schema<ITenant> = new Schema(
       trim: true,
       maxlength: 60,
     },
+    paymentsSuspendedAt: Date,
+    paymentsSuspendedReason: { type: String, trim: true, maxlength: 300 },
+    lostChargebackCount: { type: Number, default: 0, min: 0, required: true },
   },
   {
     timestamps: true,

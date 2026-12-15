@@ -18,6 +18,7 @@ import type {
   createInvoiceSchema,
   listInvoicesQuerySchema,
 } from "../libs/validations.js";
+import type { PaymentAllocation } from "../types/invoice.js";
 import customerModel from "../models/customer.model.js";
 import invoiceModel, {
   type InvoiceItem,
@@ -853,7 +854,12 @@ export const applyPaymentAllocation = async ({
   invoice: IInvoice;
   amountKobo: number;
   source: "paystack" | "cash" | "manual";
-}): Promise<{ allocatedKobo: number; surplusKobo: number }> => {
+}): Promise<{
+  allocatedKobo: number;
+  surplusKobo: number;
+  /** Which invoices were credited, so a chargeback can be reversed exactly. */
+  allocations: PaymentAllocation[];
+}> => {
   const openInvoices = invoice.customerId
     ? await invoiceModel
         .find({
@@ -926,6 +932,10 @@ export const applyPaymentAllocation = async ({
       0,
     ),
     surplusKobo,
+    allocations: allocations.map((allocation) => ({
+      invoiceId: allocation.id,
+      amountKobo: allocation.amountKobo,
+    })),
   };
 };
 
