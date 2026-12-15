@@ -1,0 +1,49 @@
+# Beta readiness
+
+Assessment from 2026-12-15 (PRs #23-#33), for inviting the first real traders.
+Scores and reasoning are in the conversation; this file is the working checklist.
+
+**Verdict at that date:** closed beta with a punch list. Not ready for a public
+"beta launch" until the company is registered and the Terms are in force.
+
+## P0 - before the first 10 beta users
+
+| # | Item | Owner | State |
+| --- | --- | --- | --- |
+| 1 | Create `privacy@ownashop.com` and prove it receives | owner | Not started - three documents already publish it |
+| 2 | Run the data-request process | owner | Process written: [`data-request-process.md`](./data-request-process.md) |
+| 3 | Register with the NDPC | owner | Prep notes: [`ndpc-registration.md`](./ndpc-registration.md) |
+| 4 | Beta agreement users accept | owner + counsel | Draft: [`beta-agreement.md`](./beta-agreement.md) |
+| 5 | Alert when the API is down or erroring | owner | Needs a dashboard action (see below) |
+| 6 | One real Paystack dispute from the dashboard | owner | Logic is tested with signed webhooks; the provider path is not |
+
+### Item 5 in detail
+
+- Render's service has no health check path configured. Set it to `/health`
+  in the Render dashboard (the endpoint exists and needs no auth or rate limit).
+- Render can email on failed deploys; for runtime errors use Sentry, which the
+  server already supports when `SENTRY_DSN` is set, and PostHog for product
+  events. Decide who receives the alert before beta starts.
+
+## P1 - during beta
+
+- **Offline capture.** One of the four PRD goals and still not implemented.
+  Either build a basic offline queue or remove "works offline" from the
+  marketing page until it exists. Do not let traders discover it.
+- Integration tests for deletion and payment reversal against a real Mongo.
+- Support runbook: stuck payment, refused refund, suspended payments.
+- Social proof from beta traders (real quotes only).
+- Review the PostHog funnel after the first weeks using `marketing_cta_clicked`.
+
+## P2 - later
+
+Self-service refunds, richer dunning, EU/UK representative, arbitration clause,
+automated WhatsApp delivery.
+
+## What is already solid
+
+- Core loops work end to end on staging: stock across locations, invoices,
+  Paystack payments into the trader's own account, refunds, chargebacks,
+  suspension, account export and deletion.
+- Auth hardening, tenant isolation, 122 server unit tests, CI on every PR.
+- The account-deletion and ObjectId bugs found on staging are fixed.
