@@ -27,9 +27,14 @@ Scores and reasoning are in the conversation; this file is the working checklist
 
 ## P1 - during beta
 
-- **Offline capture.** One of the four PRD goals and still not implemented.
-  Either build a basic offline queue or remove "works offline" from the
-  marketing page until it exists. Do not let traders discover it.
+- **Offline capture.** Payment capture while offline is now implemented
+  (queue + idempotent replay) and a service worker caches the app shell, so a
+  reload with no connection still opens the app. Still missing: the cached
+  data itself, so an invoice page opened fresh offline shows an error instead
+  of its records. Query persistence is the next step and is a privacy decision
+  (customer records would sit on the device), so it needs the owner's call.
+  The marketing page's "works offline" claim is true for the loaded app and
+  the saved payment queue.
 - Integration tests for deletion and payment reversal against a real Mongo.
 - Support runbook: stuck payment, refused refund, suspended payments.
 - Social proof from beta traders (real quotes only).
