@@ -33,18 +33,21 @@ Related: [`beta-readiness.md`](./beta-readiness.md),
     is slow: set the monitor timeout to 60s and the failure threshold to 2
     before it alerts, or pay for an always-on instance.
 
-### Who gets alerts (recommended)
+### Who gets alerts
+
+Decided 2026-12-15: operational alerts go to **`charlesmutob@gmail.com`**.
 
 | Alert | Goes to | Why |
 | --- | --- | --- |
-| Uptime down (Sev 1) | `support@ownashop.com` + the owner's phone (SMS) | A shared address survives staffing changes; the phone is for the 2am case only. |
-| Sentry: new issue, regression, spike | `support@ownashop.com` | Triage daily during beta. |
+| Uptime down (Sev 1) | `charlesmutob@gmail.com` + the owner's phone (SMS) | The phone is for the 2am case only. |
+| Sentry: new issue, regression, spike | `charlesmutob@gmail.com` | Triage daily during beta. |
 | Failed deploy | Render's account email | Comes from Render automatically. |
-| Payment webhook failures | `support@ownashop.com` | Check the Paystack delivery log during the daily review. |
+| Payment webhook failures | `charlesmutob@gmail.com` | Check the Paystack delivery log during the daily review. |
 
-The `support@` mailbox must actually exist and be monitored before beta (it is
-published across the product). If the owner prefers a personal address, use it
-for Sev 1 only and keep support@ as the shared inbox.
+`charlesmutob@gmail.com` is the **operational alerts** address. The public
+**support** address stays `support@ownashop.com` (published across the product
+and in the legal pages and checked daily). `privacy@ownashop.com` must still be
+created for data requests.
 
 ### What "down" means
 
@@ -62,12 +65,14 @@ for Sev 1 only and keep support@ as the shared inbox.
 
 1. Create a Sentry project (Node/Express for the API, React for the client).
    Suggested names: `ownashop-api` and `ownashop-client`.
-2. Set `SENTRY_DSN` on the API service and `VITE_SENTRY_DSN` on the client
-   build in Render. They are optional in the code, so nothing breaks without
-   them - but nothing is reported either.
+2. Set `SENTRY_DSN` on the **Render** API service (and staging) and
+   `VITE_SENTRY_DSN` on the **Vercel** client project. Vite bakes `VITE_*` in
+   at build time, so set it before the next deploy. Both are optional in the
+   code, so nothing breaks without them - but nothing is reported either.
 3. In Sentry, alert on: **a new issue**, **an issue regression**, and **a spike**
-   (e.g. >10 events in 5 minutes). Send to `support@ownashop.com` and, if
-   available, the owner's phone.
+   (e.g. >10 events in 5 minutes). Send to `charlesmutob@gmail.com` and, if
+   available, the owner's phone. (Sentry does not post to phones on the free
+   plan; the uptime monitor covers the phone alert.)
 4. PostHog is for product events, not errors. Do not use it as the alert channel.
 
 ### Triage (daily during beta)
@@ -208,8 +213,11 @@ returned 200, alerted 3 products and drained the email queue.
 
 ## 6. Before beta starts - remaining setup
 
-- [ ] External uptime monitor on `/health/ready` + client, alerts to owner.
-- [ ] Sentry projects created and DSNs set on Render.
+- [ ] External uptime monitor on `/health/ready` + client, alerting to
+      `charlesmutob@gmail.com`.
+- [ ] Sentry projects created (`ownashop-api`, `ownashop-client`) and DSNs set
+      (`SENTRY_DSN` on Render, `VITE_SENTRY_DSN` on Vercel).
 - [ ] `privacy@ownashop.com` created and receiving.
-- [ ] Someone named to answer support, and a shared inbox for it.
-- [ ] The alert recipient confirmed (who gets the email at 2am during beta).
+- [ ] `support@ownashop.com` exists or forwards to `charlesmutob@gmail.com`.
+- [ ] Someone named to answer support. (Alerts recipient confirmed
+      2026-12-15: `charlesmutob@gmail.com`.)
