@@ -9,9 +9,7 @@ import {
   MapPin,
   Menu,
   MessageCircle,
-  Package,
-  Tags,
-  Wallet,
+  Plus,
   WifiOff,
 } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -34,6 +32,7 @@ import { useReveal } from "./use-reveal";
 const navLinks = [
   { label: "Features", href: "#features" },
   { label: "Pricing", href: "#pricing" },
+  { label: "FAQ", href: "#faq" },
 ];
 
 const focusRing =
@@ -177,10 +176,20 @@ function Hero() {
 
 function MarketSection() {
   const { containerProps, itemProps } = useReveal();
-  const rows = [
-    { icon: Package, label: "Bundles, cartons or pieces" },
-    { icon: Tags, label: "Retail, semi-wholesale or bulk prices" },
-    { icon: Wallet, label: "Cash, credit or transfer" },
+  // Portrait cards of the markets the product is built for. Each file is a
+  // flattened, resized WebP (424KB for all five) so the section does not cost
+  // a trader on mobile data a megabyte to scroll past.
+  const markets = [
+    {
+      name: "Balogun",
+      city: "Lagos",
+      image: "/markets/balogun.webp",
+      wide: true,
+    },
+    { name: "Alaba", image: "/markets/alaba.webp" },
+    { name: "Ariaria", image: "/markets/ariaria.webp" },
+    { name: "Kantin Kwari", image: "/markets/kantin-kwari.webp" },
+    { name: "Tejuosho", image: "/markets/tejuosho.webp" },
   ];
 
   return (
@@ -202,25 +211,48 @@ function MarketSection() {
             around a Western shop with fixed prices and fast internet.
           </motion.p>
         </motion.div>
-        <motion.ul
+
+        <motion.div
           {...containerProps}
-          className="mt-8 grid gap-3 sm:grid-cols-3"
+          className="-mx-4 mt-8 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0 lg:gap-6 lg:overflow-visible lg:pb-0"
         >
-          {rows.map((row) => (
-            <motion.li
+          {markets.map((market) => (
+            <motion.figure
               {...itemProps}
-              key={row.label}
-              className="flex items-center gap-3 rounded-2xl border border-border-soft bg-card px-4 py-3.5"
+              key={market.name}
+              className={cn(
+                "relative h-80 shrink-0 snap-start overflow-hidden rounded-2xl bg-brand-forest lg:h-[480px]",
+                market.wide
+                  ? "w-[78%] sm:w-[46%] lg:w-auto lg:flex-[440]"
+                  : "w-[58%] sm:w-[32%] lg:w-auto lg:flex-[170]",
+              )}
             >
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-mainGreen">
-                <row.icon className="size-4" />
-              </span>
-              <span className="text-body font-medium text-mainBlack">
-                {row.label}
-              </span>
-            </motion.li>
+              <img
+                src={market.image}
+                alt=""
+                loading="lazy"
+                className="absolute inset-0 size-full object-cover"
+              />
+              {market.wide ? (
+                <figcaption className="absolute inset-x-3 bottom-3 rounded-xl bg-card/95 px-4 py-2.5 backdrop-blur-sm">
+                  <p className="font-heading text-title font-semibold text-mainBlack">
+                    {market.name}
+                  </p>
+                  <p className="text-caption text-softGray">{market.city}</p>
+                </figcaption>
+              ) : (
+                <figcaption className="absolute inset-0 grid place-items-center">
+                  <span className="-rotate-90 whitespace-nowrap font-heading text-display-lg font-semibold tracking-tight text-white drop-shadow-lg">
+                    {market.name}
+                  </span>
+                </figcaption>
+              )}
+            </motion.figure>
           ))}
-        </motion.ul>
+        </motion.div>
+        <p className="mt-2 text-micro text-softGray lg:text-center">
+          Sliding through the markets that shaped it.
+        </p>
       </div>
     </section>
   );
@@ -613,6 +645,75 @@ function PricingSection() {
   );
 }
 
+function FaqSection() {
+  // Short, honest answers to the objections a trader has before signing up.
+  // Nothing here promises a feature the product does not have.
+  const faqs = [
+    {
+      q: "Do my customers need an account or an app?",
+      a: "No. They get a link, open it in their browser, see the bill and pay. No sign-up, no download.",
+    },
+    {
+      q: "How does Ownashop know a payment is real?",
+      a: "Each invoice gets its own account number. When the money lands, Paystack tells Ownashop directly, so the bill is marked paid without anyone checking a screenshot.",
+    },
+    {
+      q: "What happens when the network is bad?",
+      a: "You can record sales offline. They are saved on the device and sync when the connection comes back.",
+    },
+    {
+      q: "How much does it cost?",
+      a: "7 days free, then one plan for the whole business: monthly, every 6 months, or yearly. Every feature is on every plan, and the trial needs no card.",
+    },
+    {
+      q: "Who holds my customers' money?",
+      a: "You do. Card and transfer payments settle into your own Paystack settlement account. Ownashop never receives or holds your customers' money, and takes no share of your sales.",
+    },
+    {
+      q: "Can I manage more than one shop?",
+      a: "Yes. Add each location - stall, shop, warehouse - and move stock between them with transfers that leave one count and arrive in another.",
+    },
+    {
+      q: "What happens to my data if I leave?",
+      a: "You can export everything from Settings, and deleting your account removes your business, customer, invoice and payment records.",
+    },
+  ];
+
+  return (
+    <section id="faq" className="scroll-mt-20 border-b border-border-soft">
+      <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+        <Reveal className="mx-auto max-w-2xl text-center">
+          <h2 className="font-heading text-heading font-semibold tracking-tight text-mainBlack lg:text-display">
+            Questions traders ask.
+          </h2>
+          <p className="mt-3 text-body-lg text-softGray">
+            If yours is not here, email support@ownashop.com.
+          </p>
+        </Reveal>
+
+        <Reveal className="mx-auto mt-8 max-w-3xl divide-y divide-border-soft rounded-2xl border border-border-soft bg-card">
+          {faqs.map((faq) => (
+            <details key={faq.q} className="group px-5 py-4">
+              <summary
+                className={cn(
+                  "flex cursor-pointer list-none items-center justify-between gap-4 rounded text-body-lg font-medium text-mainBlack [&::-webkit-details-marker]:hidden",
+                  focusRing,
+                )}
+              >
+                {faq.q}
+                <Plus className="size-4 shrink-0 text-softGray transition-transform group-open:rotate-45" />
+              </summary>
+              <p className="mt-2 max-w-prose text-body leading-6 text-softGray">
+                {faq.a}
+              </p>
+            </details>
+          ))}
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 function ClosingCta() {
   return (
     <section className="bg-surface-subtle">
@@ -648,6 +749,7 @@ function SiteFooter() {
       links: [
         { label: "Features", href: "#features" },
         { label: "Pricing", href: "#pricing" },
+        { label: "FAQ", href: "#faq" },
       ],
     },
     {
@@ -756,6 +858,7 @@ export default function Home() {
         <NumbersBand />
         <LocationsSection />
         <PricingSection />
+        <FaqSection />
         <ClosingCta />
       </main>
       <SiteFooter />
