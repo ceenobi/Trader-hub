@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Types } from "mongoose";
+import productModel from "../models/product.model.js";
 import {
   hasCompleteTenantStock,
   isProductImageOwnedByTenant,
@@ -280,4 +282,41 @@ test("upload rejects unsupported image formats and oversized images", () => {
     }).success,
     false,
   );
+});
+
+test("a variant without options validates and keeps an empty options object", async () => {
+  // Regression: Mongoose minimized {} away, so the next product save (invoice
+  // stock decrement) failed with "variants.0.options is required".
+  const storeId = new Types.ObjectId();
+  const product = new productModel({
+    tenantId: new Types.ObjectId(),
+    storeId,
+    name: "Plain product",
+    category: "provision",
+    sellingUnit: "piece",
+    prices: {
+      retailPriceKobo: 1_000,
+      semiWholesalePriceKobo: 1_000,
+      bulkImporterPriceKobo: 1_000,
+    },
+    stockByLocation: [{ storeId, quantity: 1 }],
+    unitPriceKobo: 1_000,
+    quantityInStock: 1,
+    variants: [
+      {
+        key: "default",
+        prices: {
+          retailPriceKobo: 1_000,
+          semiWholesalePriceKobo: 1_000,
+          bulkImporterPriceKobo: 1_000,
+        },
+        stockByLocation: [{ storeId, quantity: 1 }],
+      },
+    ],
+  });
+
+  await product.validate();
+
+  const variant = product.variants[0];
+  assert.deepEqual(variant.toObject().options, {});
 });

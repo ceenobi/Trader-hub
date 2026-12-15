@@ -204,16 +204,24 @@ const productVariantAxisSchema = new Schema<ProductVariantAxis>(
   { _id: false },
 );
 
-const productVariantSchema = new Schema<ProductVariant>({
-  key: { type: String, required: true, trim: true },
-  options: { type: Schema.Types.Mixed, required: true },
-  sku: { type: String, trim: true, maxlength: 80 },
-  prices: { type: productPricesSchema, required: true },
-  priceBreaks: { type: [productPriceBreakSchema], default: [] },
-  stockByLocation: { type: [productLocationStockSchema], required: true },
-  images: { type: [productImageSchema], default: [] },
-  costPriceKobo: { type: Number, min: 0, max: MAX_PRODUCT_PRICE_KOBO },
-});
+const productVariantSchema = new Schema<ProductVariant>(
+  {
+    key: { type: String, required: true, trim: true },
+    // Not required: a product with no variant options stores {}. Mongoose
+    // minimizes empty objects, so older documents may have no value at all,
+    // and a required path would fail the next time the product is saved
+    // (for example when an invoice decrements stock).
+    options: { type: Schema.Types.Mixed, default: {} },
+    sku: { type: String, trim: true, maxlength: 80 },
+    prices: { type: productPricesSchema, required: true },
+    priceBreaks: { type: [productPriceBreakSchema], default: [] },
+    stockByLocation: { type: [productLocationStockSchema], required: true },
+    images: { type: [productImageSchema], default: [] },
+    costPriceKobo: { type: Number, min: 0, max: MAX_PRODUCT_PRICE_KOBO },
+  },
+  // Keep options: {} instead of letting Mongoose drop the empty object.
+  { minimize: false },
+);
 
 const ProductSchema: Schema<IProduct> = new Schema(
   {
