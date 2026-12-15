@@ -215,8 +215,12 @@ returned 200, alerted 3 products and drained the email queue.
 
 - [ ] External uptime monitor on `/health/ready` + client, alerting to
       `charlesmutob@gmail.com`.
-- [ ] Sentry projects created (`ownashop-api`, `ownashop-client`) and DSNs set
-      (`SENTRY_DSN` on Render, `VITE_SENTRY_DSN` on Vercel).
+- [x] Sentry DSNs set: `SENTRY_DSN` on Render (`ownashop-api` and staging,
+      both live 2026-12-15) and `VITE_SENTRY_DSN` on Vercel (production,
+      already built into the last ready client deploy). A test event sent
+      straight to the client DSN was accepted (HTTP 200), so ingestion works.
+- [ ] Sentry alert rules created (new issue, regression, spike -> email
+      `charlesmutob@gmail.com`). Dashboard-only; no API connector here.
 - [ ] `privacy@ownashop.com` created and receiving.
 - [ ] `support@ownashop.com` exists or forwards to `charlesmutob@gmail.com`.
 - [ ] Someone named to answer support. (Alerts recipient confirmed
