@@ -354,3 +354,16 @@ entries at the top with a date. See `.agents/memory/index.md`.
   while `status === "none"` and the user is not onboarded yet, and keep the gate for expired
   subscriptions. `req.user.isOnboarded` must also actually be populated by `verifySession` -
   declaring it in the Express type is not enough.
+
+## Raw driver queries need explicit id casting (2026-12-15)
+
+`authDb` is the raw MongoDB driver, so a filter `{ userId: "6b21..." }` silently
+matches nothing when the stored value is `ObjectId("6b21...")`. Better Auth's
+adapter stores `userId` and `organizationId` as ObjectIds. This made account
+deletion impossible (401 "Password is incorrect" for every user) and could leave
+auth rows behind after a deleteMany that matched zero documents.
+
+Rule: in any `authDb.collection(...)` filter, use `idVariants(id)` from
+`server/src/libs/object-id.ts`, never a bare string. Mongoose models cast, the
+raw driver does not. And verify deletion on staging with a real account before
+claiming it works - the typechecker cannot see an empty match.
