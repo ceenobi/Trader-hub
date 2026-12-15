@@ -25,6 +25,7 @@
     "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "framer-motion": "^15.0.3",
     "input-otp": "^1.5.0",
     "lucide-react": "^1.89.0",
     "posthog-js": "^1.458.9",
