@@ -1,6 +1,6 @@
 import { Link } from "react-router";
-import { useEffect } from "react";
-import { motion, type MotionProps } from "framer-motion";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion, type MotionProps } from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
@@ -15,6 +15,7 @@ import {
 import { ButtonLink } from "@/components/ui/button-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscriptionPlans } from "@/features/subscriptions/api";
+import { track } from "@/lib/analytics";
 import { cn, formatNaira } from "@/lib/utils";
 import { DashboardPreview } from "./dashboard-preview";
 import { Reveal } from "./reveal";
@@ -37,6 +38,14 @@ const navLinks = [
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen";
+
+/**
+ * One event for every call to action, with where it was and (for pricing) which
+ * plan. Only the location and plan id leave the browser - never a name, email
+ * or amount - and nothing is sent unless analytics consent was given.
+ */
+const trackCta = (location: string, plan?: string) =>
+  track("home_cta_clicked", { location, ...(plan ? { plan } : {}) });
 
 function SiteNav() {
   return (
@@ -79,6 +88,7 @@ function SiteNav() {
         <div className="flex items-center gap-2">
           <ButtonLink
             to="/auth/register"
+            onClick={() => trackCta("nav")}
             className="min-h-10 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
           >
             Start free
@@ -143,6 +153,7 @@ function Hero() {
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <ButtonLink
                 to="/auth/register"
+                onClick={() => trackCta("hero")}
                 className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90 sm:w-auto"
               >
                 Start free for 7 days
@@ -150,6 +161,7 @@ function Hero() {
               </ButtonLink>
               <a
                 href="#features"
+                onClick={() => trackCta("hero-secondary")}
                 className={cn(
                   "inline-flex min-h-11 w-full items-center justify-center rounded-full border border-border-soft bg-card px-6 font-medium text-mainBlack transition-colors hover:bg-surface-subtle sm:w-auto",
                   focusRing,
@@ -627,6 +639,7 @@ function PricingSection() {
               <div className="mt-auto pt-5">
                 <ButtonLink
                   to="/auth/register"
+                  onClick={() => trackCta("pricing", plan.id)}
                   className="min-h-11 w-full rounded-full border border-border-soft bg-card font-medium text-mainBlack hover:bg-surface-subtle"
                 >
                   Start free
@@ -716,7 +729,7 @@ function FaqSection() {
 
 function ClosingCta() {
   return (
-    <section className="bg-surface-subtle">
+    <section id="closing-cta" className="bg-surface-subtle">
       <Reveal className="mx-auto w-full max-w-6xl px-4 py-16 text-center sm:px-6">
         <BadgeCheck className="mx-auto size-8 text-mainGreen" />
         <h2 className="mx-auto mt-4 max-w-xl font-heading text-heading font-semibold tracking-tight text-mainBlack sm:text-display">
@@ -728,6 +741,7 @@ function ClosingCta() {
         </p>
         <ButtonLink
           to="/auth/register"
+          onClick={() => trackCta("closing")}
           className="mt-6 min-h-11 rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90"
         >
           Create your free account
@@ -838,6 +852,72 @@ function SiteFooter() {
   );
 }
 
+/**
+ * A bottom bar on phones only, so the sign-up action stays reachable while the
+ * visitor is deep in the page. It appears after the hero and hides once the
+ * closing CTA is on screen, so it never covers the real one. The cookie banner
+ * sits above it (z-50 vs z-40) until dismissed.
+ */
+function MobileCta() {
+  const reduce = useReducedMotion();
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    let pastHero = false;
+    let atClosing = false;
+    const update = () => setShow(pastHero && !atClosing);
+
+    const closing = document.querySelector("#closing-cta");
+    const observer = closing
+      ? new IntersectionObserver(
+          ([entry]) => {
+            atClosing = entry.isIntersecting;
+            update();
+          },
+          { rootMargin: "0px 0px -30% 0px" },
+        )
+      : null;
+    if (closing) observer?.observe(closing);
+
+    const onScroll = () => {
+      pastHero = window.scrollY > 480;
+      update();
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      observer?.disconnect();
+    };
+  }, []);
+
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div
+          initial={reduce ? false : { y: 80 }}
+          animate={{ y: 0 }}
+          exit={reduce ? { opacity: 0 } : { y: 80 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border-soft bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden"
+        >
+          <ButtonLink
+            to="/auth/register"
+            onClick={() => trackCta("sticky")}
+            className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90"
+          >
+            Start free for 7 days
+            <ArrowRight className="size-4" />
+          </ButtonLink>
+          <p className="mt-1.5 text-center text-micro text-softGray">
+            7 days free · no card needed
+          </p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 export default function Home() {
   // Smooth anchor scrolling for this page only. Applied to <html> because that
   // is the scroll container; removed on unmount so dashboard route changes stay
@@ -862,6 +942,7 @@ export default function Home() {
         <ClosingCta />
       </main>
       <SiteFooter />
+      <MobileCta />
     </div>
   );
 }
