@@ -1,5 +1,6 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { queryClient } from "@/lib/utils";
 import type {
   PaymentDetailResponse,
   PaymentListResponse,
@@ -7,6 +8,7 @@ import type {
   PaymentRange,
   PaymentRangeSummaryResponse,
   PaymentStatus,
+  RecordRefundResponse,
 } from "@/types";
 
 export type PaymentListParams = {
@@ -66,6 +68,37 @@ export const getPaymentQuery = (paymentId: string) =>
 
 export const usePayment = (paymentId: string) =>
   useQuery(getPaymentQuery(paymentId));
+
+export type RefundRequest = {
+  amountKobo: number;
+  method: "bank-transfer" | "cash" | "paystack";
+  note?: string;
+};
+
+export const recordPaymentRefund = ({
+  paymentId,
+  data,
+}: {
+  paymentId: string;
+  data: RefundRequest;
+}) =>
+  api.post<RecordRefundResponse["body"]>(
+    `/payments/${encodeURIComponent(paymentId)}/refunds`,
+    data,
+  );
+
+export const useRecordPaymentRefund = () =>
+  useMutation({
+    mutationFn: recordPaymentRefund,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      // A refund reopens the invoice balance, so everything downstream moves.
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      void queryClient.invalidateQueries({ queryKey: ["customers"] });
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
+      void queryClient.invalidateQueries({ queryKey: ["location-activity"] });
+    },
+  });
 
 export const downloadPaymentReceipt = async (
   paymentId: string,

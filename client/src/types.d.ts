@@ -741,7 +741,14 @@ export type InvoiceLine = {
 };
 
 export type InvoiceEvent = {
-  type: "sent" | "payment" | "paid" | "void" | "link_rotated";
+  type:
+    | "sent"
+    | "payment"
+    | "paid"
+    | "void"
+    | "link_rotated"
+    | "dispute"
+    | "refund";
   message: string;
   amountKobo: number | null;
   createdAt: string;
@@ -858,6 +865,13 @@ export type PaymentDisputeInfo = {
   resolvedAt: string | null;
 };
 
+export type PaymentRefundInfo = {
+  amountKobo: number;
+  method: "bank-transfer" | "cash" | "paystack";
+  note: string | null;
+  createdAt: string;
+};
+
 export type PaymentListItem = {
   _id: string;
   reference: string;
@@ -870,6 +884,9 @@ export type PaymentListItem = {
   createdAt: string;
   recordedBy: string | null;
   dispute: PaymentDisputeInfo | null;
+  refundedKobo: number;
+  refundableKobo: number;
+  refunds: PaymentRefundInfo[];
   invoice: PaymentInvoiceRef | null;
 };
 
@@ -963,6 +980,17 @@ export type PaymentRangeSummary = {
 };
 
 export type PaymentRangeSummaryResponse = ApiSuccessResponse<PaymentRangeSummary>;
+
+export type RecordRefundResponse = ApiSuccessResponse<{
+  refundedKobo: number;
+  refundableKobo: number;
+  invoice: {
+    _id: string;
+    number: string;
+    status: InvoiceStatus;
+    balanceKobo: number;
+  } | null;
+}>;
 
 export type PaymentDetail = PaymentListItem & {
   business: { name: string; location: string } | null;

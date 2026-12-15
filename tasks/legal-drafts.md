@@ -79,8 +79,9 @@ Ownashop never holds customer money.
   The product has no self-service refund flow today. Paystack can refund
   transactions, so any policy you choose is technically possible.
 - Trader sales are separate: a refund or chargeback on a customer invoice is the
-  trader's own decision and cost. Ownashop only reopens the invoice balance when
-  the trader loses the chargeback (see the section above).
+  trader's own decision and cost. Ownashop only records it and reopens the invoice
+  balance; it never moves the money. `[OWNER: state in the Terms that refunds on a
+  trader's sale are handled by the trader, not by Ownashop support]`
 - Failed payments: the subscription becomes past due `[OWNER: what access
   applies while past due]`.
 - Billing mistakes or disputes: contact support@ownashop.com with the Paystack
