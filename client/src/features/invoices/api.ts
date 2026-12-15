@@ -79,7 +79,12 @@ export const recordInvoicePayment = ({
   data,
 }: {
   invoiceId: string;
-  data: { amountKobo: number; method: "cash" | "manual"; note?: string };
+  data: {
+    amountKobo: number;
+    method: "cash" | "manual";
+    note?: string;
+    idempotencyKey?: string;
+  };
 }) =>
   api.post<InvoicePaymentResponse["body"]>(
     `/invoices/${encodeURIComponent(invoiceId)}/payments`,

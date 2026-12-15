@@ -15,11 +15,14 @@ import Footer from "@/components/ui/footer";
 //import DashboardMobileNav from "@/components/ui/dashboard-mobile-nav";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useNotificationStream } from "@/features/notifications/use-notification-stream";
+import { useSyncPendingPayments } from "@/features/invoices/use-offline-payments";
 
 export default function DashboardLayout() {
   const navigate = useNavigate();
   const { isOpenSidebar, setIsOpenSidebar, toggleSidebar } = useSidebar();
   useNotificationStream();
+  // Sends any payment saved while this phone was offline.
+  useSyncPendingPayments();
   const sessionQuery = useQuery(getSessionQuery());
   const session = sessionQuery.data;
   const isMobile = useIsMobile({ MOBILE_BREAKPOINT: 576 });

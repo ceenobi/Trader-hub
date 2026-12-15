@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ArrowLeft, Copy, MessageCircle, ReceiptText } from "lucide-react";
+import { ArrowLeft, Copy, MessageCircle, ReceiptText, WifiOff } from "lucide-react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -17,6 +17,12 @@ import {
   useRotateInvoiceToken,
   useVoidInvoice,
 } from "@/features/invoices/api";
+import {
+  useOnlineStatus,
+  usePendingPayments,
+  useSavePaymentOffline,
+} from "@/features/invoices/use-offline-payments";
+import { ApiError } from "@/lib/api";
 import { formatDate, formatKobo } from "@/lib/utils";
 import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { invoicePaymentFormSchema } from "@/lib/validations";
@@ -29,6 +35,9 @@ export default function InvoiceDetail() {
   const recordPayment = useRecordInvoicePayment();
   const voidInvoice = useVoidInvoice();
   const rotateToken = useRotateInvoiceToken();
+  const isOnline = useOnlineStatus();
+  const pendingPayments = usePendingPayments();
+  const savePaymentOffline = useSavePaymentOffline();
 
   const [confirmVoid, setConfirmVoid] = useState(false);
   const {
@@ -91,14 +100,31 @@ export default function InvoiceDetail() {
   };
 
   const submitPayment = (values: PaymentFormData) => {
+    const data = {
+      amountKobo: Math.round(Number(values.amount) * 100),
+      method: values.method,
+      ...(values.note && { note: values.note }),
+    };
+
+    // Saved on this phone and sent by the sync hook when the connection is
+    // back. The idempotency key is generated there, so a retry is safe.
+    const keepForLater = () => {
+      savePaymentOffline({ invoiceId: invoice._id, ...data });
+      toast.success(
+        "Saved on this phone. It will send when you're back online.",
+      );
+      resetPayment();
+    };
+
+    if (!isOnline) {
+      keepForLater();
+      return;
+    }
+
     recordPayment.mutate(
       {
         invoiceId: invoice._id,
-        data: {
-          amountKobo: Math.round(Number(values.amount) * 100),
-          method: values.method,
-          ...(values.note && { note: values.note }),
-        },
+        data,
       },
       {
         onSuccess: (response) => {
@@ -109,7 +135,15 @@ export default function InvoiceDetail() {
           );
           resetPayment();
         },
-        onError: (error) => toast.error(error.message),
+        onError: (error) => {
+          // The request never reached the server (or the reply was lost), so
+          // keep the payment instead of throwing the trader's work away.
+          if (error instanceof ApiError && error.status === 0) {
+            keepForLater();
+            return;
+          }
+          toast.error(error.message);
+        },
       },
     );
   };
@@ -419,6 +453,42 @@ export default function InvoiceDetail() {
               Rotate link (cancel the old one)
             </Button>
           </section>
+
+          {(!isOnline || pendingPayments.length > 0) && (
+            <section className="rounded-2xl border border-dashed border-border-soft bg-surface-subtle p-4">
+              <p className="flex items-center gap-2 text-caption font-medium text-mainBlack">
+                <WifiOff className="size-3.5 text-status-low" />
+                {isOnline ? "Sending saved payments" : "You're offline"}
+              </p>
+              <p className="mt-1 text-micro leading-5 text-softGray">
+                {isOnline
+                  ? "Payments saved on this phone are sent automatically."
+                  : "Payments recorded now are saved on this phone and sent when you're back online."}
+              </p>
+              {pendingPayments.length > 0 && (
+                <ul className="mt-2 space-y-1.5 border-t border-border-soft pt-2">
+                  {pendingPayments.map((entry) => (
+                    <li
+                      key={entry.key}
+                      className="flex items-center justify-between gap-2 text-micro"
+                    >
+                      <span className="text-mainBlack">
+                        {formatKobo(entry.amountKobo)} ·{" "}
+                        {entry.method === "cash" ? "Cash" : "Bank transfer"}
+                      </span>
+                      <span
+                        className={
+                          entry.lastError ? "text-status-out" : "text-softGray"
+                        }
+                      >
+                        {entry.lastError ? "Could not send" : "Waiting to sync"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           {isOpen && (
             <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">

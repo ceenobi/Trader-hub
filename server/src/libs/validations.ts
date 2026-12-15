@@ -299,6 +299,8 @@ export const recordInvoicePaymentSchema = z.strictObject({
     .max(1_000_000_000_000),
   method: z.enum(["cash", "manual"]),
   note: z.string().trim().max(280).optional(),
+  /** Set by the offline queue; replaying the same key returns the first result. */
+  idempotencyKey: z.string().trim().min(8).max(64).optional(),
 });
 
 /** A refund the trader already sent back; Ownashop records it, never moves it. */

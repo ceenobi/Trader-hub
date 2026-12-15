@@ -112,3 +112,22 @@ export const nextInvoiceStatus = (
   if (amountPaidKobo <= 0) return "sent";
   return amountPaidKobo >= totalKobo ? "paid" : "partial";
 };
+
+/**
+ * How much of a recorded payment settled bills and how much became customer
+ * credit. Used when an offline payment is replayed: the original result is
+ * returned instead of charging the customer twice.
+ */
+export const summarizeAllocation = (
+  amountKobo: number,
+  allocations: Array<{ amountKobo: number }>,
+): { allocatedKobo: number; surplusKobo: number } => {
+  const allocatedKobo = allocations.reduce(
+    (sum, allocation) => sum + allocation.amountKobo,
+    0,
+  );
+  return {
+    allocatedKobo,
+    surplusKobo: Math.max(0, amountKobo - allocatedKobo),
+  };
+};

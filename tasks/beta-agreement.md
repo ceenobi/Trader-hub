@@ -4,9 +4,9 @@ For traders who join before the company is registered and the full Terms are in
 force. It is short on purpose. `[OWNER]` and `[LEGAL]` markers are decisions I
 cannot make. Not legal advice.
 
-**How it is accepted:** a checkbox on the registration form (or an email reply
-saying "I accept") before the account is used. Store the accepted version and
-date on the user.
+**How it is accepted (decided 2026-12-15):** by invitation email. The trader
+replies accepting, or accepts when they follow the invitation. Keep the accepted
+version and date against the user (the invitation record is the evidence).
 
 ---
 
@@ -22,9 +22,8 @@ not use it as your only record during the beta - keep your own copy of anything
 you cannot afford to lose, and export regularly (Settings -> Account ->
 Download my data).
 
-**2. What you get.** `[OWNER: free during beta, or the plan you chose]`. The
-service is provided as-is during the beta, without the availability promise in
-the paid Terms.
+**2. What you get.** The beta is free. The service is provided as-is during the
+beta, without the availability promise in the paid Terms.
 
 **3. Your data.** The Privacy Policy at `/privacy` applies. You are responsible
 for your customers' data that you enter, and for telling them you keep it. You
@@ -41,21 +40,23 @@ sales are yours, as described in the Terms. But do not run high volumes until
 we have confirmed the first weeks.
 
 **6. Feedback.** If you send us feedback, we may use it to improve Ownashop
-without owing you anything. `[OWNER: decide whether you want this clause]`
+without owing you anything.
 
 **7. Ending it.** You can leave at any time by deleting your account. We can end
-the beta access with notice by email `[OWNER: how much notice]`.
+the beta access with at least **one month's notice** by email, unless we have to
+end it sooner for a breach, fraud or a legal requirement.
 
 **8. Law.** Nigerian law applies. `[LEGAL: the courts clause is in the Terms draft]`
 
 ---
 
-## Open questions for the owner
+## Recorded answers (2026-12-15)
 
-1. Is beta free, or on a paid plan? (Changes clause 2 and whether Paystack
-   subscriptions are live for beta users.)
-2. How much notice before you remove beta access?
-3. Do you want a feedback clause at all? It is common, but optional.
-4. Where is it accepted - registration checkbox, invitation email, or both?
+| Question | Answer |
+| --- | --- |
+| Free or paid beta? | **Free.** |
+| Notice before removing access? | **One month**, by email. |
+| Feedback clause? | **Included** (clause 6). |
+| Where is it accepted? | **Invitation email.** |
 
 `[LEGAL: review before use, especially clauses 1, 5 and 7.]`
