@@ -390,13 +390,31 @@ recommendation.
 - Client `npm run build` passes; `npm run lint` 0 errors.
 - `/terms` rendered in the browser: 16 clauses, no placeholder markers, arrows
   render, `privacy@ownashop.com` present, no horizontal overflow at 390px.
-- Deletion change is typechecked only; it has no unit test because the server
-  tests are pure-logic. **Needs a staging check**: create a customer and invoice,
-  delete the account, confirm the documents are gone.
+- Deletion verified live on staging (2026-12-15): a test account with a customer
+  record was deleted through `DELETE /v1/auth/account`; the response was 200 and
+  MongoDB showed 0 rows left for user, account, session, member, tenant,
+  organization, customer, invoice and payment. This also caught and confirmed
+  the ObjectId fix (#26) - before it, the same call returned 401.
 
-## Still open
-- Registered company name + RC number (blocks publishing the Terms).
-- `privacy@ownashop.com` mailbox must exist and receive.
-- NDPC registration and fees.
-- DPA and Terms need counsel review.
+## Deferred until official launch (beta first)
+
+The owner's position (2026-12-15): this is still a developing product and will be
+beta-tested with users before an official launch. These wait for launch:
+
+- Registered company name + RC number, then publishing the Terms for real
+  (`client/src/lib/legal.ts`). The page stays a labelled draft and `noindex`
+  until then.
+- Terms and DPA review by counsel.
 - Price-change notice figure (30 days) to confirm.
+
+## Applies during beta too (not deferred)
+
+Beta with real users still means collecting real personal data, so:
+
+- `privacy@ownashop.com` must exist and receive before beta users are told about
+  it - `/privacy` already prints it.
+- NDPC registration and fees: the threshold counts people whose data you hold in
+  any six months, beta included, so a busy beta can cross it before launch.
+- A short beta agreement (or the draft Terms with a beta clause) should be what
+  beta users accept, since the full Terms are not in force yet.
+- Product image cleanup and retention jobs keep running.
