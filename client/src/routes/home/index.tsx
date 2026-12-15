@@ -1,13 +1,7 @@
-import { Link } from "react-router";
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion, type MotionProps } from "framer-motion";
+import { motion, type MotionProps } from "framer-motion";
 import {
   ArrowRight,
-  BadgeCheck,
-  Banknote,
-  Check,
   MapPin,
-  Menu,
   MessageCircle,
   Plus,
   WifiOff,
@@ -15,11 +9,14 @@ import {
 import { ButtonLink } from "@/components/ui/button-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscriptionPlans } from "@/features/subscriptions/api";
-import { track } from "@/lib/analytics";
+import { focusRing, trackCta } from "@/lib/marketing";
 import { cn, formatNaira } from "@/lib/utils";
 import { DashboardPreview } from "./dashboard-preview";
-import { Reveal } from "./reveal";
-import { useReveal } from "./use-reveal";
+import { MarketStrip } from "@/components/marketing/market-strip";
+import { MarketingCta } from "@/components/marketing/marketing-cta";
+import { MarketingShell } from "@/components/marketing/marketing-shell";
+import { Reveal } from "@/components/marketing/reveal";
+import { useReveal } from "@/components/marketing/use-reveal";
 
 /**
  * The public marketing page, served at `/`.
@@ -29,104 +26,6 @@ import { useReveal } from "./use-reveal";
  * Ownashop's own design tokens and honest copy. Nothing here claims customers,
  * testimonials or numbers the product cannot show.
  */
-
-const navLinks = [
-  { label: "Features", href: "#features" },
-  { label: "Pricing", href: "#pricing" },
-  { label: "FAQ", href: "#faq" },
-];
-
-const focusRing =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen";
-
-/**
- * One event for every call to action, with where it was and (for pricing) which
- * plan. Only the location and plan id leave the browser - never a name, email
- * or amount - and nothing is sent unless analytics consent was given.
- */
-const trackCta = (location: string, plan?: string) =>
-  track("home_cta_clicked", { location, ...(plan ? { plan } : {}) });
-
-function SiteNav() {
-  return (
-    <header className="sticky top-0 z-40 border-b border-border-soft/80 bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link
-          to="/"
-          className={cn("flex items-center gap-2 rounded-lg", focusRing)}
-        >
-          <img src="/logo-green.svg" alt="" className="h-7 w-auto" />
-          <span className="font-heading text-title font-semibold text-mainBlack">
-            Ownashop
-          </span>
-        </Link>
-
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className={cn(
-                "rounded-full px-3 py-2 text-body font-medium text-softGray transition-colors hover:bg-surface-subtle hover:text-mainBlack",
-                focusRing,
-              )}
-            >
-              {link.label}
-            </a>
-          ))}
-          <Link
-            to="/auth/login"
-            className={cn(
-              "rounded-full px-3 py-2 text-body font-medium text-mainBlack transition-colors hover:bg-surface-subtle",
-              focusRing,
-            )}
-          >
-            Sign in
-          </Link>
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <ButtonLink
-            to="/auth/register"
-            onClick={() => trackCta("nav")}
-            className="min-h-10 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
-          >
-            Start free
-          </ButtonLink>
-
-          <details className="group relative md:hidden">
-            <summary
-              aria-label="Open menu"
-              className={cn(
-                "grid size-11 cursor-pointer list-none place-items-center rounded-full border border-border-soft text-mainBlack [&::-webkit-details-marker]:hidden",
-                focusRing,
-              )}
-            >
-              <Menu className="size-5" />
-            </summary>
-            <div className="absolute right-0 top-12 w-56 rounded-2xl border border-border-soft bg-card p-2 shadow-overlay">
-              {navLinks.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className="block rounded-xl px-3 py-3 text-body font-medium text-mainBlack hover:bg-surface-subtle"
-                >
-                  {link.label}
-                </a>
-              ))}
-              <Link
-                to="/auth/login"
-                className="block rounded-xl px-3 py-3 text-body font-medium text-mainBlack hover:bg-surface-subtle"
-              >
-                Sign in
-              </Link>
-            </div>
-          </details>
-        </div>
-      </div>
-    </header>
-  );
-}
 
 function Hero() {
   return (
@@ -188,21 +87,6 @@ function Hero() {
 
 function MarketSection() {
   const { containerProps, itemProps } = useReveal();
-  // Portrait cards of the markets the product is built for. Each file is a
-  // flattened, resized WebP (424KB for all five) so the section does not cost
-  // a trader on mobile data a megabyte to scroll past.
-  const markets = [
-    {
-      name: "Balogun",
-      city: "Lagos",
-      image: "/markets/balogun.webp",
-      wide: true,
-    },
-    { name: "Alaba", image: "/markets/alaba.webp" },
-    { name: "Ariaria", image: "/markets/ariaria.webp" },
-    { name: "Kantin Kwari", image: "/markets/kantin-kwari.webp" },
-    { name: "Tejuosho", image: "/markets/tejuosho.webp" },
-  ];
 
   return (
     <section className="border-b border-border-soft">
@@ -224,47 +108,9 @@ function MarketSection() {
           </motion.p>
         </motion.div>
 
-        <motion.div
-          {...containerProps}
-          className="-mx-4 mt-8 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0 lg:gap-6 lg:overflow-visible lg:pb-0"
-        >
-          {markets.map((market) => (
-            <motion.figure
-              {...itemProps}
-              key={market.name}
-              className={cn(
-                "relative h-80 shrink-0 snap-start overflow-hidden rounded-2xl bg-brand-forest lg:h-[480px]",
-                market.wide
-                  ? "w-[78%] sm:w-[46%] lg:w-auto lg:flex-[440]"
-                  : "w-[58%] sm:w-[32%] lg:w-auto lg:flex-[170]",
-              )}
-            >
-              <img
-                src={market.image}
-                alt=""
-                loading="lazy"
-                className="absolute inset-0 size-full object-cover"
-              />
-              {market.wide ? (
-                <figcaption className="absolute inset-x-3 bottom-3 rounded-xl bg-card/95 px-4 py-2.5 backdrop-blur-sm">
-                  <p className="font-heading text-title font-semibold text-mainBlack">
-                    {market.name}
-                  </p>
-                  <p className="text-caption text-softGray">{market.city}</p>
-                </figcaption>
-              ) : (
-                <figcaption className="absolute inset-0 grid place-items-center">
-                  <span className="-rotate-90 whitespace-nowrap font-heading text-display-lg font-semibold tracking-tight text-white drop-shadow-lg">
-                    {market.name}
-                  </span>
-                </figcaption>
-              )}
-            </motion.figure>
-          ))}
-        </motion.div>
-        <p className="mt-2 text-micro text-softGray lg:text-center">
-          Sliding through the markets that shaped it.
-        </p>
+        <div className="mt-8">
+          <MarketStrip />
+        </div>
       </div>
     </section>
   );
@@ -727,222 +573,17 @@ function FaqSection() {
   );
 }
 
-function ClosingCta() {
-  return (
-    <section id="closing-cta" className="bg-surface-subtle">
-      <Reveal className="mx-auto w-full max-w-6xl px-4 py-16 text-center sm:px-6">
-        <BadgeCheck className="mx-auto size-8 text-mainGreen" />
-        <h2 className="mx-auto mt-4 max-w-xl font-heading text-heading font-semibold tracking-tight text-mainBlack sm:text-display">
-          Put your market day in order.
-        </h2>
-        <p className="mx-auto mt-3 max-w-md text-body-lg text-softGray">
-          Bills your customers can pay without an account, and stock you can
-          trust across every shop you own.
-        </p>
-        <ButtonLink
-          to="/auth/register"
-          onClick={() => trackCta("closing")}
-          className="mt-6 min-h-11 rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90"
-        >
-          Create your free account
-          <ArrowRight className="size-4" />
-        </ButtonLink>
-        <p className="mt-3 text-micro text-softGray">
-          <Check className="mr-1 inline size-3" />
-          7 days free · no card · cancel any time
-        </p>
-      </Reveal>
-    </section>
-  );
-}
-
-function SiteFooter() {
-  const columns = [
-    {
-      title: "Product",
-      links: [
-        { label: "Features", href: "#features" },
-        { label: "Pricing", href: "#pricing" },
-        { label: "FAQ", href: "#faq" },
-      ],
-    },
-    {
-      title: "Account",
-      links: [
-        { label: "Create account", href: "/auth/register" },
-        { label: "Sign in", href: "/auth/login" },
-      ],
-    },
-    {
-      title: "Legal",
-      links: [
-        { label: "Terms of service", href: "/terms" },
-        { label: "Privacy policy", href: "/privacy" },
-        { label: "Cookie policy", href: "/cookies" },
-      ],
-    },
-  ];
-
-  return (
-    <footer className="border-t border-border-soft bg-background">
-      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(3,1fr)]">
-          <div>
-            <Link to="/" className="flex items-center gap-2">
-              <img src="/logo-green.svg" alt="" className="h-7 w-auto" />
-              <span className="font-heading text-title font-semibold text-mainBlack">
-                Ownashop
-              </span>
-            </Link>
-            <p className="mt-3 max-w-xs text-body leading-6 text-softGray">
-              Every naira accounted for. Stock, bills, customers and payments
-              for Nigerian wholesale traders.
-            </p>
-            <p className="mt-3 text-micro text-softGray">
-              1 Awoyokun Street, Onipanu, Lagos, Nigeria
-            </p>
-          </div>
-          {columns.map((column) => (
-            <div key={column.title}>
-              <p className="text-caption font-semibold uppercase tracking-wide text-mainBlack">
-                {column.title}
-              </p>
-              <ul className="mt-3 space-y-2">
-                {column.links.map((link) =>
-                  link.href.startsWith("#") ? (
-                    <li key={link.label}>
-                      <a
-                        href={link.href}
-                        className={cn(
-                          "rounded text-body text-softGray transition-colors hover:text-mainBlack",
-                          focusRing,
-                        )}
-                      >
-                        {link.label}
-                      </a>
-                    </li>
-                  ) : (
-                    <li key={link.label}>
-                      <Link
-                        to={link.href}
-                        className={cn(
-                          "rounded text-body text-softGray transition-colors hover:text-mainBlack",
-                          focusRing,
-                        )}
-                      >
-                        {link.label}
-                      </Link>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-8 flex flex-col gap-2 border-t border-border-soft pt-5 text-micro text-softGray sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Ownashop. Lagos, Nigeria.</p>
-          <p className="flex items-center gap-1.5">
-            <Banknote className="size-3.5" />
-            Payments processed by Paystack.
-          </p>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
-/**
- * A bottom bar on phones only, so the sign-up action stays reachable while the
- * visitor is deep in the page. It appears after the hero and hides once the
- * closing CTA is on screen, so it never covers the real one. The cookie banner
- * sits above it (z-50 vs z-40) until dismissed.
- */
-function MobileCta() {
-  const reduce = useReducedMotion();
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    let pastHero = false;
-    let atClosing = false;
-    const update = () => setShow(pastHero && !atClosing);
-
-    const closing = document.querySelector("#closing-cta");
-    const observer = closing
-      ? new IntersectionObserver(
-          ([entry]) => {
-            atClosing = entry.isIntersecting;
-            update();
-          },
-          { rootMargin: "0px 0px -30% 0px" },
-        )
-      : null;
-    if (closing) observer?.observe(closing);
-
-    const onScroll = () => {
-      pastHero = window.scrollY > 480;
-      update();
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      observer?.disconnect();
-    };
-  }, []);
-
-  return (
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          initial={reduce ? false : { y: 80 }}
-          animate={{ y: 0 }}
-          exit={reduce ? { opacity: 0 } : { y: 80 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-border-soft bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden"
-        >
-          <ButtonLink
-            to="/auth/register"
-            onClick={() => trackCta("sticky")}
-            className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90"
-          >
-            Start free for 7 days
-            <ArrowRight className="size-4" />
-          </ButtonLink>
-          <p className="mt-1.5 text-center text-micro text-softGray">
-            7 days free · no card needed
-          </p>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
 export default function Home() {
-  // Smooth anchor scrolling for this page only. Applied to <html> because that
-  // is the scroll container; removed on unmount so dashboard route changes stay
-  // instant. The global reduced-motion rule in index.css overrides it.
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.add("scroll-smooth");
-    return () => root.classList.remove("scroll-smooth");
-  }, []);
-
   return (
-    <div className="min-h-svh bg-background">
-      <SiteNav />
-      <main>
-        <Hero />
-        <MarketSection />
-        <FeatureGrid />
-        <NumbersBand />
-        <LocationsSection />
-        <PricingSection />
-        <FaqSection />
-        <ClosingCta />
-      </main>
-      <SiteFooter />
-      <MobileCta />
-    </div>
+    <MarketingShell>
+      <Hero />
+      <MarketSection />
+      <FeatureGrid />
+      <NumbersBand />
+      <LocationsSection />
+      <PricingSection />
+      <FaqSection />
+      <MarketingCta />
+    </MarketingShell>
   );
 }
