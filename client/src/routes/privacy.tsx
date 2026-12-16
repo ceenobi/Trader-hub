@@ -8,6 +8,7 @@ const retention = [
   ["Unverified accounts", "Deleted 30 days after registration."],
   ["Expired team invitations", "Deleted after their 7-day expiry."],
   ["Queued email records", "Deleted after sending, or 30 days after a failure."],
+  ["Activity log", "Kept 12 months, then deleted automatically."],
   ["Sessions", "Deleted on logout, reset, or deletion; otherwise they expire."],
   ["Deleted accounts", "Records deleted immediately, including customers, invoices and payments; images within about 24 hours."],
 ];
@@ -70,6 +71,16 @@ export default function PrivacyPolicy() {
           <li>
             <strong className="text-mainBlack">Operational data:</strong>{" "}
             sessions, rate-limit counters, queued emails, and product images.
+          </li>
+          <li>
+            <strong className="text-mainBlack">Activity log:</strong> a record
+            of who did what in your business - sign-ins and failed sign-ins,
+            team and role changes, price and cost edits, invoices, payments,
+            refunds, and settings changes - with the time, the account that did
+            it, and the IP address and browser it came from. It is there so you
+            can answer "who changed this?" and so support access to your
+            account is never silent. It is not used for advertising or
+            profiling, and it holds no passwords, tokens, or customer details.
           </li>
         </ul>
         <p className="text-sm leading-6 text-softGray">

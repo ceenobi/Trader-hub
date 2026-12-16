@@ -238,6 +238,24 @@ do it for them only after confirming identity from the account email.
 **"I invited staff but they can't get in"** - check the invitation expired
 (7 days) and whether they registered with a different email.
 
+**"Someone changed something / who did this?"** - open the trader's
+`GET /v1/admin/audit?tenantId=<id>` (admin only) or ask them to check
+Settings -> Activity log. It records sign-ins, team and role changes, price
+and cost edits, invoices, payments, refunds and settings changes, each with the
+actor, time, and IP. Reading it yourself is recorded in their log too - that is
+intended, so never browse a trader's trail out of curiosity.
+
+### Access to trader data
+
+- Support reads through the product (`/v1/admin/audit`, `/v1/auth/users`) are
+  recorded in the audit trail automatically.
+- Direct database access is **not** logged by the application. Rule: before
+  opening the database for a trader's data, write down the tenant, the reason
+  and the ticket in the support thread; after, note what was read. Two people
+  for anything beyond a read.
+- Never copy trader or customer records out of the system. The export exists
+  for the trader, not for us.
+
 ### Escalate to the owner when
 
 - money is missing or double-charged;
@@ -319,3 +337,19 @@ Upstash MCP).
 - [ ] `support@ownashop.com` exists or forwards to `charlesmutob@gmail.com`.
 - [ ] Someone named to answer support. (Alerts recipient confirmed
       2026-12-15: `charlesmutob@gmail.com`.)
+
+## 7. Audit trail - what to check
+
+The activity log (`audit_logs`) is written best effort: a failed write is
+logged as a warning and never fails the trader's action. The trade-off is that
+a silent gap is possible, so check it occasionally:
+
+- After a real action on staging (change a role, edit a price), open
+  Settings -> Activity log and confirm the row appears with the right actor.
+- In the API logs, `"Audit row could not be recorded"` means writes are
+  failing - investigate immediately; the trader action still succeeded.
+- Rows expire after 12 months through a Mongo TTL index. If rows look older
+  than that, the TTL index is missing on that database (check
+  `db.audit_logs.getIndexes()` for `createdAt_1` with `expireAfterSeconds`).
+- Deleting a business deletes its rows. Platform rows (`admin_*` that were
+  written with no tenant) survive, holding no business data beyond the id.

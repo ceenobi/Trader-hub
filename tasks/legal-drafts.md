@@ -331,10 +331,22 @@ removed by the cleanup job within about 24 hours. `[LEGAL: confirm whether a
 short grace window is expected before irreversible deletion, and whether any
 record must be retained for accounting or tax purposes]`
 
-**7. What this agreement does not promise.** There is no per-tenant audit log of
-processing, no configurable retention period, and no breach-detection tooling
-beyond application logging. Saying so is better than a clause a lawyer can
-disprove in one request.
+**7. What this agreement does promise, and what it does not.**
+There is a per-tenant activity log: sign-ins and failed sign-ins, team and role
+changes, price and cost edits, invoices, payments, refunds, settings changes,
+and any Ownashop support read of the tenant's records. Each entry holds the
+acting account, the time, and the IP address and browser of the request. The
+Controller can read it in the app (Settings → Activity log, owner and manager),
+export it with the account export, and it is deleted with the tenant. Entries
+are kept for **12 months** and then removed automatically; the retention period
+is fixed, not configurable per tenant. Support access through the product is
+recorded in the same log; direct database access by personnel is an operational
+matter governed by Ownashop's internal access policy, not something the
+processor can evidence inside the product. There is no breach-detection tooling
+beyond application monitoring. Saying so is better than a clause a lawyer can
+disprove in one request. `[LEGAL: confirm that a fixed 12-month retention for
+IP-bearing activity records is acceptable, and whether the log should be part
+of the data-return obligation]`
 
 **8. Liability and law.** Follows the Terms: Nigerian law, Lagos State courts.
 
