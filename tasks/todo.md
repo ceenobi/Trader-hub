@@ -1,3 +1,26 @@
+# Low-stock email location names and Ownashop email branding (2026-12-16)
+
+## Goal
+Make low-stock alert emails identify affected locations by readable name/address
+instead of a store ObjectId, and remove the remaining OjaHub wordmark from email
+templates (rename to Ownashop).
+
+## Changes
+- `server/src/libs/low-stock-alert.ts`: `storeLocationName` formats `store.location`
+  and `address` (fallbacks: one of them, then "Unknown location");
+  `lowStockAlertHtml` escapes product/location text and renders readable alert lines.
+- `server/src/jobs/lowstockcron.ts`: loads `address` + `store.location` for stores and
+  passes resolved location names to the alert body.
+- `server/src/libs/email-templates.ts`: shared `baseLayout` header now reads Ownashop
+  instead of the split Oja/Hub wordmark.
+- Tests: `src/libs/low-stock-alert.test.ts`, `src/libs/email-templates.test.ts`, added
+  to `server/package.json` test script.
+
+## Verification
+- `cd server && npx tsc --noEmit -p src/tsconfig.json` — clean.
+- `npx tsx --test --test-force-exit src/libs/low-stock-alert.test.ts src/libs/email-templates.test.ts` — 3/3 pass.
+- PR/CI/merge pending.
+
 # Money transactions + multi-instance verification + test coverage (2026-12-16)
 
 ## Goal

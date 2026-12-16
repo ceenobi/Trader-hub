@@ -298,7 +298,8 @@ run-out column in the stock table.
   health of every product location at this store; clients that omit it keep the default.
 - `leadTimeDays` is optional on update (default 7, max 365): how long a restock takes to arrive.
   The low-stock cron alerts before a location runs out within that lead time, even when it is
-  above the threshold.
+  above the threshold. Alert emails name each affected location by its location name and address
+  (never a database id).
 - The service creates the store with `owner = req.session.userId` and
   `tenantId = req.tenant.id`, and returns it. A tenant can own multiple stores (`owner` is
   indexed but not unique).
@@ -1006,6 +1007,10 @@ Use `-- --dry-run` to count changes without writing. It requires the Cloudinary 
 be re-run safely.
 
 ## Email module
+
+All HTML templates share `baseLayout` in `src/libs/email-templates.ts`; the header and footer use
+the **Ownashop** name. The low-stock owner alert is rendered by
+`src/libs/low-stock-alert.ts` and lists each location by name and address.
 
 ### GET `/cron-email`
 

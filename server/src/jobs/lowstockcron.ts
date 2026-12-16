@@ -1,9 +1,10 @@
 import logger from "../config/logger.js";
+import { isStockAtRisk, velocityWindowStart } from "../libs/sales-velocity.js";
 import {
-  describeRunOut,
-  isStockAtRisk,
-  velocityWindowStart,
-} from "../libs/sales-velocity.js";
+  lowStockAlertHtml,
+  storeLocationName,
+  type LowStockAlertLocation,
+} from "../libs/low-stock-alert.js";
 import productModel from "../models/product.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
@@ -45,7 +46,9 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
   try {
     const stores = await storeModel
       .find({})
-      .select("tenantId _id lowStockThreshold leadTimeDays")
+      .select(
+        "tenantId _id lowStockThreshold leadTimeDays address store.location",
+      )
       .lean();
     const thresholds = new Map<string, number>(
       stores.map((store) => [
@@ -61,6 +64,15 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
         typeof store.leadTimeDays === "number" && store.leadTimeDays > 0
           ? store.leadTimeDays
           : DEFAULT_LEAD_TIME_DAYS,
+      ]),
+    );
+    const locationNames = new Map<string, string>(
+      stores.map((store) => [
+        store._id.toString(),
+        storeLocationName({
+          location: store.store?.location,
+          address: store.address,
+        }),
       ]),
     );
 
@@ -95,7 +107,7 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
       const productThresholds = new Map([...thresholds, ...reorderPoints]);
 
       let needsAttention = false;
-      const detailLines: string[] = [];
+      const locationsToAlert: LowStockAlertLocation[] = [];
       for (const location of estimateProductLocations({
         product,
         soldIndex,
@@ -107,14 +119,14 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
 
         if (isStockAtRisk({ quantity, threshold, leadTimeDays, estimate })) {
           needsAttention = true;
-          detailLines.push(
-            `<li>Location ${storeId}: ${quantity} left (${describeRunOut(
-              estimate,
-              product.sellingUnit ?? "unit",
-            )}, threshold ${threshold}, restock takes ${leadTimeDays} day${
-              leadTimeDays === 1 ? "" : "s"
-            })</li>`,
-          );
+          locationsToAlert.push({
+            locationName: locationNames.get(storeId) ?? "Unknown location",
+            quantity,
+            sellingUnit: product.sellingUnit ?? "unit",
+            estimate,
+            threshold,
+            leadTimeDays,
+          });
         }
       }
 
@@ -150,7 +162,10 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
         await queueEmail(
           email,
           `Low stock: ${product.name}`,
-          `<p><strong>${product.name}</strong> needs attention.</p><ul>${detailLines.join("")}</ul>`,
+          lowStockAlertHtml({
+            productName: product.name,
+            locations: locationsToAlert,
+          }),
         );
         await productModel.updateOne(
           { _id: product._id },
