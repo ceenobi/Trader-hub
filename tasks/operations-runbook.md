@@ -325,15 +325,18 @@ Upstash MCP).
 
 - [x] External uptime monitor on `/health/ready` + client, alerting to
       `charlesmutob@gmail.com`: UptimeRobot HTTP monitors **Ownashop API**
-      (`/health/ready`, id 805052536) and **Ownashop Web**
-      (`ownashop.vercel.app`, id 805052539), both every 5 minutes, alert
-      contact "Ownashop ops". `/health/ready` answers 503 when MongoDB is
-      unreachable, so a database outage alerts too - `/health` alone would not.
-      Note: a 5-minute check is an inbound request every 5 minutes, which keeps
-      the free Render instance awake (~720 of the 750 free hours/month). That is
-      deliberate for production, but it leaves staging almost nothing, so pause
-      staging crons or move staging off the free plan if it starts being
-      suspended.
+      (`/health/ready`, id 805052536, every **60 minutes**) and **Ownashop
+      Web** (`ownashop.vercel.app`, id 805052539, every 5 minutes - Vercel
+      costs no Render hours), alert contact "Ownashop ops". `/health/ready`
+      answers 503 when MongoDB is unreachable, so a database outage alerts too
+      - `/health` alone would not.
+      Why hourly on the API: Render gives 750 instance-hours/month per
+      workspace, shared with other free projects, and a free service stays
+      awake 15 minutes after any request. A check every 5 minutes would keep
+      it awake 24/7 (~720 h); hourly costs ~180 h and leaves the rest to the
+      other projects. An outage is noticed within the hour, and the first
+      trader after a quiet period gets a cold start either way once the
+      interval is above 15 minutes.
 - [x] Sentry DSNs set: `SENTRY_DSN` on Render (`ownashop-api` and staging,
       both live 2026-12-15) and `VITE_SENTRY_DSN` on Vercel (production,
       already built into the last ready client deploy). A test event sent
