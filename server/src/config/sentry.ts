@@ -22,10 +22,17 @@ const tracesSampleRate = sampleRate(
   env.NODE_ENV === "production" ? 0.1 : 1,
 );
 
+// Staging and production both run NODE_ENV=production, so the environment
+// needs its own value to keep the two apart in Sentry. The release ties events
+// to the deployed commit; Render injects RENDER_GIT_COMMIT.
+const environment = env.SENTRY_ENVIRONMENT || env.NODE_ENV;
+const release = env.SENTRY_RELEASE || env.RENDER_GIT_COMMIT || undefined;
+
 if (enabled) {
   Sentry.init({
     dsn: env.SENTRY_DSN,
-    environment: env.NODE_ENV,
+    environment,
+    release,
     tracesSampleRate,
     // Traces carry the same request data an error would, so the rule that a
     // request must not leak cookies, auth headers, bodies or customer data to
