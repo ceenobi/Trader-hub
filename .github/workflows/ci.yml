@@ -33,12 +33,11 @@ jobs:
         image: mongo:7
         ports:
           - 27017:27017
-        options: >-
-          --replSet rs0
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+        # No health check: while the set is uninitiated there is no primary,
+        # and a driver command with the default read preference would wait for
+        # one and report the container unhealthy. The "Initiate the MongoDB
+        # replica set" step waits for a primary instead.
+        options: --replSet rs0
     defaults:
       run:
         working-directory: server
