@@ -32,6 +32,7 @@ import productModel, {
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import { recordAudit } from "./audit.service.js";
 import { deriveProductSummaries } from "./product.service.js";
 import { EmailService } from "./email.service.js";
 import { bumpListGeneration } from "../libs/cache.js";
@@ -548,6 +549,22 @@ export const createInvoiceService = async (
     metadata: { invoiceId: invoiceId.toString() },
   });
 
+  await recordAudit({
+    tenantId,
+    actorId: userId,
+    action: "invoice_issued",
+    targetType: "invoice",
+    targetId: invoiceId.toString(),
+    summary: `Issued invoice ${invoice.number} to ${customer.name}`,
+    metadata: {
+      items: items.length,
+      totalKobo: totals.totalKobo,
+      overridden: items.some(
+        (item) => item.unitPriceKobo !== item.catalogueUnitPriceKobo,
+      ),
+    },
+  });
+
   // Durable reminders on day 3 and 7; a payment cancels the run.
   const reminderRunId = await triggerWorkflow({
     workflowRunId: `invoice-reminder-${invoiceId.toString()}`,
@@ -834,6 +851,18 @@ export const voidInvoiceService = async (
     type: "adjustment",
     message: `Invoice ${invoice.number} was voided`,
     metadata: { invoiceId: invoice._id.toString() },
+  });
+  await recordAudit({
+    tenantId,
+    actorId: userId,
+    action: "invoice_voided",
+    targetType: "invoice",
+    targetId: invoice._id.toString(),
+    summary: `Voided invoice ${invoice.number}`,
+    metadata: {
+      totalKobo: invoice.totalKobo,
+      paidKobo: invoice.amountPaidKobo,
+    },
   });
   await bumpListGeneration("products");
 

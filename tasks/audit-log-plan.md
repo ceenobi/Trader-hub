@@ -206,13 +206,23 @@ retention. Confirmed by the owner 2026-12-16.
    - verified by `tests/audit-auth.integration.test.ts` (drives the real Better
      Auth endpoints) and `tests/audit-team.integration.test.ts` (exactly one row
      per action).
-   - **Still to do:** catalogue (product create/update with price and cost
-     diffs, archive/restore, customer create/update/delete) and money (invoice
-     issued/voided, payment recorded, payment reversed, refund recorded). These
-     need actor ids threaded into services that currently receive only a tenant,
-     and a price/cost diff built from the before/after snapshots that
-     `updateProductService` already loads.
+   - catalogue: product created / edited / archived / permanently deleted /
+     restored, with a price or cost edit recorded as `product_price_changed` /
+     `product_cost_changed` instead of the generic action; customer created,
+     updated, removed.
+   - money: invoice issued and voided, payment recorded (cash/bank by a user,
+     online via the webhook with `system` as the actor), refund recorded, and
+     a lost chargeback (once, in the claim that flips the dispute, not in the
+     per-invoice reversal loop).
+   - actor ids are threaded from the controllers into the services that only
+     knew a tenant (`product.service.ts`, `customer.service.ts`,
+     `tenant.service.ts` payout account).
+   - `tests/audit-catalogue.integration.test.ts`: a price edit, a cost-only
+     edit and a name-only edit produce the specific, specific and generic
+     actions in that order, every row naming the actor.
 3. **Admin** - log `GET /v1/auth/users`, add `GET /v1/admin/audit`, log the read.
+   **Done:** `GET /v1/admin/audit?tenantId=` (admin only, validated query) reads
+   one trader's slice and writes `admin_tenant_audit_viewed` for itself.
 4. **UI** - settings page, filters, empty/error states, mobile check.
 5. **Docs and legal** - DPA, Privacy, export, runbook, `tasks/beta-readiness.md`.
 

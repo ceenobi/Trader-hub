@@ -107,6 +107,7 @@ export const deleteCustomerController = tryCatchFn(
     const result = await deleteCustomerService(
       tenant.id,
       req.params.customerId as string,
+      req.session.userId,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

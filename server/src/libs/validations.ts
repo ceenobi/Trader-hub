@@ -1049,3 +1049,24 @@ export const listAuditQuerySchema = z
   .refine((query) => !(query.from && query.to && query.from > query.to), {
     message: "The start of the range must come before the end.",
   });
+
+/** The same filters, plus the business being inspected. */
+export const adminListAuditQuerySchema = z
+  .strictObject({
+    tenantId: z
+      .string({ message: "Choose a business" })
+      .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid business" }),
+    group: z.enum(AUDIT_GROUP_IDS).optional(),
+    action: z.enum(AUDIT_ACTIONS).optional(),
+    actorId: z
+      .string({ message: "Choose a user" })
+      .regex(/^[a-f\d]{24}$/i, { message: "Invalid user" })
+      .optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine((query) => !(query.from && query.to && query.from > query.to), {
+    message: "The start of the range must come before the end.",
+  });

@@ -21,6 +21,7 @@ import { applyPaymentAllocation } from "./invoice.service.js";
 import { summarizeAllocation } from "../libs/invoice.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
+import { recordAudit } from "./audit.service.js";
 import { captureServerEvent } from "../config/analytics.js";
 import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import { paystackProvider } from "./paystack.provider.js";
@@ -233,6 +234,21 @@ export const recordInvoicePaymentService = async (
   await sendReceiptEmail(invoice, input.amountKobo, paidAt);
   await notifyPayment(invoice, input.amountKobo, payment._id.toString(), userId);
 
+  await recordAudit({
+    tenantId,
+    actorId: userId,
+    action: "payment_recorded",
+    targetType: "payment",
+    targetId: payment._id.toString(),
+    summary: `Recorded a ${input.method} payment of ${formatNairaFromKobo(input.amountKobo)} on invoice ${invoice.number}`,
+    metadata: {
+      amountKobo: input.amountKobo,
+      method: input.method,
+      invoice: invoice.number,
+      reference,
+    },
+  });
+
   return {
     success: true,
     message: "Payment recorded.",
@@ -333,6 +349,24 @@ export const processInvoicePaymentEvent = async (
     payment._id.toString(),
     payment.recordedBy?.toString() ?? `tenant:${invoice.tenantId.toString()}`,
   );
+
+  // Customer-initiated: no user made this happen, so the actor is the platform
+  // (Paystack's webhook) and the row says so rather than blaming a person.
+  await recordAudit({
+    tenantId: invoice.tenantId.toString(),
+    actorId: payment.recordedBy?.toString() ?? null,
+    ...(payment.recordedBy ? {} : { actorRole: "system" as const }),
+    action: "payment_recorded",
+    targetType: "payment",
+    targetId: payment._id.toString(),
+    summary: `Received an online payment of ${formatNairaFromKobo(event.amount)} on invoice ${invoice.number}`,
+    metadata: {
+      amountKobo: event.amount,
+      method: "paystack",
+      invoice: invoice.number,
+      reference: event.reference,
+    },
+  });
 };
 
 export const getPublicInvoiceService = async (token: string) => {
