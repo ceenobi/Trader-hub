@@ -132,17 +132,26 @@ const resolveMembership = async (
 };
 
 const clientIp = (headers: Headers | undefined): string | undefined => {
-  const forwarded = headers?.get("x-forwarded-for");
+  if (!headers) return undefined;
+
+  // Render sits behind Cloudflare, which *overwrites* these headers with the
+  // address it actually saw. x-forwarded-for is different: Render appends to
+  // whatever the client sent, so its left side is forgeable and its right side
+  // is the edge, not the trader.
+  const edge =
+    headers.get("cf-connecting-ip") ?? headers.get("true-client-ip");
+  if (edge?.trim()) return edge.trim();
+
+  // Fallback without the edge header: the rightmost hop, the same choice
+  // Express makes with `trust proxy 1`. Best effort, and never claimed to be
+  // more than that.
+  const forwarded = headers.get("x-forwarded-for");
   if (!forwarded) return undefined;
-  const hops = forwarded
+  return forwarded
     .split(",")
     .map((hop) => hop.trim())
-    .filter(Boolean);
-  // The same choice Express makes with \`trust proxy 1\`: everything to the left
-  // may have been sent by the client, and the rightmost entry is the one our
-  // own proxy appended. Better Auth's getIP declines a multi-hop chain unless
-  // the proxies are listed, which we can't do for Render's.
-  return hops.at(-1);
+    .filter(Boolean)
+    .at(-1);
 };
 
 /**
