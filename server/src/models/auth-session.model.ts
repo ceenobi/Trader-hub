@@ -26,7 +26,10 @@ const AuthSessionSchema = new mongoose.Schema(
   { collection: "session", strict: false },
 );
 
-AuthSessionSchema.index({ userId: 1 });
+// No index declared here: Better Auth owns this collection and creates its own
+// (session_userId_idx). A second index on the same key with a different name is
+// an error in MongoDB, and the background build can lock the collection against
+// Better Auth's transactions.
 
 const authSessionModel: mongoose.Model<IAuthSession> =
   (mongoose.models.AuthSession as mongoose.Model<IAuthSession> | undefined) ??
