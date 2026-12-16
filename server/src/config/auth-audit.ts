@@ -1,4 +1,4 @@
-import { createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import memberModel from "../models/member.model.js";
 import { recordAudit } from "../services/audit.service.js";
 import type { AuditAction, AuditActorRole } from "../types/audit.js";
@@ -131,13 +131,18 @@ const resolveMembership = async (
   return { tenantId: member.organizationId?.toString() ?? null, role };
 };
 
-const clientIp = (
-  headers: Headers | undefined,
-  options: Parameters<typeof getIP>[1],
-): string | undefined => {
-  if (!headers) return undefined;
-  const ip = getIP(headers, options);
-  return ip || undefined;
+const clientIp = (headers: Headers | undefined): string | undefined => {
+  const forwarded = headers?.get("x-forwarded-for");
+  if (!forwarded) return undefined;
+  const hops = forwarded
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+  // The same choice Express makes with \`trust proxy 1\`: everything to the left
+  // may have been sent by the client, and the rightmost entry is the one our
+  // own proxy appended. Better Auth's getIP declines a multi-hop chain unless
+  // the proxies are listed, which we can't do for Render's.
+  return hops.at(-1);
 };
 
 /**
@@ -166,7 +171,7 @@ export const auditAuthAfter = createAuthMiddleware(async (ctx) => {
   const returned = ctx.context.returned;
   const headers = ctx.headers;
   const userAgent = headers?.get("user-agent") ?? undefined;
-  const ip = clientIp(headers, ctx.context.options);
+  const ip = clientIp(headers);
 
   try {
     if (SIGN_IN_PATHS.has(path)) {
