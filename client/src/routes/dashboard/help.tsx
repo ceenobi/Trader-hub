@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
+  Activity,
   ChevronDown,
   CreditCard,
   FileText,
@@ -479,6 +480,23 @@ export default function HelpAndSupport() {
                 </span>
               </span>
             </a>
+            <Link
+              className="flex items-center gap-3 rounded-3xl bg-surface-subtle p-5 transition-colors hover:bg-border-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
+              to="/status"
+            >
+              <Activity
+                aria-hidden="true"
+                className="size-6 shrink-0 text-mainGreen"
+              />
+              <span className="min-w-0">
+                <span className="block font-semibold text-mainBlack">
+                  Check service status
+                </span>
+                <span className="mt-0.5 block text-xs text-softGray">
+                  Is Ownashop up right now?
+                </span>
+              </span>
+            </Link>
           </div>
           <p className="flex items-start gap-2 text-xs leading-5 text-softGray">
             <Lightbulb
