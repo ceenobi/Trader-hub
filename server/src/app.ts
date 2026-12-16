@@ -61,9 +61,12 @@ declare global {
 }
 
 const app = express();
-// Trust exactly one reverse-proxy hop so req.ip is the client address (rate
-// limiting) and req.secure reflects X-Forwarded-Proto. Trusting every hop would
-// let clients spoof X-Forwarded-For.
+// Trust exactly one reverse-proxy hop so req.secure reflects
+// X-Forwarded-Proto and req.ip is the rightmost forwarded hop. Note that the
+// rightmost hop is NOT the client on Render's chain - anything that needs the
+// client address (rate limits, audit rows) uses libs/client-ip.ts, which reads
+// the edge-set header. Trusting every hop would let clients spoof
+// X-Forwarded-For.
 app.set("trust proxy", 1);
 
 //set up global error handler - (node process level)

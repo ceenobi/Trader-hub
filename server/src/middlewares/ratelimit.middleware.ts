@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { env } from "../config/keys.js";
 import { MongoRateLimitStore } from "../libs/rate-limit-store.js";
 import { UpstashRateLimitStore } from "../libs/upstash-rate-limit-store.js";
+import { clientIpFromRequest } from "../libs/client-ip.js";
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
@@ -27,7 +28,9 @@ const keyGenerator = (req: Request): string => {
   if (req.session?.userId) {
     return `session:${req.session.userId}`;
   }
-  return `ip:${ipKeyGenerator(req.ip ?? "unknown")}`;
+  // Not req.ip: behind Render's proxy chain that is the proxy's address, so
+  // every anonymous client would share one bucket. See libs/client-ip.ts.
+  return `ip:${ipKeyGenerator(clientIpFromRequest(req) ?? "unknown")}`;
 };
 
 const baseOptions = (max: number, windowMs: number, prefix: string) => ({

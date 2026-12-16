@@ -16,6 +16,7 @@ import {
   sanitizeMetadata,
   truncate,
 } from "../libs/audit.js";
+import { clientIpFromRequest } from "../libs/client-ip.js";
 
 const MAX_SUMMARY = 200;
 const MAX_TARGET_TYPE = 40;
@@ -127,7 +128,7 @@ export const recordRequestAudit = async (
     tenantId: input.tenantId ?? req.tenant?.id ?? req.session?.tenantId ?? null,
     actorId: req.session?.userId ?? null,
     actorRole: resolveActorRole(req),
-    ip: req.ip,
+    ip: clientIpFromRequest(req),
     userAgent: req.get("user-agent") ?? undefined,
   });
 };

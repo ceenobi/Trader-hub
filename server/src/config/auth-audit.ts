@@ -1,5 +1,6 @@
 import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import memberModel from "../models/member.model.js";
+import { clientIpFromHeaders } from "../libs/client-ip.js";
 import { recordAudit } from "../services/audit.service.js";
 import type { AuditAction, AuditActorRole } from "../types/audit.js";
 
@@ -131,29 +132,6 @@ const resolveMembership = async (
   return { tenantId: member.organizationId?.toString() ?? null, role };
 };
 
-const clientIp = (headers: Headers | undefined): string | undefined => {
-  if (!headers) return undefined;
-
-  // Render sits behind Cloudflare, which *overwrites* these headers with the
-  // address it actually saw. x-forwarded-for is different: Render appends to
-  // whatever the client sent, so its left side is forgeable and its right side
-  // is the edge, not the trader.
-  const edge =
-    headers.get("cf-connecting-ip") ?? headers.get("true-client-ip");
-  if (edge?.trim()) return edge.trim();
-
-  // Fallback without the edge header: the rightmost hop, the same choice
-  // Express makes with `trust proxy 1`. Best effort, and never claimed to be
-  // more than that.
-  const forwarded = headers.get("x-forwarded-for");
-  if (!forwarded) return undefined;
-  return forwarded
-    .split(",")
-    .map((hop) => hop.trim())
-    .filter(Boolean)
-    .at(-1);
-};
-
 /**
  * Runs before the endpoint. Only sign-out needs it: the session is deleted by
  * the handler, so the actor has to be captured while it still exists.
@@ -180,7 +158,7 @@ export const auditAuthAfter = createAuthMiddleware(async (ctx) => {
   const returned = ctx.context.returned;
   const headers = ctx.headers;
   const userAgent = headers?.get("user-agent") ?? undefined;
-  const ip = clientIp(headers);
+  const ip = headers ? clientIpFromHeaders(headers) : undefined;
 
   try {
     if (SIGN_IN_PATHS.has(path)) {
