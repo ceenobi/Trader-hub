@@ -21,29 +21,22 @@ jobs:
     name: Server (typecheck + tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      # Disposable MongoDB for the integration tests (deletion, payment
-      # reversal, audit). They skip when TEST_MONGO_URI is absent.
-      #
-      # Started as a single-node replica set: Better Auth runs a sign-up as a
-      # transaction (user + session together), and a standalone mongod refuses
-      # transactions. Production is a replica set (Atlas), so CI matches it
-      # instead of passing only the tests that never touch Better Auth's API.
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        # No health check: while the set is uninitiated there is no primary,
-        # and a driver command with the default read preference would wait for
-        # one and report the container unhealthy. The "Initiate the MongoDB
-        # replica set" step waits for a primary instead.
-        options: --replSet rs0
     defaults:
       run:
         working-directory: server
     steps:
       # Actions are pinned by commit SHA; Dependabot keeps them fresh.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start MongoDB
+        # A disposable single-node replica set for the integration tests
+        # (deletion, payment reversal, audit); they skip when TEST_MONGO_URI is
+        # absent. It must be a replica set, not a standalone: Better Auth signs
+        # a user up inside a transaction (user + session together), and a
+        # standalone mongod refuses transactions. Production is a replica set
+        # (Atlas) too. Started with `docker run` rather than as a service
+        # container because service `options` are docker flags, and --replSet
+        # is a mongod argument.
+        run: docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
