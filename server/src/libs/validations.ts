@@ -32,6 +32,7 @@ import {
 import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, REFUND_METHODS } from "../types/invoice.js";
 import { NOTIFICATION_CATEGORIES } from "./notification-types.js";
 import { PAYMENT_RANGES } from "./payment-metrics.js";
+import { AUDIT_ACTIONS, AUDIT_GROUP_IDS } from "../types/audit.js";
 
 export const subscriptionCheckoutSchema = z.strictObject({
   planId: z.enum(BILLING_PLAN_IDS, {
@@ -1029,3 +1030,22 @@ export const backupCodeSchema = z.strictObject({
     .min(6, { message: "Enter a backup code" })
     .max(40, { message: "Enter a backup code" }),
 });
+
+export const listAuditQuerySchema = z
+  .strictObject({
+    // Group is the coarse filter a trader sees in the UI; action is the
+    // precise one the page uses when a row is clicked.
+    group: z.enum(AUDIT_GROUP_IDS).optional(),
+    action: z.enum(AUDIT_ACTIONS).optional(),
+    actorId: z
+      .string({ message: "Choose a team member" })
+      .regex(/^[a-f\d]{24}$/i, { message: "Invalid team member" })
+      .optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine((query) => !(query.from && query.to && query.from > query.to), {
+    message: "The start of the range must come before the end.",
+  });

@@ -35,14 +35,32 @@ export const connectTestDb = async (): Promise<{
       // Clean up, but never let a stuck drop keep the test process alive: the
       // database name is unique per run, so nothing is ever reused. A fresh
       // timer per step - a shared one would already be resolved by the second.
-      const withTimeout = async <T,>(work: Promise<T>, ms = 5_000) => {
+      const withTimeout = async <T,>(work: Promise<T>, ms: number) => {
         await Promise.race([
           work,
           new Promise((resolve) => setTimeout(resolve, ms)),
         ]);
       };
-      await withTimeout(mongoose.connection.dropDatabase().catch(() => undefined));
-      await withTimeout(mongoose.disconnect());
+
+      // Drop the collections, not the database. An Atlas application user is
+      // usually denied `dropDatabase`, and the rejection was being swallowed -
+      // so every run left a database behind until the cluster hit its
+      // 500-collection limit and every integration test failed with
+      // "cannot create a new collection". Dropping each collection is allowed;
+      // once the last one goes, the database disappears too.
+      const dropCollections = async () => {
+        const db = mongoose.connection.db;
+        if (!db) return;
+        const collections = await db.listCollections().toArray();
+        await Promise.all(
+          collections.map((collection) =>
+            db.dropCollection(collection.name).catch(() => undefined),
+          ),
+        );
+      };
+
+      await withTimeout(dropCollections().catch(() => undefined), 30_000);
+      await withTimeout(mongoose.disconnect(), 5_000);
     },
   };
 };

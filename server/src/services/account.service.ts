@@ -8,6 +8,7 @@ import {
   destroyUserSessions,
 } from "../libs/session.js";
 import EmailQueue from "../models/email.model.js";
+import AuditLog from "../models/audit-log.model.js";
 import authUserModel from "../models/auth-user.model.js";
 import customerModel from "../models/customer.model.js";
 import invitationModel from "../models/invitation.model.js";
@@ -42,6 +43,7 @@ type ExportAccountResult =
         customers: unknown[];
         invoices: unknown[];
         payments: unknown[];
+        auditLogs: unknown[];
         subscription: unknown;
         subscriptionPayments: unknown[];
       };
@@ -103,6 +105,9 @@ export const deleteTenantData = async (
     subscriptionModel.deleteMany({ tenant: tenantId }),
     subscriptionPaymentModel.deleteMany({ tenant: tenantId }),
     notificationModel.deleteMany({ tenantId }),
+    // The trail is tenant data: deleting the business deletes what it did.
+    // Platform rows (`admin_*`) carry no tenantId and survive.
+    AuditLog.deleteMany({ tenantId }),
     EmailQueue.deleteMany({
       to: { $in: [...memberEmails, ...inviteEmails] },
     }),
@@ -160,6 +165,7 @@ export const exportAccountService = async (
         customers: [],
         invoices: [],
         payments: [],
+        auditLogs: [],
         subscription: null,
         subscriptionPayments: [],
       },
@@ -190,6 +196,7 @@ export const exportAccountService = async (
     customers,
     invoices,
     payments,
+    auditLogs,
   ] = await Promise.all([
     tenantModel
       .findById(tenantId)
@@ -228,6 +235,13 @@ export const exportAccountService = async (
     customerModel.find({ tenantId }).lean(),
     invoiceModel.find({ tenantId }).lean(),
     paymentModel.find({ tenantId }).lean(),
+    // Same visibility as the in-app log: owner and manager.
+    canSeeTeam
+      ? AuditLog.find({ tenantId })
+          .sort({ createdAt: -1 })
+          .limit(5_000)
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   return {
@@ -250,6 +264,7 @@ export const exportAccountService = async (
       customers,
       invoices,
       payments,
+      auditLogs,
       subscription,
       subscriptionPayments,
     },
