@@ -581,6 +581,9 @@ invoice and one per low-stock product per ISO week, both deduplicated.
 - One MongoDB change stream per server process fans out to local connections
   (`libs/notification-stream.ts`); it starts lazily on the first subscriber, resumes from its
   token, and reconnects after errors. Atlas is a replica set, which change streams require.
+  Because each instance watches the database rather than an in-process emitter, a notification
+  written by any instance reaches subscribers on all instances; an integration test proves this
+  with a write on a separate connection (`tests/notification-stream.integration.test.ts`).
 - Heartbeat comment every 25s; the session and membership are re-checked every 5 minutes and
   the stream is closed if either is gone.
 - The client hook (`features/notifications/use-notification-stream.ts`) lives in the dashboard
@@ -689,12 +692,15 @@ requests / 15 minutes per key) and is not part of the React client.
 `PUBLIC_API_URL` is the origin used in shared links (defaults to `http://localhost:PORT`).
 Paystack `charge.success` webhooks for invoice references are applied by
 `processInvoicePaymentEvent` after the subscription handler. Amount and currency must match the
-checkout. Repeats are idempotent through a claim lease: a delivery can only take a pending payment
-if no live claim exists (`claimToken`/`claimExpiresAt`, 2 minutes), it credits the invoice, then
-marks the payment `succeeded` and clears the lease. Overlapping or repeated deliveries find a
-non-pending payment and do nothing, so an invoice can never be credited twice. If the process dies
-mid-allocation the lease expires and a later delivery retries rather than leaving the payment
-stuck.
+checkout. The claim, invoice credits and success flip run in one MongoDB transaction through
+`runInTransaction` (`libs/transaction.ts`), so overlapping or repeated deliveries either see a
+non-pending payment and do nothing or roll back cleanly on a crash; a `claimToken`/`claimExpiresAt`
+lease remains as a second guard and is cleared inside the same transaction. Recording manual and
+offline payments, refunds, lost chargebacks and subscription activation use the same helper:
+every multi-document money write reads fresh inside its session, and emails, notifications,
+audit rows, analytics, cache bumps and workflow calls run only after the commit. Transactions need
+a replica set (Atlas and CI are replica sets); a local standalone `mongod` falls back to running
+the same work without transaction atomicity and logs one warning.
 
 
 ## Payment module
