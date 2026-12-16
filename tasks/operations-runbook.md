@@ -261,20 +261,45 @@ Render cron jobs are a paid resource, so the schedules live in **QStash**
 secret is copied into the scheduler; the `x-cron-secret` header still works for
 manual runs.
 
+**Production** (`ownashop-api.onrender.com`) - all five, added 2026-12-16:
+
 | Endpoint | Cron (UTC) | Does |
 | --- | --- | --- |
-| `/cron-email` | `*/30 * * * *` | Email backstop drain + retention sweep |
+| `/cron-email` | `*/30 * * * *` | Email retry backstop + retention sweep |
 | `/cron-low-stock` | `0 7 * * *` | Low-stock alerts (08:00 Lagos) |
 | `/cron-subscriptions` | `0 * * * *` | Expire trials and stale paid periods |
 | `/cron-notifications` | `0 8 * * *` | Daily notifications (09:00 Lagos) |
 | `/cron-uploads` | `30 2 * * *` | Cleanup of unclaimed uploads |
 
-Where to change them: the Upstash console -> QStash -> Schedules (or the
-Upstash MCP). They point at the staging URL today; repoint them at production
-when it exists. QStash cron expressions are **UTC**, not Lagos time.
+**Staging** (`ownashop-staging.onrender.com`) - same endpoints, but the email
+job runs every **6 hours** (`0 */6 * * *`) instead of every 30 minutes. Both
+services are on Render's free plan, where a request resets the 15-minute idle
+timer: a 30-minute email cron keeps staging awake about half of every hour
+(~365 of the 750 free instance-hours/month). The slower cadence leaves that
+budget to production, which is the environment users touch.
+
+They must be two separate sets, never one set shared: each cron works on its
+own database, so pointing production traffic at a staging schedule (or the
+reverse) leaves one environment with no sweeps at all. Duplicate emails cannot
+happen, because the queue claim is atomic per database.
+
+QStash cron expressions are **UTC**, not Lagos time, and each schedule retries
+3 times.
+
+**Gotcha: never give a cron schedule a message body.** `verifyCronSecret` runs
+before body parsing, so it verifies the signature against an empty body. A
+message with a JSON body returns 401 and burns retries. Scheduled runs send no
+body, which is correct; a manual test with a body will look like a config
+failure when it is not.
 
 Verified 2026-12-15: a signed QStash POST to `/cron-low-stock` on staging
 returned 200, alerted 3 products and drained the email queue.
+Verified 2026-12-16: a signed, bodyless QStash message to `/cron-subscriptions`
+on **production** was `DELIVERED` with 200, so signatures and routing work
+there too.
+
+Where to change them: the Upstash console -> QStash -> Schedules (or the
+Upstash MCP).
 
 ---
 

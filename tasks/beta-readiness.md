@@ -50,9 +50,10 @@ Scores and reasoning are in the conversation; this file is the working checklist
   of 20), the email was queued and the queue drained (Brevo accepted it), and
   `lastLowStockAlertAt` updated. Then on **staging**, through a signed QStash
   request: 200, 3 products alerted and the email queue drained. The QStash
-  schedules for all five cron endpoints now exist (see
-  [`operations-runbook.md`](./operations-runbook.md) §5), so the
-  `/cron-email` backstop runs too. No Render cron jobs are needed.
+  schedules for all five cron endpoints now exist in **both** environments
+  (see [`operations-runbook.md`](./operations-runbook.md) §5), so the
+  `/cron-email` backstop runs in production too. No Render cron jobs are
+  needed.
 - Social proof from beta traders (real quotes only).
 - Review the PostHog funnel after the first weeks using `marketing_cta_clicked`.
 
