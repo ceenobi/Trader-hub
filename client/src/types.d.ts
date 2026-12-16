@@ -1145,3 +1145,32 @@ export type AcceptTenantInviteResponse = ApiSuccessResponse<{
   alreadyMember: boolean;
   user: AcceptedInviteUser | null;
 }>;
+
+export type AuditGroupId =
+  | "auth"
+  | "access"
+  | "catalogue"
+  | "money"
+  | "settings"
+  | "platform";
+
+export type AuditLogItem = {
+  id: string;
+  action: string;
+  actorRole: string;
+  actor: { id: string; name: string } | null;
+  targetType?: string;
+  targetId?: string;
+  summary: string;
+  metadata?: Record<string, string | number | boolean | null>;
+  ip?: string;
+  userAgent?: string;
+  createdAt: string;
+};
+
+export type AuditLogResponse = ApiSuccessResponse<{
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  limit: number;
+}>;

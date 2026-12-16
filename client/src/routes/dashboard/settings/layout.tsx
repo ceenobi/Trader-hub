@@ -22,6 +22,10 @@ const settingsRoutes = [
     path: "/dashboard/settings/account",
     name: "Account and security",
   },
+  {
+    path: "/dashboard/settings/audit",
+    name: "Activity log",
+  },
 ];
 
 const matchesPath = (href: string, pathname: string): boolean =>
