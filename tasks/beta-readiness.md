@@ -45,6 +45,12 @@ Scores and reasoning are in the conversation; this file is the working checklist
   and skip locally unless `TEST_MONGO_URI` is set.
 - Support runbook: stuck payment, refused refund, suspended payments -
   **written** in [`operations-runbook.md`](./operations-runbook.md) §4.
+- Audit trail: **built** - auth events, team access, catalogue, money,
+  settings and Ownashop support reads are recorded with actor, time and IP;
+  owner and manager read it in Settings -> Activity log; rows expire after 12
+  months and go with the tenant on deletion. Plan and status:
+  [`audit-log-plan.md`](./audit-log-plan.md). The DPA and `/privacy` text were
+  updated to match.
 - Low-stock email, live check (2026-12-15): the full path was run against the
   dev database - scanned 2 products, alerted 1 (zero stock against a threshold
   of 20), the email was queued and the queue drained (Brevo accepted it), and

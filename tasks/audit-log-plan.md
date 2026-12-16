@@ -224,7 +224,17 @@ retention. Confirmed by the owner 2026-12-16.
    **Done:** `GET /v1/admin/audit?tenantId=` (admin only, validated query) reads
    one trader's slice and writes `admin_tenant_audit_viewed` for itself.
 4. **UI** - settings page, filters, empty/error states, mobile check.
+   **Done:** Settings -> Activity log (`client/src/routes/dashboard/settings/audit.tsx`),
+   owner + manager only (staff see a sentence, and no request is sent), filters
+   (area, team member, date range) kept in the URL, table on desktop and cards on
+   mobile, explicit loading/empty/error states.
 5. **Docs and legal** - DPA, Privacy, export, runbook, `tasks/beta-readiness.md`.
+   **Done:** `/privacy` lists the activity log, its contents and the 12-month
+   retention; the DPA draft (`legal-drafts.md` §7) now describes the log
+   instead of denying it, including the IP and user agent it holds, and states
+   that direct database access is an operational control rather than something
+   the product can evidence; the runbook has a support entry and an
+   "is the log receiving rows" check.
 
 ## Risks
 
