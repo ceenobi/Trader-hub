@@ -36,6 +36,7 @@ export function MarketingFooter() {
         { label: "Terms of service", href: "/terms" },
         { label: "Privacy policy", href: "/privacy" },
         { label: "Cookie policy", href: "/cookies" },
+        { label: "Service status", href: "/status" },
       ],
     },
   ];
