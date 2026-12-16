@@ -10,6 +10,7 @@ import { hashPassword, verifyPassword } from "../libs/password.js";
 import { EmailService, queueEmail } from "../services/email.service.js";
 import tenantModel from "../models/tenant.model.js";
 import { businessSlug } from "../libs/slug.js";
+import { auditAuthAfter, auditAuthBefore } from "./auth-audit.js";
 
 // Better Auth talks to the database through the native driver, while the rest
 // of the app keeps using Mongoose on the same connection string. The client is
@@ -197,6 +198,13 @@ export const auth = betterAuth({
       env.NODE_ENV === "production"
         ? { sameSite: "none", secure: true }
         : { sameSite: "lax", secure: false },
+  },
+  // Auth events feed the audit trail. They live here rather than in the
+  // controllers so every entry point is covered: the app calls `auth.api.*`,
+  // which runs this same pipeline.
+  hooks: {
+    before: auditAuthBefore,
+    after: auditAuthAfter,
   },
   databaseHooks: {
     account: {

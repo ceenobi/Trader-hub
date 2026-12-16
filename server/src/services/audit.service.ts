@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import type { Request } from "express";
 import logger from "../config/logger.js";
 import authUserModel from "../models/auth-user.model.js";
+import memberModel from "../models/member.model.js";
 import AuditLog from "../models/audit-log.model.js";
 import type {
   AuditAction,
@@ -24,7 +25,13 @@ const MAX_USER_AGENT = 300;
 export type RecordAuditInput = {
   tenantId?: string | null;
   actorId?: string | null;
-  actorRole: AuditActorRole;
+  /**
+   * Optional: when omitted, the actor's current membership role is looked up.
+   * Request-level callers should pass `resolveActorRole(req)` instead, because
+   * only that can tell platform staff acting on a tenant apart from the
+   * tenant's own owner.
+   */
+  actorRole?: AuditActorRole;
   action: AuditAction;
   targetType?: string;
   targetId?: string | null;
@@ -32,6 +39,21 @@ export type RecordAuditInput = {
   metadata?: AuditMetadata | Record<string, unknown>;
   ip?: string;
   userAgent?: string;
+};
+
+const TENANT_ROLES: readonly string[] = ["owner", "manager", "staff"];
+
+/** The role to record when the caller did not supply one. */
+const lookupActorRole = async (actorId: string): Promise<AuditActorRole> => {
+  const member = await memberModel
+    .findOne({ userId: actorId, status: "active" })
+    .select("role")
+    .lean();
+
+  if (!member) return "system";
+  return TENANT_ROLES.includes(member.role)
+    ? (member.role as AuditActorRole)
+    : "staff";
 };
 
 /**
@@ -43,10 +65,14 @@ export const recordAudit = async (
   input: RecordAuditInput,
 ): Promise<void> => {
   try {
+    const actorRole =
+      input.actorRole ??
+      (input.actorId ? await lookupActorRole(input.actorId) : "system");
+
     await AuditLog.create({
       tenantId: input.tenantId ? new Types.ObjectId(input.tenantId) : null,
       actorId: input.actorId ? new Types.ObjectId(input.actorId) : null,
-      actorRole: input.actorRole,
+      actorRole,
       action: input.action,
       ...(input.targetType && {
         targetType: truncate(input.targetType, MAX_TARGET_TYPE),

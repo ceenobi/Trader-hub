@@ -9,6 +9,7 @@ import {
 } from "../libs/session.js";
 import EmailQueue from "../models/email.model.js";
 import AuditLog from "../models/audit-log.model.js";
+import { recordAudit } from "./audit.service.js";
 import authUserModel from "../models/auth-user.model.js";
 import customerModel from "../models/customer.model.js";
 import invitationModel from "../models/invitation.model.js";
@@ -318,9 +319,33 @@ export const deleteAccountService = async (
       { userId, tenantId: member.organizationId },
       "Owner account and tenant deleted",
     );
+    // Written *after* the delete: `deleteTenantData` removes this tenant's
+    // audit rows, so an earlier risk is erased with everything else. Carrying
+    // no tenantId keeps the record that a business was deleted - and by whom -
+    // without resurrecting any of its data.
+    await recordAudit({
+      tenantId: null,
+      actorId: userId,
+      actorRole: "owner",
+      action: "account_deleted",
+      targetType: "tenant",
+      targetId: member.organizationId.toString(),
+      summary: "Deleted the business and their account",
+      metadata: { business: true },
+    });
   } else {
     await deleteUserOnly({ _id: user._id, email: user.email });
     logger.info({ userId }, "Team member account deleted");
+    // The business still exists, so its owner keeps this row.
+    await recordAudit({
+      tenantId: member?.organizationId?.toString() ?? null,
+      actorId: userId,
+      actorRole: "staff",
+      action: "account_deleted",
+      targetType: "user",
+      targetId: userId,
+      summary: "Closed their own account",
+    });
   }
 
   await destroyUserSessions(userId);

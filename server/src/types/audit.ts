@@ -6,6 +6,7 @@
 
 export const AUDIT_ACTIONS = [
   // Authentication
+  "signup",
   "signin",
   "signin_failed",
   "signout",
@@ -39,6 +40,7 @@ export const AUDIT_ACTIONS = [
   // Settings
   "store_created",
   "store_archived",
+  "store_restored",
   "store_settings_changed",
   "payout_account_changed",
   "business_profile_changed",
@@ -67,6 +69,7 @@ export type AuditGroup = (typeof AUDIT_GROUP_IDS)[number];
  */
 export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
   auth: [
+    "signup",
     "signin",
     "signin_failed",
     "signout",
@@ -104,6 +107,7 @@ export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
   settings: [
     "store_created",
     "store_archived",
+    "store_restored",
     "store_settings_changed",
     "payout_account_changed",
     "business_profile_changed",
@@ -118,6 +122,9 @@ export const AUDIT_ACTOR_ROLES = [
   "admin",
   "super_admin",
   "system",
+  // An unauthenticated attempt: a failed sign-in has no verified identity, and
+  // calling that "system" would misrepresent it.
+  "anonymous",
 ] as const;
 
 export type AuditActorRole = (typeof AUDIT_ACTOR_ROLES)[number];

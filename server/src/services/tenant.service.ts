@@ -10,6 +10,7 @@ import type {
   updateBusinessProfileSchema,
 } from "../libs/validations.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import { recordAudit } from "./audit.service.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import authUserModel from "../models/auth-user.model.js";
@@ -149,6 +150,7 @@ export const getTenantSummaryService = async (
 export const setPayoutAccountService = async (
   tenantId: string,
   input: z.infer<typeof payoutAccountSchema> | null,
+  actorId?: string,
 ): Promise<
   | {
       success: true;
@@ -242,6 +244,21 @@ export const setPayoutAccountService = async (
     { tenantId, removed: input === null },
     input ? "Payout account saved" : "Payout account removed",
   );
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "payout_account_changed",
+    targetType: "tenant",
+    targetId: tenantId,
+    summary: input
+      ? `Saved a payout account (${input.bankName})`
+      : "Removed the payout account",
+    // Never the account number: it is personal financial data and adds nothing
+    // to "who changed where the money goes".
+    metadata: { bank: input?.bankName ?? null },
+  });
+
   return { success: true, payoutAccount: tenant.payoutAccount ?? null };
 };
 
@@ -378,6 +395,7 @@ export const updateTenantMemberRoleService = async ({
     };
   }
 
+  const previousRole = target.role;
   target.role = role;
   await target.save();
   logger.info(
@@ -389,6 +407,17 @@ export const updateTenantMemberRoleService = async ({
   if (!user) {
     return { success: false, status: 404, message: "Team member not found." };
   }
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    actorRole,
+    action: "member_role_changed",
+    targetType: "user",
+    targetId: targetUserId,
+    summary: `Changed ${user.name || user.email}'s role from ${previousRole} to ${role}`,
+    metadata: { from: previousRole, to: role },
+  });
 
   return {
     success: true,
@@ -471,6 +500,17 @@ export const removeTenantMemberService = async ({
     { tenantId, targetUserId, actorId },
     "Tenant member removed",
   );
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    actorRole,
+    action: "member_removed",
+    targetType: "user",
+    targetId: targetUserId,
+    summary: `Removed a ${target.role} from the team`,
+    metadata: { role: target.role },
+  });
 
   return {
     success: true,
@@ -596,6 +636,16 @@ export const updateBusinessProfileService = async (
         }),
       ),
     );
+    // One row, not one per store: the trader changed the business once.
+    await recordAudit({
+      tenantId,
+      actorId,
+      action: "business_profile_changed",
+      targetType: "tenant",
+      targetId: tenantId,
+      summary: `Updated the business profile (${changed.join(", ")})`,
+      metadata: { fields: changed.join(", ") },
+    });
   }
 
   return {
