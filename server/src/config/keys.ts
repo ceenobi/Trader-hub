@@ -20,6 +20,7 @@ const ENV_VARS: EnvSpec[] = [
   { key: "POSTHOG_KEY", required: false },
   { key: "POSTHOG_HOST", required: false },
   { key: "SENTRY_DSN", required: false },
+  { key: "SENTRY_TRACES_SAMPLE_RATE", required: false },
   { key: "BETTER_AUTH_SECRET", required: true },
   { key: "BETTER_AUTH_URL", required: false },
   { key: "CRON_SECRET", required: true },

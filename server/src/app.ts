@@ -1,3 +1,7 @@
+// Sentry must initialise before Express is imported: the Express integration
+// hooks the router at module load, so a later init silently loses route names
+// and per-middleware spans. Keep this the first import in the file.
+import "./config/sentry.js";
 // import path from "node:path";
 import cors from "cors";
 import express, { type NextFunction, Response, Request } from "express";
@@ -44,7 +48,6 @@ import { isWorkflowConfigured } from "./workflows/client.js";
 import { paystackWebhookController } from "./controllers/subscription.controller.js";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
-import "./config/sentry.js";
 
 declare global {
   namespace Express {

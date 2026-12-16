@@ -63,6 +63,7 @@ CLOUDINARY_SECRET_KEY=...
 POSTHOG_KEY=...                 # optional
 POSTHOG_HOST=https://us.i.posthog.com
 SENTRY_DSN=...                  # optional
+SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; 0-1, defaults to 0.1 in production
 ```
 
 Do not set `QSTASH_DEV` in production.

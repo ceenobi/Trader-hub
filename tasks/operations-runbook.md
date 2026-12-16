@@ -59,7 +59,7 @@ created for data requests.
 
 ---
 
-## 2. Error alerting
+## 2. Error tracking and tracing
 
 ### Setup (once)
 
@@ -74,6 +74,21 @@ created for data requests.
    available, the owner's phone. (Sentry does not post to phones on the free
    plan; the uptime monitor covers the phone alert.)
 4. PostHog is for product events, not errors. Do not use it as the alert channel.
+
+### Tracing
+
+API tracing is on (added 2026-12-16, project `node-express-ownashop`). Every
+request is traced locally; **10%** are traced in production.
+`SENTRY_TRACES_SAMPLE_RATE` (0-1) overrides that for any environment.
+
+- Transactions are named by route (`GET /v1/products`), so Sentry groups
+  performance by endpoint. Unmatched URLs show only the method, not the path.
+- Sentry must initialise **before** Express is imported - the Express
+  integration hooks the router at module load. `server/src/app.ts` imports
+  `./config/sentry.js` first for that reason; moving it breaks route names.
+- Cookies, request/response headers, bodies, query values and database query
+  data are **not** sent (`dataCollection` in `server/src/config/sentry.ts`).
+  A test trace with canary credentials confirmed none appear.
 
 ### Triage (daily during beta)
 
