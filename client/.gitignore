@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.env.sentry-build-plugin
 *.local
 
 # Playwright artifacts

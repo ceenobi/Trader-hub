@@ -9,7 +9,10 @@ export const initSentry = (): void => {
   if (!dsn) return;
   Sentry.init({
     dsn,
-    environment: import.meta.env.MODE,
+    // Set at build time (vite.config.ts) to the deployed commit, matching the
+    // release the source maps are uploaded under.
+    release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
+    environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
     tracesSampleRate: 0,
     // Errors only; replay/capture would need explicit masking first.
     beforeSend(event) {

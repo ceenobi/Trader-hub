@@ -35,12 +35,13 @@ Related: [`beta-readiness.md`](./beta-readiness.md),
 
 ### Who gets alerts
 
-Decided 2026-12-15: operational alerts go to **`charlesmutob@gmail.com`**.
+Decided 2026-12-15: operational alerts go to **`charlesmutob@gmail.com`**,
+except Sentry, whose alert rules deliver to **`cobimbachu@gmail.com`**.
 
 | Alert | Goes to | Why |
 | --- | --- | --- |
 | Uptime down (Sev 1) | `charlesmutob@gmail.com` + the owner's phone (SMS) | The phone is for the 2am case only. |
-| Sentry: new issue, regression, spike | `charlesmutob@gmail.com` | Triage daily during beta. |
+| Sentry: new issue, regression, spike | `cobimbachu@gmail.com` | Rules created 2026-12-16; triage daily during beta. |
 | Failed deploy | Render's account email | Comes from Render automatically. |
 | Payment webhook failures | `charlesmutob@gmail.com` | Check the Paystack delivery log during the daily review. |
 
@@ -63,17 +64,52 @@ created for data requests.
 
 ### Setup (once)
 
-1. Create a Sentry project (Node/Express for the API, React for the client).
-   Suggested names: `ownashop-api` and `ownashop-client`.
+1. Sentry projects live in the `cobi-mbachu` organisation:
+   `node-express-ownashop` (API) and `react-ownashop` (client).
 2. Set `SENTRY_DSN` on the **Render** API service (and staging) and
    `VITE_SENTRY_DSN` on the **Vercel** client project. Vite bakes `VITE_*` in
    at build time, so set it before the next deploy. Both are optional in the
    code, so nothing breaks without them - but nothing is reported either.
-3. In Sentry, alert on: **a new issue**, **an issue regression**, and **a spike**
-   (e.g. >10 events in 5 minutes). Send to `charlesmutob@gmail.com` and, if
-   available, the owner's phone. (Sentry does not post to phones on the free
-   plan; the uptime monitor covers the phone alert.)
-4. PostHog is for product events, not errors. Do not use it as the alert channel.
+3. Set **`SENTRY_ENVIRONMENT`** per Render service: `staging` on
+   `ownashop-staging`, `production` on `ownashop-api`. Both run
+   `NODE_ENV=production`, so without this every event lands in one environment
+   and you cannot tell a staging error from a real one.
+4. Set **`SENTRY_AUTH_TOKEN`** on the Vercel project (production and preview) -
+   an org token with the `org:ci` scope, created with
+   `sentry token create cobi-mbachu/ownashop-vercel`. Without it the build
+   still succeeds; it just ships no source maps.
+5. Alert rules (created 2026-12-16): **a new issue**, **an issue regression**
+   and **a spike** (>10 events in 5 minutes) email `cobimbachu@gmail.com`.
+   Sentry does not post to phones on the free plan; the uptime monitor covers
+   the phone alert.
+6. PostHog is for product events, not errors. Do not use it as the alert channel.
+
+### Environments
+
+`SENTRY_ENVIRONMENT` separates `staging` from `production` on the API. The
+client labels itself from Vercel: `VERCEL_ENV` becomes the environment
+(`production` / `preview`), so a preview deploy never masquerades as
+production. Filter by environment in Sentry before believing a spike.
+
+### Releases and source maps
+
+- **Release** = the deployed commit. Render injects `RENDER_GIT_COMMIT`, Vercel
+  injects `VERCEL_GIT_COMMIT_SHA`; the SDKs read those automatically. Both can
+  be overridden with `SENTRY_RELEASE`, and the client release must stay equal
+  to the one its source maps were uploaded under, which is why `vite.config.ts`
+  computes it once and passes it to both.
+- **Client source maps** upload during the Vercel build through
+  `@sentry/bundler-plugins`; hidden source maps are generated, uploaded, then
+  deleted from the build output so the public site never serves them.
+  Verified 2026-12-16 with a local build: "Successfully uploaded source maps",
+  and the release appeared in Sentry with its commits attached.
+- **Server** runs TypeScript through `tsx`, so stack traces already name `.ts`
+  files and line numbers; no build step or upload is involved, and Sentry reads
+  the source for context from the files on the instance.
+- Symptom of a broken upload: issues show minified frames like
+  `index-BzFQp8Iu.js:1:20481`. Check the Vercel build log for
+  `[sentry-vite-plugin]` and confirm `SENTRY_AUTH_TOKEN` is set. Then resend
+  the release's artifacts by rebuilding that commit with the token.
 
 ### Tracing
 
@@ -238,8 +274,10 @@ returned 200, alerted 3 products and drained the email queue.
       both live 2026-12-15) and `VITE_SENTRY_DSN` on Vercel (production,
       already built into the last ready client deploy). A test event sent
       straight to the client DSN was accepted (HTTP 200), so ingestion works.
-- [ ] Sentry alert rules created (new issue, regression, spike -> email
-      `charlesmutob@gmail.com`). Dashboard-only; no API connector here.
+- [x] Sentry alert rules created 2026-12-16 (new issue, regression, spike ->
+      email `cobimbachu@gmail.com`).
+- [x] `SENTRY_ENVIRONMENT` set per Render service (staging / production) and
+      `SENTRY_AUTH_TOKEN` on Vercel for source map uploads.
 - [ ] `privacy@ownashop.com` created and receiving.
 - [ ] `support@ownashop.com` exists or forwards to `charlesmutob@gmail.com`.
 - [ ] Someone named to answer support. (Alerts recipient confirmed

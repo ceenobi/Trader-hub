@@ -44,6 +44,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
+    "@sentry/bundler-plugins": "^11.27.0",
     "@tanstack/eslint-plugin-query": "^5.108.7",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",

@@ -63,6 +63,8 @@ CLOUDINARY_SECRET_KEY=...
 POSTHOG_KEY=...                 # optional
 POSTHOG_HOST=https://us.i.posthog.com
 SENTRY_DSN=...                  # optional
+SENTRY_ENVIRONMENT=production   # optional; "staging" on the staging service
+SENTRY_RELEASE=                 # optional; defaults to RENDER_GIT_COMMIT
 SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; 0-1, defaults to 0.1 in production
 ```
 
@@ -77,7 +79,13 @@ VITE_API_URL=https://api.example.com/v1
 VITE_POSTHOG_KEY=...            # optional
 VITE_POSTHOG_HOST=https://us.i.posthog.com
 VITE_SENTRY_DSN=...             # optional
+SENTRY_AUTH_TOKEN=...           # optional; uploads source maps, org:ci token
 ```
+
+`SENTRY_AUTH_TOKEN` is a build-time secret for the Sentry Vite plugin. Without it the
+build still succeeds, it just ships no source maps. The client's release name is the
+deployed commit (`VERCEL_GIT_COMMIT_SHA`), which is also what the maps are uploaded
+under, and its environment comes from `VERCEL_ENV` (`production` / `preview`).
 
 `VITE_*` values are baked in at build time, so change them in the project settings and
 redeploy, not at runtime. `client/vercel.json` rewrites every path to `index.html` so deep links
