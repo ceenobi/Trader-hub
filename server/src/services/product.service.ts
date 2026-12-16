@@ -29,6 +29,7 @@ import {
   type ProductSortField,
 } from "../types/product.js";
 import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
+import { recordAudit } from "./audit.service.js";
 
 type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
@@ -676,6 +677,7 @@ export const createProductService = async (
   tenantId: string,
   input: CreateProductInput,
   canSeeCost = true,
+  actorId?: string,
 ): Promise<CreateProductResult> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const stores = await storeModel
@@ -737,6 +739,18 @@ export const createProductService = async (
       variants: normalized.variants,
     });
     await bumpListGeneration("products");
+    await recordAudit({
+      tenantId,
+      actorId,
+      action: "product_created",
+      targetType: "product",
+      targetId: product._id.toString(),
+      summary: `Added ${product.name}`,
+      metadata: {
+        variants: product.variants?.length ?? 1,
+        stock: product.quantityInStock,
+      },
+    });
     if (!canSeeCost) {
       product.costPriceKobo = undefined;
       for (const variant of product.variants ?? []) {
@@ -870,6 +884,7 @@ export const updateProductService = async (
   productId: string,
   input: UpdateProductInput,
   canSeeCost = true,
+  actorId?: string,
 ): Promise<UpdateProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -985,6 +1000,45 @@ export const updateProductService = async (
     }
 
     await bumpListGeneration("products");
+
+    // The product-level prices mirror the first variant, so a change to any
+    // other variant is invisible there - compare every variant too.
+    const priceChanged =
+      JSON.stringify(existing.prices) !== JSON.stringify(summaries.prices) ||
+      JSON.stringify((existing.variants ?? []).map((variant) => variant.prices)) !==
+        JSON.stringify(variants.map((variant) => variant.prices));
+    const costSnapshot = (row: {
+      costPriceKobo?: number;
+      variants?: Array<{ costPriceKobo?: number }>;
+    }) => ({
+      cost: row.costPriceKobo ?? null,
+      variants: (row.variants ?? []).map((variant) => variant.costPriceKobo ?? null),
+    });
+    const costChanged =
+      JSON.stringify(costSnapshot(existing)) !==
+      JSON.stringify(costSnapshot(product));
+
+    await recordAudit({
+      tenantId,
+      actorId,
+      action: priceChanged
+        ? "product_price_changed"
+        : costChanged
+          ? "product_cost_changed"
+          : "product_updated",
+      targetType: "product",
+      targetId: productId,
+      summary: priceChanged
+        ? `Changed the price of ${product.name}`
+        : costChanged
+          ? `Changed the cost price of ${product.name}`
+          : `Edited ${product.name}`,
+      metadata: {
+        priceChanged,
+        costChanged,
+        fields: Object.keys(input).join(", "),
+      },
+    });
     if (!canSeeCost) {
       product.costPriceKobo = undefined;
       for (const variant of product.variants ?? []) {
@@ -1002,6 +1056,7 @@ export const archiveProductService = async (
   tenantId: string,
   productId: string,
   purge = false,
+  actorId?: string,
 ): Promise<ArchiveProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -1033,6 +1088,15 @@ export const archiveProductService = async (
     });
     await cleanupUploadedProductImages(publicIds, "product purge");
     await bumpListGeneration("products");
+    await recordAudit({
+      tenantId,
+      actorId,
+      action: "product_archived",
+      targetType: "product",
+      targetId: productId,
+      summary: `Permanently deleted ${product.name}`,
+      metadata: { purge: true },
+    });
     return { success: true, archived: false };
   }
 
@@ -1041,12 +1105,22 @@ export const archiveProductService = async (
     { $set: { archivedAt: new Date() } },
   );
   await bumpListGeneration("products");
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "product_archived",
+    targetType: "product",
+    targetId: productId,
+    summary: `Archived ${product.name}`,
+    metadata: { purge: false },
+  });
   return { success: true, archived: true };
 };
 
 export const restoreProductService = async (
   tenantId: string,
   productId: string,
+  actorId?: string,
 ): Promise<RestoreProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -1071,5 +1145,13 @@ export const restoreProductService = async (
     };
   }
   await bumpListGeneration("products");
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "product_restored",
+    targetType: "product",
+    targetId: productId,
+    summary: `Restored ${product.name}`,
+  });
   return { success: true, product };
 };

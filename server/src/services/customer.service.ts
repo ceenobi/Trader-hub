@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import type { z } from "zod";
 import customerModel from "../models/customer.model.js";
+import { recordAudit } from "./audit.service.js";
 import invoiceModel from "../models/invoice.model.js";
 import type {
   createCustomerSchema,
@@ -300,6 +301,15 @@ export const createCustomerService = async (
     createdBy: new Types.ObjectId(userId),
   });
 
+  await recordAudit({
+    tenantId,
+    actorId: userId,
+    action: "customer_created",
+    targetType: "customer",
+    targetId: customer._id.toString(),
+    summary: `Added customer ${customer.name}`,
+  });
+
   return { success: true, customer: serializeCustomer(customer) };
 };
 
@@ -410,6 +420,7 @@ export const updateCustomerService = async (
   tenantId: string,
   customerId: string,
   input: z.infer<typeof updateCustomerSchema>,
+  actorId?: string,
 ): Promise<
   | { success: true; customer: ReturnType<typeof serializeCustomer> }
   | ServiceError
@@ -444,12 +455,23 @@ export const updateCustomerService = async (
     return { success: false, status: 404, message: "Customer not found." };
   }
 
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "customer_updated",
+    targetType: "customer",
+    targetId: customerId,
+    summary: `Updated customer ${customer.name}`,
+    metadata: { fields: Object.keys(input).join(", ") },
+  });
+
   return { success: true, customer: serializeCustomer(customer) };
 };
 
 export const deleteCustomerService = async (
   tenantId: string,
   customerId: string,
+  actorId?: string,
 ): Promise<{ success: true; message: string } | ServiceError> => {
   if (!Types.ObjectId.isValid(customerId)) {
     return { success: false, status: 400, message: "Invalid customer." };
@@ -483,6 +505,15 @@ export const deleteCustomerService = async (
   // Soft delete: invoices keep the customer snapshot.
   customer.isActive = false;
   await customer.save();
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "customer_deleted",
+    targetType: "customer",
+    targetId: customerId,
+    summary: `Removed customer ${customer.name}`,
+  });
 
   return { success: true, message: "Customer removed." };
 };

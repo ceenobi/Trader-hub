@@ -43,6 +43,7 @@ import paymentRoutes from "./routes/payment.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import reportRoutes from "./routes/report.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
 import publicInvoiceRoutes from "./routes/public-invoice.routes.js";
 import workflowRoutes from "./workflows/routes.js";
 import { isWorkflowConfigured } from "./workflows/client.js";
@@ -199,6 +200,7 @@ app.use("/v1/payments", paymentRoutes);
 app.use("/v1/notifications", notificationRoutes);
 app.use("/v1/reports", reportRoutes);
 app.use("/v1/audit", auditRoutes);
+app.use("/v1/admin", adminRoutes);
 app.use("/pay", publicInvoiceRoutes);
 app.use(
   "/workflows",

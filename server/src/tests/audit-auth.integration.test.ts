@@ -18,12 +18,24 @@ test("sign-in, failed sign-in and sign-out each leave exactly one audit row", as
   }
 
   try {
-    const [{ auth }, { default: AuditLog }, { default: memberModel }] =
+    const [{ auth }, { default: AuditLog }, { default: memberModel }, { default: authUserModel }] =
       await Promise.all([
         import("../config/auth.js"),
         import("../models/audit-log.model.js"),
         import("../models/member.model.js"),
+        import("../models/auth-user.model.js"),
       ]);
+
+    // Mongoose creates collections and indexes for a model in the background
+    // when it is first used. On a fresh database that can collide with Better
+    // Auth's sign-up transaction, which writes the same collection - seen in CI
+    // as a LockTimeout ("Failed to create user") that passes on rerun. Waiting
+    // for the models this test touches removes the race.
+    await Promise.all([
+      AuditLog.init(),
+      memberModel.init(),
+      authUserModel.init(),
+    ]);
 
     const tenantId = new Types.ObjectId();
     const email = `audit-${new Types.ObjectId().toString()}@example.com`;

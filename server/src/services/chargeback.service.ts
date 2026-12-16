@@ -17,6 +17,7 @@ import type { ProviderPaymentEvent } from "../types/subscription.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
 import { reversePaymentAcrossInvoices } from "./payment-reversal.service.js";
+import { recordAudit } from "./audit.service.js";
 
 /**
  * Chargebacks on trader sales.
@@ -207,6 +208,19 @@ export const processChargebackEvent = async (
       describe: (amount) =>
         `Chargeback: ${formatNairaFromKobo(amount)} taken back by the customer's bank`,
       now,
+    });
+    await recordAudit({
+      tenantId: claimed.tenantId.toString(),
+      actorRole: "system",
+      action: "payment_reversed",
+      targetType: "payment",
+      targetId: claimed._id.toString(),
+      summary: `Chargeback lost: ${formatNairaFromKobo(availableKobo(dispute))} taken back by the customer's bank`,
+      metadata: {
+        amountKobo: availableKobo(dispute),
+        disputeId: dispute.disputeId ?? null,
+        outcome: "lost",
+      },
     });
     await applyLossToTenant(claimed, dispute, now);
     return;

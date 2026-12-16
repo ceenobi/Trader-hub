@@ -30,8 +30,10 @@ const MemberSchema = new mongoose.Schema(
   { collection: "member", strict: false },
 );
 
-MemberSchema.index({ userId: 1 });
-MemberSchema.index({ organizationId: 1 });
+// No indexes declared here: Better Auth owns this collection and creates its
+// own (member_userId_idx, member_organizationId_idx). A second index on the
+// same key with a different name is an error in MongoDB, and the background
+// build could lock the collection against Better Auth's transactions.
 
 const memberModel: mongoose.Model<IMember> =
   (mongoose.models.Member as mongoose.Model<IMember> | undefined) ??

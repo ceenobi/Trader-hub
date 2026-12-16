@@ -399,3 +399,14 @@ tests never hit this because they only touched models and the raw driver.
 And when a CI job fails before checkout, no later step runs - so a
 failure-comment step posts nothing. Job logs are readable through the GitHub
 API with the repo's stored git credential, which beats guessing.
+
+## Do not redeclare an index a library already owns (2026-12-16)
+
+Mongoose's read-only view of Better Auth's `user` collection declared
+`email: { unique: true }`, so Mongoose built a background index `email_1` while
+Better Auth's adapter built `user_email_uidx` on the same key. Two symptoms:
+an intermittent `LockTimeout` in the sign-up transaction (index build vs.
+transaction on the same collection) and, once surfaced, `Index already exists
+with a different name`. Rule: when a library owns a collection, mirror only the
+fields you read - never its constraints. Same key pattern with a different name
+is an error in MongoDB.

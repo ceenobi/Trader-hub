@@ -32,6 +32,7 @@ import {
   sendSuccessResponse,
 } from "../libs/response-handlers.js";
 import { forwardAuthCookies } from "../libs/session.js";
+import { recordRequestAudit } from "../services/audit.service.js";
 import { auth } from "../config/auth.js";
 import { env } from "../config/keys.js";
 import type { AuthResponse } from "../types/auth.js";
@@ -203,6 +204,14 @@ export const listUsersController = tryCatchFn(
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }
+
+    // Reading every trader's account is exactly what an audit trail is for.
+    await recordRequestAudit(req, {
+      action: "admin_users_listed",
+      targetType: "user",
+      summary: "Listed every user account",
+      metadata: { count: result.users.length },
+    });
 
     return sendSuccessResponse(res, 200, {
       success: true,

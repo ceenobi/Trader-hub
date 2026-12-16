@@ -103,7 +103,13 @@ jobs:
       - name: Test
         env:
           TEST_MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
-        run: npm test
+        # One test file at a time. Several files open Better Auth transactions
+        # against the same mongod, and its write-ticket pool is shared across
+        # databases: run in parallel, a transaction can time out waiting for a
+        # lock another file's transaction holds (seen once as a LockTimeout in
+        # the sign-up transaction). Serial execution costs seconds and removes
+        # that class of flake.
+        run: npm test -- --test-concurrency=1
 
   client:
     name: Client (lint + build)

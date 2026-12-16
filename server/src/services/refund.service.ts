@@ -7,6 +7,7 @@ import type { recordRefundSchema } from "../libs/validations.js";
 import invoiceModel from "../models/invoice.model.js";
 import paymentModel from "../models/payment.model.js";
 import { reversePaymentAcrossInvoices } from "./payment-reversal.service.js";
+import { recordAudit } from "./audit.service.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -142,6 +143,22 @@ export const recordPaymentRefundService = async (
     },
     "Refund recorded",
   );
+
+  await recordAudit({
+    tenantId,
+    actorId: userId,
+    action: "refund_recorded",
+    targetType: "payment",
+    targetId: updated._id.toString(),
+    summary: invoice
+      ? `Refunded ${formatNairaFromKobo(input.amountKobo)} on invoice ${invoice.number}`
+      : `Refunded ${formatNairaFromKobo(input.amountKobo)} to the customer`,
+    metadata: {
+      amountKobo: input.amountKobo,
+      method: input.method,
+      refundedTotalKobo: updated.refundedKobo,
+    },
+  });
 
   return {
     success: true,
