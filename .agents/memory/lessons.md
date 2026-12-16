@@ -410,3 +410,11 @@ transaction on the same collection) and, once surfaced, `Index already exists
 with a different name`. Rule: when a library owns a collection, mirror only the
 fields you read - never its constraints. Same key pattern with a different name
 is an error in MongoDB.
+
+## Switch to main before starting the next slice (2026-12-16)
+
+Twice in one session, edits for the next PR were made while still on the
+previous (already merged) branch, so `git checkout main` failed with "local
+changes would be overwritten" and every step after that in the same command was
+skipped silently (the commit and push never ran, and the log printed the old
+commit). After merging a PR: `git checkout main && git pull` FIRST, then edit.
