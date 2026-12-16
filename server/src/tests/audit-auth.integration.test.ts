@@ -62,6 +62,9 @@ test("sign-in, failed sign-in and sign-out each leave exactly one audit row", as
       // Two hops, like a real deployment behind a proxy: the left entry could
       // be spoofed by the client, the right one was appended by our proxy.
       headers: new Headers({
+        // The edge header wins: Cloudflare overwrites it, so it cannot be
+        // forged by the client, unlike the left side of x-forwarded-for.
+        "cf-connecting-ip": "198.51.100.7",
         "x-forwarded-for": "203.0.113.9, 10.9.8.7",
         "user-agent": "audit-test-agent",
       }),
@@ -73,7 +76,7 @@ test("sign-in, failed sign-in and sign-out each leave exactly one audit row", as
     assert.equal(signInRows[0].actorId?.toString(), userId);
     assert.equal(signInRows[0].tenantId?.toString(), tenantId.toString());
     assert.equal(signInRows[0].actorRole, "owner");
-    assert.equal(signInRows[0].ip, "10.9.8.7");
+    assert.equal(signInRows[0].ip, "198.51.100.7");
     assert.equal(signInRows[0].userAgent, "audit-test-agent");
 
     // The same email with the wrong password: recorded, and deliberately
