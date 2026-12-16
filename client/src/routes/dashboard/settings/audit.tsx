@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
+import { X } from "lucide-react";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
+import { Button } from "@/components/ui/button";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import { useAudit } from "@/features/audit/api";
@@ -98,6 +100,27 @@ export default function AuditLogPage() {
     setSearchParams(next, { replace: true });
   };
 
+  // Keep the date range coherent: a start after the end clears the other side.
+  const setDateParam = (key: "from" | "to", value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    const nextFrom = next.get("from");
+    const nextTo = next.get("to");
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      next.delete(key === "from" ? "to" : "from");
+    }
+    next.delete("page");
+    setSearchParams(next, { replace: true });
+  };
+
+  const hasFilters = Boolean(group || actorId || from || to);
+  const clearFilters = () => {
+    const next = new URLSearchParams(searchParams);
+    ["group", "actor", "from", "to", "page"].forEach((key) => next.delete(key));
+    setSearchParams(next, { replace: true });
+  };
+
   const auditQuery = useAudit({
     ...(group && { group }),
     ...(actorId && { actorId }),
@@ -173,13 +196,20 @@ export default function AuditLogPage() {
 
   return (
     <div className="space-y-5">
-      <section aria-label="Filters" className="flex flex-col gap-3 sm:flex-row">
-        <div className="sm:w-48">
-          <label className="sr-only" htmlFor="audit-group">
-            Filter by area
+      <section
+        aria-label="Filters"
+        className="grid grid-cols-2 gap-3 lg:flex lg:flex-wrap lg:items-start"
+      >
+        <div className="flex flex-col gap-1.5 lg:w-48">
+          <label
+            htmlFor="audit-group"
+            className="text-caption font-medium text-ink-500"
+          >
+            Area
           </label>
           <FormSelect
             id="audit-group"
+            className="w-full"
             options={GROUP_OPTIONS}
             value={group || "all"}
             onValueChange={(value) =>
@@ -187,12 +217,16 @@ export default function AuditLogPage() {
             }
           />
         </div>
-        <div className="sm:w-48">
-          <label className="sr-only" htmlFor="audit-actor">
-            Filter by team member
+        <div className="flex flex-col gap-1.5 lg:w-48">
+          <label
+            htmlFor="audit-actor"
+            className="text-caption font-medium text-ink-500"
+          >
+            Team member
           </label>
           <FormSelect
             id="audit-actor"
+            className="w-full"
             options={memberOptions}
             value={actorId || "all"}
             onValueChange={(value) =>
@@ -200,20 +234,50 @@ export default function AuditLogPage() {
             }
           />
         </div>
-        <Input
-          aria-label="From date"
-          className="h-11 sm:w-40"
-          type="date"
-          value={from}
-          onChange={(event) => setParam("from", event.target.value)}
-        />
-        <Input
-          aria-label="To date"
-          className="h-11 sm:w-40"
-          type="date"
-          value={to}
-          onChange={(event) => setParam("to", event.target.value)}
-        />
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="audit-from"
+            className="text-caption font-medium text-ink-500"
+          >
+            From
+          </label>
+          <Input
+            id="audit-from"
+            className="h-11 w-full lg:w-40"
+            type="date"
+            max={to || undefined}
+            value={from}
+            onChange={(event) => setDateParam("from", event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="audit-to"
+            className="text-caption font-medium text-ink-500"
+          >
+            To
+          </label>
+          <Input
+            id="audit-to"
+            className="h-11 w-full lg:w-40"
+            type="date"
+            min={from || undefined}
+            value={to}
+            onChange={(event) => setDateParam("to", event.target.value)}
+          />
+        </div>
+        {hasFilters && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-11 justify-start gap-1.5 text-ink-500 lg:justify-center col-span-2 lg:col-auto"
+            onClick={clearFilters}
+          >
+            <X aria-hidden="true" className="size-4" />
+            Clear filters
+          </Button>
+        )}
       </section>
 
       {auditQuery.isError ? (
