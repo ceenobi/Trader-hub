@@ -234,17 +234,22 @@ described in [PRD.md](./PRD.md).
   self-service subscription cancellation/management screen is still absent.
 - Automatic trial conversion (Paystack card authorization + delayed first debit)
   and dunning for failed renewal charges.
-- Broader automated test coverage. Focused server tests currently cover
-  subscription plans, billing period calculation, webhook signatures, payment
-  initialization and verification retries, product image validation, and trial
-  date calculation. CI now runs typecheck/tests and lint/build on every push and
-  PR. Live database/Paystack checks are listed in `tasks/smoke-test.md` and still
-  need to be run on staging.
+- Automated coverage now includes integration tests against a real replica-set MongoDB:
+  money transactions (commit, rollback, write-conflict retries), manual/offline payment
+  recording with idempotency and concurrent replays, Paystack invoice webhooks, partial and
+  concurrent refunds, chargeback reversal/suspension, subscription activation and renewals,
+  notification change-stream fan-out, account deletion, payment reversal, and audit logging.
+  Unit tests cover subscription plans, billing periods, webhook signatures, retry rules,
+  product validation, and trial dates. CI runs typecheck/tests and lint/build on every push and
+  PR; integration tests run serially against its replica-set Mongo service. Live
+  database/Paystack checks are listed in `tasks/smoke-test.md` and still need to be run on
+  staging.
 
 ## Verification
 
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes.
-- Server tests: `npm test` — 122/122 pass.
+- Server tests: `TEST_MONGO_URI=<replica-set-uri> npm test` — 152/152 pass
+  (integration tests skip without `TEST_MONGO_URI`).
 - Client build/type-check: `npm run build` — passes.
 - Client lint: `npm run lint` — passes (0 errors, 2 known react-hook-form warnings).
 - Before deploying to an existing database, run `npm run migrate:tenants` and

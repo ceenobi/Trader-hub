@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import logger from "../config/logger.js";
 import { env } from "../config/keys.js";
 import { getNextPeriodEnd } from "../libs/billing-period.js";
+import { runInTransaction, txOptions } from "../libs/transaction.js";
 import {
   isPaymentInitializationRetryReady,
   isPaymentVerificationRetryReady,
@@ -16,7 +17,9 @@ import { createNotification } from "./notification-feed.service.js";
 import { captureServerEvent } from "../config/analytics.js";
 import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import subscriptionModel from "../models/subscription.model.js";
-import subscriptionPaymentModel from "../models/subscription-payment.model.js";
+import subscriptionPaymentModel, {
+  type ISubscriptionPayment,
+} from "../models/subscription-payment.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import authUserModel from "../models/auth-user.model.js";
@@ -76,16 +79,21 @@ const isDuplicateKeyError = (error: unknown): boolean =>
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const getTenantOwner = async (tenantId: Types.ObjectId | string) => {
+const getTenantOwner = async (
+  tenantId: Types.ObjectId | string,
+  session?: ClientSession | null,
+) => {
   const tenant = await tenantModel
     .findById(tenantId)
     .select("owner")
+    .session(session ?? null)
     .lean();
   if (!tenant?.owner) return null;
 
   const owner = await authUserModel
     .findById(tenant.owner)
     .select("email")
+    .session(session ?? null)
     .lean();
   if (!owner) return null;
 
@@ -649,149 +657,224 @@ export const initiateSubscriptionCheckout = async (
   };
 };
 
+type ActivationOutcome =
+  | { kind: "noop" }
+  | { kind: "renewal_mismatch"; planId: BillingPlanId }
+  | { kind: "mismatch"; planId: BillingPlanId }
+  | { kind: "customer_mismatch"; tenantId: string }
+  | {
+      kind: "activated";
+      payment: ISubscriptionPayment;
+      wasAlreadySucceeded: boolean;
+      workflowsToCancel: string[];
+    };
+
 const activateFromSuccessfulPayment = async (
   event: Extract<ProviderPaymentEvent, { type: "payment.succeeded" }>,
   provider: PaymentProvider,
 ) => {
-  let payment = await subscriptionPaymentModel.findOne({
-    reference: event.reference,
-  });
+  // Payment, subscription and onboarding flag commit together so a crash can
+  // never record a payment without activating the plan (or the reverse). The
+  // work can be retried on write conflicts or duplicate keys, so every read
+  // uses the session and all side effects run after the commit.
+  const work = async (
+    session: ClientSession | null,
+  ): Promise<ActivationOutcome> => {
+    let payment = await subscriptionPaymentModel
+      .findOne({ reference: event.reference })
+      .session(session ?? null);
 
-  if (!payment && event.subscriptionCode) {
-    const subscription = await subscriptionModel.findOne({
-      provider: provider.name,
-      providerSubscriptionCode: event.subscriptionCode,
-    });
-    if (!subscription) return;
+    if (!payment && event.subscriptionCode) {
+      const subscription = await subscriptionModel
+        .findOne({
+          provider: provider.name,
+          providerSubscriptionCode: event.subscriptionCode,
+        })
+        .session(session ?? null);
+      if (!subscription) return { kind: "noop" };
 
-    const owner = await getTenantOwner(subscription.tenant);
-    const plan = BILLING_PLANS[subscription.planId];
-    if (event.amount !== plan.amount || event.currency !== plan.currency) {
-      logger.error(
-        { reference: event.reference, planId: subscription.planId },
-        "Paystack renewal did not match the configured subscription plan",
+      const owner = await getTenantOwner(subscription.tenant, session);
+      const renewalPlan = BILLING_PLANS[subscription.planId];
+      if (
+        event.amount !== renewalPlan.amount ||
+        event.currency !== renewalPlan.currency
+      ) {
+        return { kind: "renewal_mismatch", planId: subscription.planId };
+      }
+
+      const periodEnd = getNextPeriodEnd(
+        event.paidAt,
+        event.nextPaymentAt,
+        subscription.currentPeriodEnd,
+        renewalPlan.months,
       );
-      return;
+      [payment] = await subscriptionPaymentModel.create(
+        [
+          {
+            tenant: subscription.tenant,
+            ...(owner && { user: owner._id }),
+            planId: subscription.planId,
+            provider: provider.name,
+            reference: event.reference,
+            amount: event.amount,
+            currency: renewalPlan.currency,
+            status: "succeeded",
+            paidAt: event.paidAt,
+            periodEnd,
+          },
+        ],
+        txOptions(session),
+      );
     }
 
-    const periodEnd = getNextPeriodEnd(
-      event.paidAt,
-      event.nextPaymentAt,
-      subscription.currentPeriodEnd,
-      plan.months,
+    if (!payment) return { kind: "noop" };
+
+    const plan = BILLING_PLANS[payment.planId];
+    if (event.amount !== payment.amount || event.currency !== payment.currency) {
+      if (payment.status === "pending") {
+        await subscriptionPaymentModel.updateOne(
+          { _id: payment._id, status: "pending" },
+          { $set: { status: "failed" } },
+          txOptions(session),
+        );
+      }
+      return { kind: "mismatch", planId: payment.planId };
+    }
+
+    const owner = await getTenantOwner(payment.tenant, session);
+    const payer = payment.user
+      ? await authUserModel
+          .findById(payment.user)
+          .select("email")
+          .session(session ?? null)
+          .lean()
+      : owner;
+    if (
+      event.customerEmail &&
+      payer?.email.toLowerCase() !== event.customerEmail.toLowerCase()
+    ) {
+      if (payment.status === "pending") {
+        await subscriptionPaymentModel.updateOne(
+          { _id: payment._id, status: "pending" },
+          { $set: { status: "failed" } },
+          txOptions(session),
+        );
+      }
+      return { kind: "customer_mismatch", tenantId: payment.tenant.toString() };
+    }
+
+    const periodEnd =
+      payment.periodEnd ??
+      getNextPeriodEnd(event.paidAt, event.nextPaymentAt, undefined, plan.months);
+
+    const paymentWasAlreadySucceeded = payment.status === "succeeded";
+    if (!paymentWasAlreadySucceeded) {
+      payment.status = "succeeded";
+      payment.paidAt = event.paidAt;
+      payment.periodEnd = periodEnd;
+    }
+
+    const existingSubscription = await subscriptionModel
+      .findOne({ tenant: payment.tenant })
+      .session(session ?? null);
+    // A paid plan ends any trial or dunning sequence still running. The
+    // cancellation is a QStash call, so it happens after the commit.
+    const workflowsToCancel = [
+      existingSubscription?.trialWorkflowRunId,
+      existingSubscription?.dunningWorkflowRunId,
+    ].filter((runId): runId is string => Boolean(runId));
+    const willRenew = existingSubscription?.status !== "non_renewing";
+    await subscriptionModel.findOneAndUpdate(
+      { tenant: payment.tenant },
+      {
+        $set: {
+          tenant: payment.tenant,
+          provider: provider.name,
+          planId: payment.planId,
+          status: willRenew ? "active" : "non_renewing",
+          willRenew,
+          lastPaymentReference: payment.reference,
+          ...(event.subscriptionCode && {
+            providerSubscriptionCode: event.subscriptionCode,
+          }),
+          ...(event.customerCode && {
+            providerCustomerCode: event.customerCode,
+          }),
+        },
+        $unset: { trialWorkflowRunId: 1, dunningWorkflowRunId: 1 },
+        $max: { currentPeriodEnd: periodEnd },
+      },
+      {
+        ...txOptions(session),
+        upsert: true,
+        returnDocument: "after",
+        runValidators: true,
+      },
     );
+
+    const onboardingUserId = payment.user ?? owner?._id;
+    if (onboardingUserId) {
+      await authUserModel.updateOne(
+        { _id: onboardingUserId },
+        { $set: { isOnboarded: true } },
+        txOptions(session),
+      );
+    }
+    if (!paymentWasAlreadySucceeded) {
+      await payment.save(txOptions(session));
+    }
+
+    return {
+      kind: "activated",
+      payment,
+      wasAlreadySucceeded: paymentWasAlreadySucceeded,
+      workflowsToCancel,
+    };
+  };
+
+  let outcome: ActivationOutcome | null = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      payment = await subscriptionPaymentModel.create({
-        tenant: subscription.tenant,
-        ...(owner && { user: owner._id }),
-        planId: subscription.planId,
-        provider: provider.name,
-        reference: event.reference,
-        amount: event.amount,
-        currency: plan.currency,
-        status: "succeeded",
-        paidAt: event.paidAt,
-        periodEnd,
-      });
+      outcome = await runInTransaction(work);
+      break;
     } catch (error) {
-      if (!isDuplicateKeyError(error)) throw error;
-      payment = await subscriptionPaymentModel.findOne({
-        reference: event.reference,
-      });
+      // Two webhook deliveries can race to create the renewal payment or the
+      // subscription row. The duplicate-key error aborts the transaction, so
+      // run it again: the next attempt reads the committed row and no-ops the
+      // insert instead of restoring the payment with a second transaction.
+      if (!isDuplicateKeyError(error) || attempt === 2) throw error;
     }
   }
+  if (!outcome) return;
 
-  if (!payment) return;
-
-  const plan = BILLING_PLANS[payment.planId];
-  if (event.amount !== payment.amount || event.currency !== payment.currency) {
-    if (payment.status === "pending") {
-      await subscriptionPaymentModel.updateOne(
-        { _id: payment._id, status: "pending" },
-        { $set: { status: "failed" } },
-      );
-    }
+  if (outcome.kind === "renewal_mismatch") {
     logger.error(
-      { reference: event.reference, planId: payment.planId },
+      { reference: event.reference, planId: outcome.planId },
+      "Paystack renewal did not match the configured subscription plan",
+    );
+    return;
+  }
+  if (outcome.kind === "mismatch") {
+    logger.error(
+      { reference: event.reference, planId: outcome.planId },
       "Paystack payment did not match the expected checkout amount",
     );
     return;
   }
-
-  const owner = await getTenantOwner(payment.tenant);
-  const payer = payment.user
-    ? await authUserModel.findById(payment.user).select("email").lean()
-    : owner;
-  if (
-    event.customerEmail &&
-    payer?.email.toLowerCase() !== event.customerEmail.toLowerCase()
-  ) {
-    if (payment.status === "pending") {
-      await subscriptionPaymentModel.updateOne(
-        { _id: payment._id, status: "pending" },
-        { $set: { status: "failed" } },
-      );
-    }
+  if (outcome.kind === "customer_mismatch") {
     logger.error(
-      {
-        reference: event.reference,
-        tenantId: payment.tenant.toString(),
-      },
+      { reference: event.reference, tenantId: outcome.tenantId },
       "Paystack payment customer did not match the checkout account",
     );
     return;
   }
+  if (outcome.kind !== "activated") return;
 
-  const periodEnd =
-    payment.periodEnd ??
-    getNextPeriodEnd(event.paidAt, event.nextPaymentAt, undefined, plan.months);
-
-  const paymentWasAlreadySucceeded = payment.status === "succeeded";
-  if (!paymentWasAlreadySucceeded) {
-    payment.status = "succeeded";
-    payment.paidAt = event.paidAt;
-    payment.periodEnd = periodEnd;
+  const { payment, wasAlreadySucceeded, workflowsToCancel } = outcome;
+  for (const runId of workflowsToCancel) {
+    await cancelWorkflow(runId);
   }
-
-  const existingSubscription = await subscriptionModel.findOne({
-    tenant: payment.tenant,
-  });
-  // A paid plan ends any trial or dunning sequence still running.
-  await cancelWorkflow(existingSubscription?.trialWorkflowRunId);
-  await cancelWorkflow(existingSubscription?.dunningWorkflowRunId);
-  const willRenew = existingSubscription?.status !== "non_renewing";
-  await subscriptionModel.findOneAndUpdate(
-    { tenant: payment.tenant },
-    {
-      $set: {
-        tenant: payment.tenant,
-        provider: provider.name,
-        planId: payment.planId,
-        status: willRenew ? "active" : "non_renewing",
-        willRenew,
-        lastPaymentReference: payment.reference,
-        ...(event.subscriptionCode && {
-          providerSubscriptionCode: event.subscriptionCode,
-        }),
-        ...(event.customerCode && {
-          providerCustomerCode: event.customerCode,
-        }),
-      },
-      $unset: { trialWorkflowRunId: 1, dunningWorkflowRunId: 1 },
-      $max: { currentPeriodEnd: periodEnd },
-    },
-    { upsert: true, returnDocument: "after", runValidators: true },
-  );
-
-  const onboardingUserId = payment.user ?? owner?._id;
-  if (onboardingUserId) {
-    await authUserModel.updateOne(
-      { _id: onboardingUserId },
-      { $set: { isOnboarded: true } },
-    );
-  }
-  if (!paymentWasAlreadySucceeded) {
-    await payment.save();
+  if (!wasAlreadySucceeded) {
     captureServerEvent(
       payment.user?.toString() ?? `tenant:${payment.tenant.toString()}`,
       "subscription_started",

@@ -41,6 +41,12 @@ const sendViaBrevo = async (
   html: string,
   attachments?: { filename: string; content: Buffer | string }[],
 ): Promise<SendEmailResult> => {
+  // Integration tests queue real emails (receipts, chargebacks). Never let a
+  // test run reach Brevo or wait on its timeout, even with a dummy key.
+  if (env.NODE_ENV === "test") {
+    return { success: true, messageId: `test-${Date.now()}` };
+  }
+
   try {
     const recipients = (Array.isArray(to) ? to : [to]).map((email) => ({
       email,

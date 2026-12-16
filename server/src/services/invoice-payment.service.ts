@@ -12,13 +12,15 @@ import invoiceModel, {
   type IInvoice,
   type InvoiceItem,
 } from "../models/invoice.model.js";
-import paymentModel from "../models/payment.model.js";
+import paymentModel, { type IPayment } from "../models/payment.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import authUserModel from "../models/auth-user.model.js";
 import type { ProviderPaymentEvent } from "../types/subscription.js";
 import { applyPaymentAllocation } from "./invoice.service.js";
 import { summarizeAllocation } from "../libs/invoice.js";
+import { runInTransaction, txOptions } from "../libs/transaction.js";
+import { cancelWorkflow } from "../workflows/client.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
 import { recordAudit } from "./audit.service.js";
@@ -27,6 +29,12 @@ import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import { paystackProvider } from "./paystack.provider.js";
 
 type ServiceError = { success: false; status: number; message: string };
+
+const isDuplicateKeyError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === 11000;
 
 const PAYABLE_STATUSES = ["sent", "partial"];
 
@@ -145,11 +153,11 @@ export const recordInvoicePaymentService = async (
   }
 
   const tenantObjectId = new Types.ObjectId(tenantId);
+  const invoiceObjectId = new Types.ObjectId(invoiceId);
 
-  // A saved offline payment can be sent more than once (the phone may not know
-  // whether the first attempt reached us). The key makes the replay return the
-  // original result instead of recording a second payment. Checked before the
-  // invoice state, because the first attempt may already have paid it.
+  // Fast path for a replay: the first attempt already recorded this saved
+  // offline payment. Checked before the invoice state, because the first
+  // attempt may already have paid it.
   if (input.idempotencyKey) {
     const existing = await paymentModel.findOne({
       tenantId: tenantObjectId,
@@ -164,74 +172,119 @@ export const recordInvoicePaymentService = async (
     }
   }
 
-  const invoice = await invoiceModel.findOne({
-    _id: new Types.ObjectId(invoiceId),
-    tenantId: tenantObjectId,
-  });
-  if (!invoice) {
-    return { success: false, status: 404, message: "Invoice not found." };
-  }
-  if (!isPayable(invoice.status)) {
-    return {
-      success: false,
-      status: 409,
-      message: "This invoice cannot receive a payment.",
-    };
-  }
+  type RecordOutcome =
+    | { kind: "error"; error: ServiceError }
+    | { kind: "replay"; payment: IPayment }
+    | {
+        kind: "recorded";
+        payment: IPayment;
+        invoice: IInvoice;
+        allocation: Awaited<ReturnType<typeof applyPaymentAllocation>>;
+      };
 
-  const reference = `${input.method === "cash" ? "CASH" : "MAN"}-${crypto.randomUUID()}`;
-  let payment;
+  let outcome: RecordOutcome;
   try {
-    payment = await paymentModel.create({
-      tenantId: tenantObjectId,
-      invoiceId: invoice._id,
-      ...(invoice.customerId && { customerId: invoice.customerId }),
-      provider: input.method,
-      reference,
-      amountKobo: input.amountKobo,
-      status: "pending",
-      channel: input.method,
-      recordedBy: new Types.ObjectId(userId),
-      ...(input.note && { note: input.note }),
-      ...(input.idempotencyKey && { idempotencyKey: input.idempotencyKey }),
+    outcome = await runInTransaction<RecordOutcome>(async (session) => {
+      if (input.idempotencyKey) {
+        const existing = await paymentModel
+          .findOne({ tenantId: tenantObjectId, idempotencyKey: input.idempotencyKey })
+          .session(session ?? null);
+        if (existing) return { kind: "replay", payment: existing };
+      }
+
+      const invoice = await invoiceModel
+        .findOne({ _id: invoiceObjectId, tenantId: tenantObjectId })
+        .session(session ?? null);
+      if (!invoice) {
+        return {
+          kind: "error",
+          error: { success: false, status: 404, message: "Invoice not found." },
+        };
+      }
+      if (!isPayable(invoice.status)) {
+        return {
+          kind: "error",
+          error: {
+            success: false,
+            status: 409,
+            message: "This invoice cannot receive a payment.",
+          },
+        };
+      }
+
+      const reference = `${input.method === "cash" ? "CASH" : "MAN"}-${crypto.randomUUID()}`;
+      const [payment] = await paymentModel.create(
+        [
+          {
+            tenantId: tenantObjectId,
+            invoiceId: invoice._id,
+            ...(invoice.customerId && { customerId: invoice.customerId }),
+            provider: input.method,
+            reference,
+            amountKobo: input.amountKobo,
+            status: "pending",
+            channel: input.method,
+            recordedBy: new Types.ObjectId(userId),
+            ...(input.note && { note: input.note }),
+            ...(input.idempotencyKey && { idempotencyKey: input.idempotencyKey }),
+          },
+        ],
+        txOptions(session),
+      );
+
+      const allocation = await applyPaymentAllocation({
+        tenantId: tenantObjectId,
+        invoice,
+        amountKobo: input.amountKobo,
+        source: input.method,
+        session,
+      });
+
+      const paidAt = new Date();
+      payment.status = "succeeded";
+      payment.paidAt = paidAt;
+      payment.allocations = allocation.allocations;
+      await payment.save(txOptions(session));
+
+      return { kind: "recorded", payment, invoice, allocation };
     });
   } catch (error) {
     // Two deliveries of the same saved payment raced; the unique key let only
     // one through, so answer the loser with the winner's result.
-    const duplicate =
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: unknown }).code === 11000;
-    if (duplicate && input.idempotencyKey) {
+    if (isDuplicateKeyError(error) && input.idempotencyKey) {
       const replay = await paymentModel.findOne({
         tenantId: tenantObjectId,
         idempotencyKey: input.idempotencyKey,
       });
       if (replay) {
-        return {
-          success: true,
-          message: "Payment recorded.",
-          ...summarizeAllocation(replay.amountKobo, replay.allocations),
-        };
+        outcome = { kind: "replay", payment: replay };
+      } else {
+        throw error;
       }
+    } else {
+      throw error;
     }
-    throw error;
   }
 
-  const allocation = await applyPaymentAllocation({
-    tenantId: tenantObjectId,
-    invoice,
-    amountKobo: input.amountKobo,
-    source: input.method,
-  });
+  if (outcome.kind === "error") return outcome.error;
+  if (outcome.kind === "replay") {
+    return {
+      success: true,
+      message: "Payment recorded.",
+      ...summarizeAllocation(
+        outcome.payment.amountKobo,
+        outcome.payment.allocations,
+      ),
+    };
+  }
 
-  const paidAt = new Date();
-  payment.status = "succeeded";
-  payment.paidAt = paidAt;
-  payment.allocations = allocation.allocations;
-  await payment.save();
-  await sendReceiptEmail(invoice, input.amountKobo, paidAt);
+  const { payment, invoice, allocation } = outcome;
+  // Side effects run only after the transaction committed, so a rolled-back
+  // payment never sends a receipt, notifies the team, or writes an audit row.
+  for (const runId of allocation.reminderWorkflowRunIds) {
+    await cancelWorkflow(runId);
+  }
+  await sendReceiptEmail(invoice, input.amountKobo, payment.paidAt!);
   await notifyPayment(invoice, input.amountKobo, payment._id.toString(), userId);
 
   await recordAudit({
@@ -245,14 +298,15 @@ export const recordInvoicePaymentService = async (
       amountKobo: input.amountKobo,
       method: input.method,
       invoice: invoice.number,
-      reference,
+      reference: payment.reference,
     },
   });
 
   return {
     success: true,
     message: "Payment recorded.",
-    ...allocation,
+    allocatedKobo: allocation.allocatedKobo,
+    surplusKobo: allocation.surplusKobo,
   };
 };
 
@@ -260,88 +314,117 @@ export const recordInvoicePaymentService = async (
  * Applies a provider payment to its invoice.
  *
  * Paystack can deliver the same event twice, and two deliveries can overlap.
- * The claim lease is what makes that safe: only one delivery can move the
- * payment out of `pending`, so the invoice is credited exactly once. If the
- * process dies mid-allocation the lease expires and the next delivery retries
- * instead of the payment being stuck forever.
+ * The claim, invoice credits and payment status run in one transaction, so a
+ * crash rolls the whole movement back and the next delivery retries cleanly
+ * instead of leaving a half-applied payment. The claim lease stays as a second
+ * guard and is cleared inside the same transaction. Receipt, notification and
+ * audit run only after the commit.
  */
 const PAYMENT_CLAIM_MS = 2 * 60_000;
+
+type WebhookOutcome =
+  | { kind: "skipped" }
+  | { kind: "mismatch"; expected: number }
+  | { kind: "missing_invoice" }
+  | {
+      kind: "applied";
+      payment: IPayment;
+      invoice: IInvoice;
+      allocation: Awaited<ReturnType<typeof applyPaymentAllocation>>;
+    };
 
 export const processInvoicePaymentEvent = async (
   event: ProviderPaymentEvent,
 ): Promise<void> => {
   if (event.type !== "payment.succeeded") return;
 
-  const payment = await paymentModel.findOne({
-    reference: event.reference,
-    provider: "paystack",
-  });
-  if (!payment) return;
-  if (payment.status !== "pending") return;
+  const outcome = await runInTransaction<WebhookOutcome>(async (session) => {
+    const payment = await paymentModel
+      .findOne({ reference: event.reference, provider: "paystack" })
+      .session(session ?? null);
+    if (!payment || payment.status !== "pending") return { kind: "skipped" };
 
-  if (event.amount !== payment.amountKobo || event.currency !== "NGN") {
+    if (event.amount !== payment.amountKobo || event.currency !== "NGN") {
+      return { kind: "mismatch", expected: payment.amountKobo };
+    }
+
+    const invoice = await invoiceModel
+      .findById(payment.invoiceId)
+      .session(session ?? null);
+    if (!invoice) return { kind: "missing_invoice" };
+
+    const now = new Date();
+    const claimToken = new Types.ObjectId().toString();
+    const claim = await paymentModel.findOneAndUpdate(
+      {
+        _id: payment._id,
+        status: "pending",
+        $or: [
+          { claimExpiresAt: { $exists: false } },
+          { claimExpiresAt: null },
+          { claimExpiresAt: { $lt: now } },
+        ],
+      },
+      {
+        $set: {
+          claimToken,
+          claimExpiresAt: new Date(now.getTime() + PAYMENT_CLAIM_MS),
+        },
+      },
+      { ...txOptions(session), returnDocument: "after" },
+    );
+    // Another delivery already claimed (or finished) this payment.
+    if (!claim) return { kind: "skipped" };
+
+    const allocation = await applyPaymentAllocation({
+      tenantId: invoice.tenantId,
+      invoice,
+      amountKobo: event.amount,
+      source: "paystack",
+      session,
+    });
+
+    await paymentModel.updateOne(
+      { _id: payment._id, claimToken },
+      {
+        $set: {
+          status: "succeeded",
+          paidAt: event.paidAt,
+          channel: "paystack",
+          allocations: allocation.allocations,
+        },
+        $unset: { claimToken: 1, claimExpiresAt: 1 },
+      },
+      txOptions(session),
+    );
+
+    return { kind: "applied", payment: claim, invoice, allocation };
+  });
+
+  if (outcome.kind === "mismatch") {
     logger.error(
       {
         reference: event.reference,
-        expected: payment.amountKobo,
+        expected: outcome.expected,
         received: event.amount,
       },
       "Invoice payment amount did not match the checkout",
     );
     return;
   }
-
-  const invoice = await invoiceModel.findById(payment.invoiceId);
-  if (!invoice) {
+  if (outcome.kind === "missing_invoice") {
     logger.error(
       { reference: event.reference },
       "Invoice payment had no invoice",
     );
     return;
   }
+  if (outcome.kind !== "applied") return;
 
-  const now = new Date();
-  const claimToken = new Types.ObjectId().toString();
-  const claim = await paymentModel.findOneAndUpdate(
-    {
-      _id: payment._id,
-      status: "pending",
-      $or: [
-        { claimExpiresAt: { $exists: false } },
-        { claimExpiresAt: null },
-        { claimExpiresAt: { $lt: now } },
-      ],
-    },
-    {
-      $set: {
-        claimToken,
-        claimExpiresAt: new Date(now.getTime() + PAYMENT_CLAIM_MS),
-      },
-    },
-    { returnDocument: "after" },
-  );
-  // Another delivery already claimed (or finished) this payment.
-  if (!claim) return;
-
-  const allocation = await applyPaymentAllocation({
-    tenantId: invoice.tenantId,
-    invoice,
-    amountKobo: event.amount,
-    source: "paystack",
-  });
-
-  await paymentModel.updateOne(
-    { _id: payment._id, claimToken },
-    {
-      $set: {
-        status: "succeeded",
-        paidAt: event.paidAt,
-        channel: "paystack",
-        allocations: allocation.allocations,
-      },
-      $unset: { claimToken: 1, claimExpiresAt: 1 },
-    },
-  );
+  const { payment, invoice, allocation } = outcome;
+  for (const runId of allocation.reminderWorkflowRunIds) {
+    await cancelWorkflow(runId);
+  }
   await sendReceiptEmail(invoice, event.amount, event.paidAt);
   await notifyPayment(
     invoice,

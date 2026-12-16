@@ -1,3 +1,52 @@
+# Money transactions + multi-instance verification + test coverage (2026-12-16)
+
+## Goal
+Close the two architecture gaps from the backend review: atomic multi-document
+money writes (transactions) and proof that SSE fan-out is multi-instance safe,
+then raise coverage on the money paths.
+
+## Findings before building
+- `notification-stream.ts` already fans out through a MongoDB change stream on
+  `notifications`, so every API instance receives inserts (multi-instance safe).
+  Only `revokeTenantStreams` is instance-local and has no callers (dead export).
+- No app code used `withTransaction`/`startSession`. Local dev may run a
+  standalone mongod, so the helper must fall back when Mongo has no replica set.
+- Money flows that write more than one document:
+  1. Record manual/offline invoice payment: payment + invoice(s) + customer credit.
+  2. Paystack invoice webhook: payment claim/status + invoice(s) + customer credit.
+  3. Refund: payment `refundedKobo` claim + reopen invoices/credit.
+  4. Lost chargeback: payment dispute/status + reopen invoices/credit + tenant counters/suspension.
+  5. Subscription activation: payment + subscription upsert + user onboarded flag.
+
+## Plan
+- [x] Add `server/src/libs/transaction.ts`: `runInTransaction` + capability detection, standalone fallback, session options helper.
+- [x] `applyPaymentAllocation` accepts a session, re-reads invoices inside the transaction, returns reminder workflows to cancel after commit.
+- [x] Wrap record-payment and Paystack invoice-payment flows in transactions; keep email/notification/audit/workflow side effects after commit.
+- [x] Wrap refund, lost-chargeback, and subscription activation DB writes in transactions; side effects after commit.
+- [x] `reversePaymentAcrossInvoices` accepts a session and already-reversed offset for partial refunds; cache bump moved to callers after commit.
+- [x] SSE: remove dead `revokeTenantStreams`, document change-stream fan-out; add integration test proving a write from another connection reaches a subscriber.
+- [x] Add integration tests: transaction rollback/commit, payment recording + idempotency replay + surplus, webhook idempotency (concurrent), refunds, chargebacks (duplicate loss, suspension), subscription activation/renewal, notification stream.
+- [x] Update `server/package.json` test script; run typecheck + all tests against replica-set Mongo; clean test DBs.
+- [ ] PR, CI green, squash merge. Update memory/decisions and runbook if behavior/ops changed.
+
+## Verification
+- `cd server && npx tsc --noEmit -p src/tsconfig.json` — passes.
+- `TEST_MONGO_URI=<Atlas dev URI> npm test` — 152/152 pass, including 10 new
+  integration tests (transaction atomicity/retry, invoice payment recording and
+  webhook idempotency, refunds, chargebacks, subscription activation, notification
+  change stream). Email sending short-circuits in `NODE_ENV=test` so tests never
+  call Brevo.
+- Manual partial-refund audit uncovered and fixed an allocation-order bug:
+  repeated partial refunds now pass `alreadyReversedKobo` so each refund continues
+  through the payment's allocations instead of reopening the same invoice twice.
+- Behaviour note left unchanged: subscription renewal activation still does not
+  create the `subscription_payment` notification (the renewal payment is created
+  already `succeeded`, so the existing `paymentWasAlreadySucceeded` guard skips
+  it); flagged for the owner if renewal notices are wanted.
+- PR/CI/merge pending.
+
+---
+
 ﻿# Subscription-inactive state (plan ended)
 
 ## Goal

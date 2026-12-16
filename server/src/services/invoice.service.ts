@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import type { z } from "zod";
 import logger from "../config/logger.js";
 import { env } from "../config/keys.js";
@@ -37,7 +37,8 @@ import { deriveProductSummaries } from "./product.service.js";
 import { EmailService } from "./email.service.js";
 import { bumpListGeneration } from "../libs/cache.js";
 import { captureServerEvent } from "../config/analytics.js";
-import { cancelWorkflow, triggerWorkflow } from "../workflows/client.js";
+import { triggerWorkflow } from "../workflows/client.js";
+import { txOptions } from "../libs/transaction.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -878,26 +879,41 @@ export const applyPaymentAllocation = async ({
   invoice,
   amountKobo,
   source,
+  session = null,
 }: {
   tenantId: Types.ObjectId;
   invoice: IInvoice;
   amountKobo: number;
   source: "paystack" | "cash" | "manual";
+  session?: ClientSession | null;
 }): Promise<{
   allocatedKobo: number;
   surplusKobo: number;
   /** Which invoices were credited, so a chargeback can be reversed exactly. */
   allocations: PaymentAllocation[];
+  /** Reminder workflows to cancel after the transaction commits. */
+  reminderWorkflowRunIds: string[];
 }> => {
-  const openInvoices = invoice.customerId
+  // Read fresh inside the session: a retried transaction must allocate against
+  // the balances left by the previous attempt (or a concurrent payment), not a
+  // stale copy loaded before the transaction began.
+  const sourceInvoice = await invoiceModel
+    .findOne({ _id: invoice._id, tenantId })
+    .session(session ?? null);
+  if (!sourceInvoice) {
+    throw new Error("Invoice disappeared during payment allocation");
+  }
+
+  const openInvoices = sourceInvoice.customerId
     ? await invoiceModel
         .find({
           tenantId,
-          customerId: invoice.customerId,
+          customerId: sourceInvoice.customerId,
           status: { $in: OPEN_INVOICE_STATUSES },
         })
         .sort({ createdAt: 1, _id: 1 })
-    : [invoice];
+        .session(session ?? null)
+    : [sourceInvoice];
 
   const { allocations, surplusKobo } = allocatePaymentKobo(
     openInvoices.map((entry) => ({
@@ -917,6 +933,7 @@ export const applyPaymentAllocation = async ({
   const byId = new Map(
     openInvoices.map((entry) => [entry._id.toString(), entry]),
   );
+  const reminderWorkflowRunIds: string[] = [];
   for (const allocation of allocations) {
     const target = byId.get(allocation.id);
     if (!target) continue;
@@ -943,15 +960,18 @@ export const applyPaymentAllocation = async ({
         message: "Invoice fully paid",
         createdAt: eventTime,
       });
-      await cancelWorkflow(target.reminderWorkflowRunId);
+      if (target.reminderWorkflowRunId) {
+        reminderWorkflowRunIds.push(target.reminderWorkflowRunId);
+      }
     }
-    await target.save();
+    await target.save(txOptions(session));
   }
 
-  if (surplusKobo > 0 && invoice.customerId) {
+  if (surplusKobo > 0 && sourceInvoice.customerId) {
     await customerModel.updateOne(
-      { _id: invoice.customerId, tenantId },
+      { _id: sourceInvoice.customerId, tenantId },
       { $inc: { creditBalanceKobo: surplusKobo } },
+      txOptions(session),
     );
   }
 
@@ -965,6 +985,7 @@ export const applyPaymentAllocation = async ({
       invoiceId: allocation.id,
       amountKobo: allocation.amountKobo,
     })),
+    reminderWorkflowRunIds,
   };
 };
 

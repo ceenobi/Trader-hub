@@ -1,6 +1,17 @@
 import logger from "../config/logger.js";
 import notificationModel from "../models/notification.model.js";
 
+/**
+ * SSE fan-out for in-app notifications.
+ *
+ * Each API instance opens its own MongoDB change stream over `notifications`
+ * inserts and pushes a content-free event to the SSE clients connected to that
+ * instance. A change stream sees every insert regardless of which instance
+ * wrote it, so this already works across multiple API instances without a
+ * separate Redis pub/sub. Clients then refetch through the normal filtered,
+ * authenticated endpoints, so the stream carries no notification content.
+ */
+
 type Subscriber = {
   tenantId: string;
   send: (event: "notifications" | "revoked", data?: string) => void;
@@ -70,6 +81,7 @@ const scheduleReconnect = () => {
 
 /** Opens the single change stream this process needs for SSE fan-out. */
 export const startNotificationStream = (): void => {
+  stopping = false;
   if (changeStream || retryTimer) return;
   openChangeStream();
 };
@@ -98,9 +110,4 @@ export const subscribeToNotifications = (
   return () => {
     subscribers.delete(subscriber);
   };
-};
-
-/** Ends every stream for a tenant, e.g. when access is removed. */
-export const revokeTenantStreams = (tenantId: string): void => {
-  fanOut(tenantId, "revoked");
 };

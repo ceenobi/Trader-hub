@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { env } from "../config/keys.js";
 import logger from "../config/logger.js";
 import {
@@ -7,7 +7,9 @@ import {
   shouldSuspendOnlinePayments,
   suspensionWindowStart,
 } from "../libs/chargeback.js";
+import { bumpListGeneration } from "../libs/cache.js";
 import { formatNairaFromKobo } from "../libs/payment-metrics.js";
+import { runInTransaction, txOptions } from "../libs/transaction.js";
 import authUserModel from "../models/auth-user.model.js";
 import invoiceModel from "../models/invoice.model.js";
 import paymentModel, { type IPayment } from "../models/payment.model.js";
@@ -192,29 +194,39 @@ export const processChargebackEvent = async (
   };
 
   if (outcome === "lost") {
-    // Atomic hand-off: only the delivery that flips the dispute to lost may
-    // reverse the invoice, even if Paystack sends the same event twice.
-    const claimed = await paymentModel.findOneAndUpdate(
-      { _id: payment._id, "dispute.outcome": { $ne: "lost" } },
-      { $set: { dispute, status: "reversed" } },
-      { returnDocument: "after" },
-    );
-    if (!claimed) return;
+    // Atomic hand-off: the payment flip, invoice reversals and trader
+    // counters commit together. Only one delivery can flip the dispute.
+    const applied = await runInTransaction(async (session) => {
+      const claimed = await paymentModel.findOneAndUpdate(
+        { _id: payment._id, "dispute.outcome": { $ne: "lost" } },
+        { $set: { dispute, status: "reversed" } },
+        { ...txOptions(session), returnDocument: "after" },
+      );
+      if (!claimed) return null;
 
-    await reversePaymentAcrossInvoices({
-      payment: claimed,
-      amountKobo: availableKobo(dispute),
-      eventType: "dispute",
-      describe: (amount) =>
-        `Chargeback: ${formatNairaFromKobo(amount)} taken back by the customer's bank`,
-      now,
+      await reversePaymentAcrossInvoices({
+        payment: claimed,
+        amountKobo: availableKobo(dispute),
+        alreadyReversedKobo: claimed.refundedKobo ?? 0,
+        eventType: "dispute",
+        describe: (amount) =>
+          `Chargeback: ${formatNairaFromKobo(amount)} taken back by the customer's bank`,
+        now,
+        session,
+      });
+      const loss = await applyLossToTenant(claimed, now, session);
+      return { payment: claimed, loss };
     });
+    if (!applied) return;
+
+    // Invoice totals feed the product and report views.
+    await bumpListGeneration("products");
     await recordAudit({
-      tenantId: claimed.tenantId.toString(),
+      tenantId: applied.payment.tenantId.toString(),
       actorRole: "system",
       action: "payment_reversed",
       targetType: "payment",
-      targetId: claimed._id.toString(),
+      targetId: applied.payment._id.toString(),
       summary: `Chargeback lost: ${formatNairaFromKobo(availableKobo(dispute))} taken back by the customer's bank`,
       metadata: {
         amountKobo: availableKobo(dispute),
@@ -222,14 +234,33 @@ export const processChargebackEvent = async (
         outcome: "lost",
       },
     });
-    await applyLossToTenant(claimed, dispute, now);
+    if (applied.loss.suspend) {
+      const reason = `${applied.loss.lostInWindow} lost chargebacks in ${SUSPENSION_WINDOW_DAYS} days`;
+      await createNotification({
+        tenantId: applied.payment.tenantId,
+        audience: "owner",
+        type: "payments_suspended",
+        title: "Online payments paused",
+        message: `${reason}. Bank transfer still works on your invoices.`,
+        href: "/dashboard/settings/payment-methods",
+        dedupeKey: `payments_suspended:${now.toISOString().slice(0, 10)}`,
+      });
+    }
+    await announceResolved(
+      applied.payment,
+      dispute,
+      "lost",
+      applied.loss.suspend,
+    );
     return;
   }
 
-  await paymentModel.updateOne(
-    { _id: payment._id },
+  // A stale pending/won update must never walk a lost dispute back.
+  const updated = await paymentModel.updateOne(
+    { _id: payment._id, "dispute.outcome": { $ne: "lost" } },
     { $set: { dispute } },
   );
+  if (updated.matchedCount === 0) return;
 
   if (outcome === "won") {
     await announceResolved(payment, dispute, "won", false);
@@ -247,30 +278,36 @@ export const processChargebackEvent = async (
 
 /**
  * Counts the loss against the trader and pauses online payments when they keep
- * losing disputes. Bank transfer on their invoices is never turned off.
+ * losing disputes. Runs inside the lost-chargeback transaction; the owner
+ * notification and email are sent by the caller after the commit. Bank transfer
+ * on their invoices is never turned off.
  */
 const applyLossToTenant = async (
   payment: IPayment,
-  dispute: PaymentDispute,
   now: Date,
-): Promise<void> => {
+  session?: ClientSession | null,
+): Promise<{ suspend: boolean; lostInWindow: number }> => {
   const tenant = await tenantModel
     .findById(payment.tenantId)
     .select("paymentsSuspendedAt")
+    .session(session ?? null)
     .lean();
   const alreadySuspended = Boolean(tenant?.paymentsSuspendedAt);
 
-  const lostInWindow = await paymentModel.countDocuments({
-    tenantId: payment.tenantId,
-    "dispute.outcome": "lost",
-    "dispute.resolvedAt": { $gte: suspensionWindowStart(now) },
-  });
+  const lostInWindow = await paymentModel
+    .countDocuments({
+      tenantId: payment.tenantId,
+      "dispute.outcome": "lost",
+      "dispute.resolvedAt": { $gte: suspensionWindowStart(now) },
+    })
+    .session(session ?? null);
 
   const suspend = shouldSuspendOnlinePayments({ lostInWindow, alreadySuspended });
 
   await tenantModel.updateOne(
     { _id: payment.tenantId },
     { $inc: { lostChargebackCount: 1 } },
+    txOptions(session),
   );
 
   if (suspend) {
@@ -283,17 +320,9 @@ const applyLossToTenant = async (
           paymentsSuspendedReason: reason,
         },
       },
+      txOptions(session),
     );
-    await createNotification({
-      tenantId: payment.tenantId,
-      audience: "owner",
-      type: "payments_suspended",
-      title: "Online payments paused",
-      message: `${reason}. Bank transfer still works on your invoices.`,
-      href: "/dashboard/settings/payment-methods",
-      dedupeKey: `payments_suspended:${now.toISOString().slice(0, 10)}`,
-    });
   }
 
-  await announceResolved(payment, dispute, "lost", suspend);
+  return { suspend, lostInWindow };
 };

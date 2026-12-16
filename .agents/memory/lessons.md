@@ -3,6 +3,10 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Verify an architecture claim in the code before rebuilding (2026-12-16)
+
+- **Read the implementation behind a reported weakness before scoping a fix; if it is already handled, prove it with a test and correct the report.** A backend review called SSE notifications single-instance, but `notification-stream.ts` already fanned out through a MongoDB change stream, which is multi-instance safe; only an unused helper was local. Rebuilding it would have added a Redis pub/sub that was not needed. The fix became removing the dead helper and adding a cross-connection integration test.
+
 ## Uncommitted fixes are not on staging (2026-12-14)
 
 - **Before live-testing against a deployed environment, confirm the code under test is actually deployed.** A smoke run hit the subscription-inactive wall because the gate fix existed only in the working tree while staging ran `main`. Check `git status` against the deployed commit (Render deploy history) first; if the fix is local, deploy it deliberately or expect the old behaviour.

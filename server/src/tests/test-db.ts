@@ -23,9 +23,15 @@ export const connectTestDb = async (): Promise<{
   process.env.MONGO_URI = uri;
   process.env.DB_NAME = dbName;
   process.env.NODE_ENV = "test";
-  // Keep cache invalidation off any real Redis.
+  // Keep cache invalidation and workflow calls off the network in tests.
   process.env.UPSTASH_REDIS_REST_URL = "";
   process.env.UPSTASH_REDIS_REST_TOKEN = "";
+  process.env.QSTASH_DEV = "";
+  process.env.QSTASH_TOKEN = "";
+  process.env.POSTHOG_KEY = "";
+  // A dummy Brevo key, so a test that queues an email can never send a real
+  // one through a developer's .env credentials.
+  process.env.BREVO_API_KEY = "test-brevo-key";
 
   await mongoose.connect(uri, { dbName });
 

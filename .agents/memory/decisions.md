@@ -3,6 +3,27 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Money writes run in MongoDB transactions — 2026-12-16
+
+- **Context:** Payments, refunds, chargebacks and subscription activation each updated several
+  documents (payment, invoices, customer credit, tenant counters, subscription, user) with no
+  transaction. The claim lease protected against duplicate webhook deliveries but could not roll
+  back a half-applied payment after a crash or retry.
+- **Decision:** `server/src/libs/transaction.ts` provides `runInTransaction` and `txOptions`.
+  Record manual/offline payments, Paystack invoice webhooks, refunds, lost chargebacks and
+  subscription activation run their document writes inside one transaction; allocations read
+  fresh documents inside the session and return reminder workflow ids to cancel after commit.
+  Emails, notifications, audit rows, analytics, cache bumps and QStash calls run only after the
+  transaction commits. Subscription activation retries on duplicate-key races up to three times.
+  Partial refunds pass the already-reversed amount to `reversePaymentAcrossInvoices` so repeated
+  refunds consume allocations in order instead of reopening the same invoice twice.
+- **Consequences:** Production Atlas and CI (single-node replica set) get real atomicity; a local
+  standalone `mongod` falls back to running the work without transactions and logs one warning so
+  local dev keeps working. Any new multi-document money write must use this helper, read with the
+  session, and keep external side effects outside the callback (MongoDB may retry it on transient
+  conflicts). Integration tests cover commit, rollback, write-conflict retries, concurrent
+  idempotent payments/refunds/webhooks and cross-connection change streams.
+
 ## Trader payments settle via Paystack subaccounts — 2026-12-14
 
 - **Context:** Invoice payments were collected into Ownashop's own Paystack
@@ -278,6 +299,9 @@ See `.agents/memory/index.md` for the format and rules.
   expires. Preferring a rare double credit over permanently stuck payments is deliberate — a
   `processing` status would trade one for the other. Revisit if a transaction-capable deployment
   (replica set) is guaranteed.
+- **Update (2026-12-16):** Deployment is replica-set MongoDB (Atlas, CI). The claim, invoice
+  credits and success flip now run inside `runInTransaction`; the lease stays as a second guard
+  and is cleared in the same transaction. See the money-transactions entry above.
 - **Also:** `todayKobo`/`monthKobo` in the payments list summary moved to the Lagos helpers, so
   "today" means the same thing on every page and host timezone.
 
@@ -432,6 +456,11 @@ See `.agents/memory/index.md` for the format and rules.
 - **Consequences:** SSE requires a long-running host, so it rules serverless functions in or out
   for that feature. Events carry no business content by design. The stream re-checks the session
   and membership every 5 minutes so a removed member cannot keep receiving.
+- **Verified (2026-12-16):** The change-stream fan-out is already multi-instance safe: each API
+  process watches `notifications` and receives inserts written by any other instance. The only
+  instance-local piece was the unused `revokeTenantStreams` helper, which was removed. An
+  integration test writes from a separate MongoDB connection and asserts the local subscriber is
+  notified while another tenant's subscriber is not.
 
 ## Rate limits scale with the environment
 
