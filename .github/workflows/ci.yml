@@ -5,9 +5,11 @@ on:
     branches: [main, master]
   pull_request:
 
-# Read-only token: CI only needs to check out and build the code.
+# Read-only token: CI only needs to check out and build the code. The
+# pull-requests permission is for the temporary failure-log comment.
 permissions:
   contents: read
+  pull-requests: write
 
 # Superseded runs on the same branch are pointless; cancel them.
 concurrency:
@@ -43,23 +45,6 @@ jobs:
     steps:
       # Actions are pinned by commit SHA; Dependabot keeps them fresh.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Initiate the MongoDB replica set
-        # The container starts in uninitiated mode; elect a primary before the
-        # tests connect. `mongosh` ships inside the mongo image.
-        run: |
-          container="$(docker ps -q -f ancestor=mongo:7)"
-          docker exec "$container" mongosh --quiet --eval \
-            "rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]})"
-          for attempt in $(seq 1 30); do
-            if docker exec "$container" mongosh --quiet --eval \
-              "db.hello().isWritablePrimary" | grep -q true; then
-              echo "replica set is primary"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "replica set did not elect a primary" >&2
-          exit 1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -96,10 +81,49 @@ jobs:
           CLOUDINARY_API_KEY=test-cloudinary-key
           CLOUDINARY_SECRET_KEY=test-cloudinary-secret
           EOF
+      - name: Initiate the MongoDB replica set
+        # The mongo service starts uninitiated. Better Auth signs a user up
+        # inside a transaction (user + session together) and a standalone
+        # mongod refuses transactions, so the tests need this replica set
+        # elected as primary - the same deployment type as production (Atlas).
+        # Uses the `mongodb` driver already installed by npm ci above.
+        run: |
+          node --input-type=module -e "
+            import { MongoClient } from 'mongodb';
+            const client = new MongoClient('mongodb://127.0.0.1:27017/?directConnection=true');
+            await client.connect();
+            const admin = client.db('admin');
+            try {
+              await admin.command({ replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] } });
+            } catch (error) {
+              if (error.codeName !== 'AlreadyInitialized') throw error;
+            }
+            for (let attempt = 0; attempt < 30; attempt += 1) {
+              const hello = await admin.command({ hello: 1 });
+              if (hello.isWritablePrimary) {
+                console.log('replica set is primary');
+                await client.close();
+                process.exit(0);
+              }
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            console.error('replica set did not elect a primary');
+            process.exit(1);
+          "
       - name: Test
         env:
           TEST_MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
-        run: npm test
+        run: npm test 2>&1 | tee test-output.log; exit ${PIPESTATUS[0]}
+      - name: Post the log to the pull request on failure
+        # Temporary debugging aid while CI output is hard to reach; the PR
+        # comment makes a failure readable from the agent session.
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f test-output.log ] || echo "no test output captured" > test-output.log
+          { echo 'CI failed. Last 120 lines:'; echo '```'; tail -n 120 test-output.log; echo '```'; } > failure.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file failure.md
 
   client:
     name: Client (lint + build)
