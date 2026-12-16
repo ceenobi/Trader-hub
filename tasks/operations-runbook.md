@@ -81,6 +81,10 @@ API tracing is on (added 2026-12-16, project `node-express-ownashop`). Every
 request is traced locally; **10%** are traced in production.
 `SENTRY_TRACES_SAMPLE_RATE` (0-1) overrides that for any environment.
 
+Verified on staging 2026-12-16: 40 requests to `/v1/subscriptions/plans`
+produced 5 route-named traces, matching the 10% rate. Locally, `sentry trace
+list cobi-mbachu/node-express-ownashop` shows route-named transactions.
+
 - Transactions are named by route (`GET /v1/products`), so Sentry groups
   performance by endpoint. Unmatched URLs show only the method, not the path.
 - Sentry must initialise **before** Express is imported - the Express
