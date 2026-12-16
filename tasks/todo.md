@@ -39,10 +39,14 @@ then raise coverage on the money paths.
 - Manual partial-refund audit uncovered and fixed an allocation-order bug:
   repeated partial refunds now pass `alreadyReversedKobo` so each refund continues
   through the payment's allocations instead of reopening the same invoice twice.
-- Behaviour note left unchanged: subscription renewal activation still does not
-  create the `subscription_payment` notification (the renewal payment is created
-  already `succeeded`, so the existing `paymentWasAlreadySucceeded` guard skips
-  it); flagged for the owner if renewal notices are wanted.
+- Renewal notifications fixed (2026-12-16): subscription renewal activation now
+  creates the `subscription_payment` owner notification like first activation.
+  The payment row is still created already `succeeded`, but the outcome
+  distinguishes "created by this renewal event" from "already succeeded on
+  replay", so concurrent/replayed renewal webhooks notify exactly once (deduped
+  by payment reference) while renewal analytics still does not emit
+  `subscription_started`. Covered by the subscription activation integration
+  test; full suite 152/152 pass.
 - PR/CI/merge pending.
 
 ---

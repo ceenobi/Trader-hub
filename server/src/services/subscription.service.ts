@@ -666,6 +666,7 @@ type ActivationOutcome =
       kind: "activated";
       payment: ISubscriptionPayment;
       wasAlreadySucceeded: boolean;
+      notifyPayment: boolean;
       workflowsToCancel: string[];
     };
 
@@ -684,6 +685,10 @@ const activateFromSuccessfulPayment = async (
       .findOne({ reference: event.reference })
       .session(session ?? null);
 
+    // A renewal arrives without a local checkout row, so this event creates
+    // the payment already `succeeded`. It still needs the payment notification
+    // exactly once, unlike a replay that finds the row already succeeded.
+    let createdRenewalPayment = false;
     if (!payment && event.subscriptionCode) {
       const subscription = await subscriptionModel
         .findOne({
@@ -725,6 +730,7 @@ const activateFromSuccessfulPayment = async (
         ],
         txOptions(session),
       );
+      createdRenewalPayment = true;
     }
 
     if (!payment) return { kind: "noop" };
@@ -828,6 +834,7 @@ const activateFromSuccessfulPayment = async (
       kind: "activated",
       payment,
       wasAlreadySucceeded: paymentWasAlreadySucceeded,
+      notifyPayment: createdRenewalPayment || !paymentWasAlreadySucceeded,
       workflowsToCancel,
     };
   };
@@ -870,7 +877,8 @@ const activateFromSuccessfulPayment = async (
   }
   if (outcome.kind !== "activated") return;
 
-  const { payment, wasAlreadySucceeded, workflowsToCancel } = outcome;
+  const { payment, wasAlreadySucceeded, notifyPayment, workflowsToCancel } =
+    outcome;
   for (const runId of workflowsToCancel) {
     await cancelWorkflow(runId);
   }
@@ -884,6 +892,8 @@ const activateFromSuccessfulPayment = async (
         amount: payment.amount,
       },
     );
+  }
+  if (notifyPayment) {
     await createNotification({
       tenantId: payment.tenant,
       type: "subscription_payment",
