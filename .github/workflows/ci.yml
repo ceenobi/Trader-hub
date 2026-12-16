@@ -21,12 +21,18 @@ jobs:
     timeout-minutes: 15
     services:
       # Disposable MongoDB for the integration tests (deletion, payment
-      # reversal). They skip when TEST_MONGO_URI is absent.
+      # reversal, audit). They skip when TEST_MONGO_URI is absent.
+      #
+      # Started as a single-node replica set: Better Auth runs a sign-up as a
+      # transaction (user + session together), and a standalone mongod refuses
+      # transactions. Production is a replica set (Atlas), so CI matches it
+      # instead of passing only the tests that never touch Better Auth's API.
       mongo:
         image: mongo:7
         ports:
           - 27017:27017
         options: >-
+          --replSet rs0
           --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
           --health-interval 10s
           --health-timeout 5s
@@ -37,6 +43,23 @@ jobs:
     steps:
       # Actions are pinned by commit SHA; Dependabot keeps them fresh.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initiate the MongoDB replica set
+        # The container starts in uninitiated mode; elect a primary before the
+        # tests connect. `mongosh` ships inside the mongo image.
+        run: |
+          container="$(docker ps -q -f ancestor=mongo:7)"
+          docker exec "$container" mongosh --quiet --eval \
+            "rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]})"
+          for attempt in $(seq 1 30); do
+            if docker exec "$container" mongosh --quiet --eval \
+              "db.hello().isWritablePrimary" | grep -q true; then
+              echo "replica set is primary"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "replica set did not elect a primary" >&2
+          exit 1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -75,7 +98,7 @@ jobs:
           EOF
       - name: Test
         env:
-          TEST_MONGO_URI: mongodb://127.0.0.1:27017
+          TEST_MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
         run: npm test
 
   client:

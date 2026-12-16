@@ -77,9 +77,13 @@ test("sign-in, failed sign-in and sign-out each leave exactly one audit row", as
 
     // Sign-out deletes the session before the after hook runs; the actor has to
     // have been captured in the before hook or the row is anonymous.
-    const cookie = signIn.headers.get("set-cookie") ?? "";
+    // getSetCookie, not get("set-cookie"): a sign-in sets several cookies and
+    // the joined header differs between Node versions.
+    const cookie = signIn.headers
+      .getSetCookie()
+      .find((entry) => entry.includes("session_token"));
+    assert.ok(cookie, "sign-in should set a session cookie");
     const token = cookie.split(";")[0];
-    assert.ok(token, "sign-in should set a session cookie");
 
     await auth.api.signOut({
       headers: new Headers({ cookie: token }),
