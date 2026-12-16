@@ -192,6 +192,26 @@ retention. Confirmed by the owner 2026-12-16.
    - account deletion now removes the tenant's rows; account export includes them
 2. **Coverage** - auth hook + access/catalogue/money/settings call sites, with a
    test that a role change and a price change both produce exactly one row.
+   **Done so far:**
+   - auth events through Better Auth's `before`/`after` hooks
+     (`config/auth-audit.ts`): signup, sign-in, failed sign-in, sign-out,
+     password reset requested/completed, email verified, 2FA on/off, session
+     revoked. A sign-in is only recorded when a new session exists, so a
+     two-factor redirect is not mistaken for a completed login; a failed attempt
+     stores IP and user agent but never the address that was typed.
+   - team access: invite sent, invite accepted, role changed (with the previous
+     role), member removed, account closed.
+   - settings: location opened/archived/restored/settings changed, payout account
+     saved or removed (never the account number), business profile changed.
+   - verified by `tests/audit-auth.integration.test.ts` (drives the real Better
+     Auth endpoints) and `tests/audit-team.integration.test.ts` (exactly one row
+     per action).
+   - **Still to do:** catalogue (product create/update with price and cost
+     diffs, archive/restore, customer create/update/delete) and money (invoice
+     issued/voided, payment recorded, payment reversed, refund recorded). These
+     need actor ids threaded into services that currently receive only a tenant,
+     and a price/cost diff built from the before/after snapshots that
+     `updateProductService` already loads.
 3. **Admin** - log `GET /v1/auth/users`, add `GET /v1/admin/audit`, log the read.
 4. **UI** - settings page, filters, empty/error states, mobile check.
 5. **Docs and legal** - DPA, Privacy, export, runbook, `tasks/beta-readiness.md`.

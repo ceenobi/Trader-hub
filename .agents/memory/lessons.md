@@ -383,3 +383,19 @@ user *can* do; the database disappears once the last collection goes. Rule of
 thumb: a cleanup that catches and discards its own error must be proven on the
 real target, not just locally where permissions differ. Check
 `listDatabases` after a run before trusting a "skipped" integration test.
+
+## GitHub Actions service `options` are docker flags (2026-12-16)
+
+`services.mongo.options: --replSet rs0` failed with `unknown flag: --replSet`:
+the runner passes options to `docker create`, not to the container's process. To
+give mongod an argument, start it in a step instead:
+`docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0`.
+
+Also: Better Auth wraps sign-up and session creation in a transaction, which a
+standalone mongod refuses. Any test that drives `auth.api.*` needs a replica set
+(CI now starts one; production is Atlas, which is one). Existing integration
+tests never hit this because they only touched models and the raw driver.
+
+And when a CI job fails before checkout, no later step runs - so a
+failure-comment step posts nothing. Job logs are readable through the GitHub
+API with the repo's stored git credential, which beats guessing.

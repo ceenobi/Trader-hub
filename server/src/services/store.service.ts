@@ -9,6 +9,7 @@ import type {
   updateStoreSchema,
 } from "../libs/validations.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import { recordAudit } from "./audit.service.js";
 import { bumpListGeneration } from "../libs/cache.js";
 import { DEFAULT_LEAD_TIME_DAYS } from "../types/store.js";
 
@@ -179,6 +180,14 @@ export const setStoreArchivedService = async (
     type: archived ? "archive" : "restore",
     message: `${store.store.location} was ${archived ? "archived" : "restored"}`,
   });
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: archived ? "store_archived" : "store_restored",
+    targetType: "store",
+    targetId: storeId,
+    summary: `${store.store.location} ${archived ? "archived" : "restored"}`,
+  });
   await bumpListGeneration("stores");
 
   return { success: true, store };
@@ -229,6 +238,18 @@ export const createStoreService = async (
   }
 
   await bumpListGeneration("stores");
+
+  await recordAudit({
+    tenantId,
+    actorId: ownerId,
+    actorRole,
+    action: "store_created",
+    targetType: "store",
+    targetId: store._id.toString(),
+    summary: `${store.store.location} opened`,
+    metadata: { default: Boolean(store.isDefault) },
+  });
+
   return store;
 };
 
@@ -294,6 +315,19 @@ export const updateStoreService = async (
       actorId,
       type: "location_update",
       message: `Restock lead time for ${store.store.location} changed from ${previous.leadTimeDays ?? DEFAULT_LEAD_TIME_DAYS} to ${input.leadTimeDays} day${input.leadTimeDays === 1 ? "" : "s"}`,
+    });
+  }
+
+  const changedFields = Object.keys(input);
+  if (changedFields.length > 0) {
+    await recordAudit({
+      tenantId,
+      actorId,
+      action: "store_settings_changed",
+      targetType: "store",
+      targetId: storeId,
+      summary: `Updated ${store.store.location} settings (${changedFields.join(", ")})`,
+      metadata: { fields: changedFields.join(", ") },
     });
   }
 

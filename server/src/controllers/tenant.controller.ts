@@ -243,6 +243,7 @@ export const setPayoutAccountController = tryCatchFn(
     const result = await setPayoutAccountService(
       context.tenant.id,
       req.body,
+      context.userId,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -262,7 +263,11 @@ export const clearPayoutAccountController = tryCatchFn(
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
 
-    const result = await setPayoutAccountService(context.tenant.id, null);
+    const result = await setPayoutAccountService(
+      context.tenant.id,
+      null,
+      context.userId,
+    );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }

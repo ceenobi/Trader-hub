@@ -11,6 +11,7 @@ import type { InvitableTenantRole, TenantRole } from "../types/tenant.js";
 import type { UserRole } from "../types/auth.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
+import { recordAudit } from "./audit.service.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -217,6 +218,17 @@ export const createTenantInviteService = async ({
     { tenantId, inviteId: invite._id, role, resent },
     "Tenant invitation sent",
   );
+
+  await recordAudit({
+    tenantId,
+    actorId: invitedById,
+    actorRole,
+    action: "member_invited",
+    targetType: "invitation",
+    targetId: invite._id.toString(),
+    summary: `${resent ? "Re-sent" : "Sent"} an invitation to ${normalizedEmail} as ${role}`,
+    metadata: { role, resent },
+  });
 
   return {
     success: true,
@@ -446,6 +458,15 @@ export const acceptTenantInviteService = async ({
           message: "This invitation has already been used.",
         };
       }
+      await recordAudit({
+        tenantId: invite.organizationId.toString(),
+        actorId: userId,
+        action: "invite_accepted",
+        targetType: "invitation",
+        targetId: invite._id.toString(),
+        summary: "Opened an invitation they had already accepted",
+        metadata: { role: invite.role, alreadyMember: true },
+      });
       return {
         success: true,
         requiresLogin: true,
@@ -494,6 +515,16 @@ export const acceptTenantInviteService = async ({
       { tenantId: invite.organizationId, userId },
       "Existing user joined tenant",
     );
+    await recordAudit({
+      tenantId: invite.organizationId.toString(),
+      actorId: userId,
+      actorRole: invite.role as TenantRole,
+      action: "invite_accepted",
+      targetType: "invitation",
+      targetId: invite._id.toString(),
+      summary: `Joined the team as ${invite.role}`,
+      metadata: { role: invite.role },
+    });
     await createNotification({
       tenantId: invite.organizationId,
       type: "member_joined",
@@ -569,6 +600,16 @@ export const acceptTenantInviteService = async ({
     { tenantId: invite.organizationId, userId },
     "Invited user account created",
   );
+  await recordAudit({
+    tenantId: invite.organizationId.toString(),
+    actorId: userId,
+    actorRole: invite.role as TenantRole,
+    action: "invite_accepted",
+    targetType: "invitation",
+    targetId: invite._id.toString(),
+    summary: `Created an account and joined as ${invite.role}`,
+    metadata: { role: invite.role },
+  });
   await createNotification({
     tenantId: invite.organizationId,
     type: "member_joined",
