@@ -101,8 +101,6 @@ production. Filter by environment in Sentry before believing a spike.
 - **Client source maps** upload during the Vercel build through
   `@sentry/bundler-plugins`; hidden source maps are generated, uploaded, then
   deleted from the build output so the public site never serves them.
-  Verified 2026-12-16 with a local build: "Successfully uploaded source maps",
-  and the release appeared in Sentry with its commits attached.
 - **Server** runs TypeScript through `tsx`, so stack traces already name `.ts`
   files and line numbers; no build step or upload is involved, and Sentry reads
   the source for context from the files on the instance.
@@ -110,6 +108,20 @@ production. Filter by environment in Sentry before believing a spike.
   `index-BzFQp8Iu.js:1:20481`. Check the Vercel build log for
   `[sentry-vite-plugin]` and confirm `SENTRY_AUTH_TOKEN` is set. Then resend
   the release's artifacts by rebuilding that commit with the token.
+
+Verified 2026-12-16, first deploy after setup (commit `34e6b37`):
+
+| Check | Evidence |
+| --- | --- |
+| Staging tagged `staging` | 103 spans, release `34e6b37…` |
+| Production tagged `production` | 65 spans, release `34e6b37…` |
+| Local runs tagged `development` | traces with no release |
+| Upload ran in the Vercel build | release `34e6b37…` appeared in `react-ownashop` at build time, and the deployed bundle carries a `sentry-dbid-` debug ID |
+| Maps not public | `GET /assets/index-*.js.map` returns 403 |
+
+A minified stack trace only appears once a real client error arrives, so the
+first error after a deploy is the final check: open it and confirm the frame
+names a source file (`src/...`) rather than `index-<hash>.js:1:12345`.
 
 ### Tracing
 
