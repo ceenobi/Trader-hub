@@ -448,7 +448,7 @@ export const acceptTenantInviteService = async ({
     const membership = await memberModel.findOne({ userId }).lean();
     const alreadyMember =
       membership?.status === "active" &&
-      membership.organizationId === invite.organizationId;
+      membership.organizationId.toString() === invite.organizationId.toString();
 
     if (alreadyMember) {
       if (!(await claimInvite(invite._id))) {
