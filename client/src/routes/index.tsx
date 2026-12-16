@@ -644,6 +644,20 @@ const routes: RouteObject[] = [
         },
       },
       {
+        path: "status",
+        handle: {
+          seo: {
+            title: "Service status",
+            description:
+              "Live status of the Ownashop API and database, checked from your browser.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("@/routes/status");
+          return { Component };
+        },
+      },
+      {
         path: "privacy",
         handle: {
           seo: {
