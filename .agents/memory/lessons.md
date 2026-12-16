@@ -367,3 +367,19 @@ Rule: in any `authDb.collection(...)` filter, use `idVariants(id)` from
 `server/src/libs/object-id.ts`, never a bare string. Mongoose models cast, the
 raw driver does not. And verify deletion on staging with a real account before
 claiming it works - the typechecker cannot see an empty match.
+
+## Integration tests silently leaked a database per run (2026-12-16)
+
+The dev Atlas cluster hit `cannot create a new collection -- already using 500
+collections of 500`, which failed the account-deletion test for reasons that had
+nothing to do with the code under test. Cause: `server/src/tests/test-db.ts`
+cleaned up with `mongoose.connection.dropDatabase().catch(() => undefined)`, and
+an Atlas application user is **not** allowed to run `dropDatabase`. The rejection
+was swallowed, so every run left ~20 collections behind until the cluster was
+full - 20 leaked `ownashop_test_*` databases, 276 collections.
+
+Fix: drop each collection (`listCollections` + `dropCollection`), which the same
+user *can* do; the database disappears once the last collection goes. Rule of
+thumb: a cleanup that catches and discards its own error must be proven on the
+real target, not just locally where permissions differ. Check
+`listDatabases` after a run before trusting a "skipped" integration test.
