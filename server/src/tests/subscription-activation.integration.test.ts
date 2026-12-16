@@ -193,6 +193,7 @@ test("subscription activation commits payment, subscription and onboarding toget
       processProviderPaymentEvent(renewalEvent, paystackProvider),
       processProviderPaymentEvent(renewalEvent, paystackProvider),
     ]);
+    await processProviderPaymentEvent(renewalEvent, paystackProvider);
 
     const renewal = await subscriptionPaymentModel
       .findOne({ reference: renewalReference })
@@ -218,16 +219,24 @@ test("subscription activation commits payment, subscription and onboarding toget
       renewed?.currentPeriodEnd?.toISOString(),
       "2026-03-25T10:00:00.000Z",
     );
-    // Renewal activation updates the subscription period and keeps one row,
-    // while the existing activation path only notifies on the first payment
-    // (renewal webhooks already arrive with a succeeded payment row shape).
+    // Renewal activation notifies the owner once (despite concurrent deliveries
+    // and the replay above), alongside the earlier activation notification.
     assert.equal(
       await notificationModel.countDocuments({
         tenantId: tenant._id,
         type: "subscription_payment",
       }),
-      1,
+      2,
     );
+    const renewalNotice = await notificationModel
+      .findOne({
+        tenantId: tenant._id,
+        dedupeKey: `subscription_payment:${renewalReference}`,
+      })
+      .lean();
+    assert.ok(renewalNotice);
+    assert.equal(renewalNotice.audience, "owner");
+    assert.equal(renewalNotice.message, "NGN 5,000.00 · Monthly");
 
     // A renewal with the wrong amount is rejected without creating a payment.
     const badRenewalReference = `SUB-${new Types.ObjectId().toString()}`;
@@ -261,7 +270,7 @@ test("subscription activation commits payment, subscription and onboarding toget
         tenantId: tenant._id,
         type: "subscription_payment",
       }),
-      1,
+      2,
     );
   } finally {
     await db.close();

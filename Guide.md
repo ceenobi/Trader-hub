@@ -934,6 +934,10 @@ Payment activation:
   `willRenew` is false), `currentPeriodEnd` is advanced with `$max`, provider codes are stored,
   and the payer's `isOnboarded = true` (the payment initiator, falling back to the tenant
   owner). Renewals are matched by provider subscription code and credited to the tenant.
+- Every newly recorded successful payment (first activation or a renewal created by the
+  webhook) creates one owner `subscription_payment` notification, deduplicated by payment
+  reference, so concurrent/replayed deliveries cannot notify twice. Renewals do not emit the
+  `subscription_started` analytics event.
 
 Billing-period calculation (`src/libs/billing-period.ts`): prefer the provider's
 `next_payment_date` when it follows the charge; otherwise add the plan's months to the later of
