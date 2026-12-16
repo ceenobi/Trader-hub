@@ -239,6 +239,11 @@ described in [PRD.md](./PRD.md).
   recording with idempotency and concurrent replays, Paystack invoice webhooks, partial and
   concurrent refunds, chargeback reversal/suspension, subscription activation and renewals,
   notification change-stream fan-out, account deletion, payment reversal, and audit logging.
+  HTTP integration tests drive the real Express app on an ephemeral port for every route
+  family (auth, tenant, inventory, sales, payments, reports, subscriptions, webhooks,
+  cron gates), and service-level tests cover sales velocity, product and location
+  performance, profit reports and CSV export, notification feed/preferences, stock
+  adjustments and stocktake, team invitations, and payment listing/receipts.
   Unit tests cover subscription plans, billing periods, webhook signatures, retry rules,
   product validation, and trial dates. CI runs typecheck/tests and lint/build on every push and
   PR; integration tests run serially against its replica-set Mongo service. Live
@@ -248,8 +253,11 @@ described in [PRD.md](./PRD.md).
 ## Verification
 
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes.
-- Server tests: `TEST_MONGO_URI=<replica-set-uri> npm test` — 152/152 pass
-  (integration tests skip without `TEST_MONGO_URI`).
+- Server tests: `TEST_MONGO_URI=<replica-set-uri> npm test` — 188/188 pass
+  (integration tests skip without `TEST_MONGO_URI`). Runs serially in CI in
+  about 4 minutes. Coverage (`npx c8 --all npm test`) is 82.89% of statements
+  and lines, 77.22% of functions, 69.64% of branches over every server source
+  file.
 - Client build/type-check: `npm run build` — passes.
 - Client lint: `npm run lint` — passes (0 errors, 2 known react-hook-form warnings).
 - Before deploying to an existing database, run `npm run migrate:tenants` and

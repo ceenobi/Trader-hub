@@ -422,3 +422,21 @@ previous (already merged) branch, so `git checkout main` failed with "local
 changes would be overwritten" and every step after that in the same command was
 skipped silently (the commit and push never ran, and the log printed the old
 commit). After merging a PR: `git checkout main && git pull` FIRST, then edit.
+
+## `.partial()` does not remove `.default()` (2026-12-16)
+
+An update schema derived from a create schema with `createXSchema.partial()` still
+applies each field's `.default()` to omitted keys (verified on Zod 4:
+`createCustomerSchema.partial().parse({})` returns `{ priceProfile: "retail" }`).
+The service then writes that default over the stored value, so a PATCH that never
+mentioned `priceProfile` silently reset it. Rule: for every defaulted field, the
+update schema must override it with a plain `.optional()` (or build the update
+schema separately), and a test should assert that omitted fields are unchanged.
+
+## Compare Mongoose ObjectIds as strings (2026-12-16)
+
+`membership.organizationId === invite.organizationId` is always false: the two are
+separate `ObjectId` instances even when they hold the same 24-hex id. Invite
+acceptance therefore never noticed an existing member and fell through to the
+signup/join path. Rule: `.toString()` (or `ObjectId.equals`) both sides. The bug
+hid for months because every test used a fresh user with no membership.

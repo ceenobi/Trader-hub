@@ -1,3 +1,47 @@
+# Test coverage completion (2026-12-16)
+
+## Goal
+Finish the coverage audit: raise automated coverage across server and client so
+every money path, route family, and shared lib has a test, without changing
+product behavior (except bugs the tests exposed).
+
+## Changes
+- Server HTTP harness `src/tests/http-harness.ts`: real Express app on an ephemeral
+  port, `request`/`withServer` helpers, real Better Auth `createTestActor`,
+  `moveActorToTenant` (also updates the Better Auth session's activeOrganizationId).
+- `src/tests/http-core.integration.test.ts` and `http-flows.integration.test.ts`:
+  every route family end to end (health, auth/sessions/2FA, cron gates, webhooks,
+  404s; tenant/team/invites, stores, products, customers, invoices, payments,
+  reports, subscriptions).
+- `src/tests/service-coverage.integration.test.ts`: sales velocity + run-out,
+  product/location performance, profit report + CSV export, notification feed
+  (dedupe/audience/read/dismiss/preferences), state-derived notifications,
+  location activity, stock adjustments + stocktake (incl. variants), invitations
+  (roles, resend, list, revoke, lookup, accept branches), payment list/summary/
+  detail/receipt (incl. orphan payment fallbacks).
+- `src/libs/misc-libs.test.ts`: billing periods, notification types, slugs,
+  Paystack webhook signature, subscription access gate, OTP/token helpers,
+  tryCatchFn, response helpers, auth cookie forwarding, compression/helmet options.
+- Client: 13 new Vitest files under `src/lib/` plus
+  `src/features/products/variants.test.ts` (utils, status, offline payments,
+  run-out, notifications, legal, marketing, validations, constants, theme, api,
+  analytics, variants).
+- Bug fixes found while writing the tests:
+  - `updateCustomerSchema` reset `priceProfile` to `retail` on any PATCH that
+    omitted it; it is now an optional field.
+  - `acceptTenantInviteService` compared a Mongoose ObjectId with a string, so
+    "already a member" was never detected; both sides are now stringified.
+
+## Verification
+- Server typecheck: `npx tsc --noEmit -p src/tsconfig.json` — clean.
+- Server full suite: `TEST_MONGO_URI=... npm test -- --test-concurrency=1` — 188/188
+  pass in ~4 minutes (CI timeout is 15).
+- Server coverage (`npx c8 --all npm test`): statements/lines 82.89%,
+  functions 77.22%, branches 69.64% (baseline 38.68% / 39.13% / 70.05%).
+- Client: `npm test` 63/63 pass across 15 files, `npm run lint` 0 errors,
+  `npm run build` passes.
+- PR/CI/merge pending.
+
 # Low-stock email location names and Ownashop email branding (2026-12-16)
 
 ## Goal

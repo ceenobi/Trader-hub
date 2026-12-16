@@ -213,6 +213,7 @@ export const createCustomerSchema = z.strictObject({
 });
 
 export const updateCustomerSchema = createCustomerSchema
+  .extend({ priceProfile: z.enum(CUSTOMER_PRICE_PROFILES).optional() })
   .partial()
   .extend({ isActive: z.boolean().optional() })
   .refine((body) => Object.keys(body).length > 0, {
