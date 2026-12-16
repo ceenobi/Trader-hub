@@ -48,7 +48,7 @@ const baseLayout = (
             </tr>
             <tr>
               <td style="padding:28px 40px;border-bottom:1px solid #edf0f4;">
-                <span style="font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.5px;color:#15243a;">Oja<span style="color:#1769e0;">Hub</span></span>
+                <span style="font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.5px;color:#15243a;">Ownashop</span>
               </td>
             </tr>
             <tr>
