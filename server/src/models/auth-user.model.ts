@@ -25,7 +25,13 @@ export interface IAuthUser extends Document {
 const AuthUserSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, trim: true },
+    // Not `unique: true`: Better Auth owns this collection and already has a
+    // unique index on email (`user_email_uidx`). Declaring it again made
+    // Mongoose build a second index named `email_1` in the background, which
+    // failed with "Index already exists with a different name" - and while it
+    // was building, it could lock the collection against Better Auth's
+    // sign-up transaction (an intermittent LockTimeout in CI).
+    email: { type: String, required: true, trim: true },
     emailVerified: { type: Boolean, default: false },
     image: String,
     phone: { type: String, trim: true },
