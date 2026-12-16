@@ -520,6 +520,21 @@ const routes: RouteObject[] = [
                   return { Component: Component };
                 },
               },
+              {
+                path: "audit",
+                handle: {
+                  seo: {
+                    title: "Activity log",
+                    description:
+                      "Who did what in your business: team changes, price edits, invoices, payments, and sign-ins.",
+                  },
+                },
+                lazy: async () => {
+                  const { default: Component } =
+                    await import("./dashboard/settings/audit");
+                  return { Component: Component };
+                },
+              },
             ],
           },
           {
