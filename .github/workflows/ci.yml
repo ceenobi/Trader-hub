@@ -5,11 +5,9 @@ on:
     branches: [main, master]
   pull_request:
 
-# Read-only token: CI only needs to check out and build the code. The
-# pull-requests permission is for the temporary failure-log comment.
+# Read-only token: CI only needs to check out and build the code.
 permissions:
   contents: read
-  pull-requests: write
 
 # Superseded runs on the same branch are pointless; cancel them.
 concurrency:
@@ -105,17 +103,7 @@ jobs:
       - name: Test
         env:
           TEST_MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
-        run: npm test 2>&1 | tee test-output.log; exit ${PIPESTATUS[0]}
-      - name: Post the log to the pull request on failure
-        # Temporary debugging aid while CI output is hard to reach; the PR
-        # comment makes a failure readable from the agent session.
-        if: failure() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          [ -f test-output.log ] || echo "no test output captured" > test-output.log
-          { echo 'CI failed. Last 120 lines:'; echo '```'; tail -n 120 test-output.log; echo '```'; } > failure.md
-          gh pr comment "${{ github.event.pull_request.number }}" --body-file failure.md
+        run: npm test
 
   client:
     name: Client (lint + build)
