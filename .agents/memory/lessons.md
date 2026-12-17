@@ -490,3 +490,6 @@ hid for months because every test used a fresh user with no membership.
   rendered text accordingly.
 - Backticks inside a double-quoted `node -e "..."` shell argument are command substitutions; use
   a single-quoted heredoc for scripts that contain markdown code spans.
+- A "data fails to load" report after adding a query param is often a stale dev API: this nodemon
+  did not restart on file changes, so the old strict Zod schema rejected the new param with 400.
+  Check the running process uptime (`/health`) before debugging the new code.
