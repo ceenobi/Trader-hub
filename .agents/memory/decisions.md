@@ -675,3 +675,9 @@ See `.agents/memory/index.md` for the format and rules.
   a verified owner with a seeded trial subscription (so gated writes stay open), one store,
   product, customer, invoice with a part payment, and writes `client/.e2e-seed.json` (gitignored).
   CI job `Client (e2e smoke)` runs it against a disposable Mongo replica set and the real API.
+- **Products list location scope:** `/dashboard/products` opens filtered to the
+  main (default) location. The page keeps `storeId` as `null` until the trader
+  picks a location, derives the effective id from the default store, and lets
+  "All locations" set an explicit empty value that is never overridden. The
+  list query waits for the store list (`useProducts(params, { enabled })`) so
+  the first request already carries the location.
