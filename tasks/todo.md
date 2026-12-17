@@ -600,3 +600,9 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
       set, API on 3800, Playwright chromium).
 - [x] Verify locally (5/5 specs pass), clean the seeded tenant, update docs.
 - [x] Invoice creation through the form added to the smoke; the offline queue only covers recording payments, so invoice creation stays a UI spec.
+
+# Offline payment replay e2e (2026-12-17)
+
+- [x] Queue a cash payment while offline, go online, assert the queue drains and
+      the payment appears exactly once on the invoice (npx playwright test 7/7).
+- [ ] Open and merge the PR.
