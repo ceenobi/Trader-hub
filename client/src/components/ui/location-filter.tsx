@@ -17,7 +17,6 @@ export default function LocationFilter({
   isPending = false,
   value,
   onChange,
-  hideLabel = false,
 }: {
   stores: StoreSummary[];
   isError?: boolean;
@@ -25,10 +24,8 @@ export default function LocationFilter({
   /** Store id, or "" for all locations. */
   value: string;
   onChange: (storeId: string) => void;
-  /** Renders only the select, without the visible label. */
-  hideLabel?: boolean;
 }) {
-  const select = (
+  return (
     <Select
       disabled={isPending || isError}
       onValueChange={(next) =>
@@ -58,13 +55,5 @@ export default function LocationFilter({
         ))}
       </SelectContent>
     </Select>
-  );
-
-  if (hideLabel) return select;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-caption font-medium text-ink-500">Location</span>
-      {select}
-    </div>
   );
 }

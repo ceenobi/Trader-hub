@@ -215,7 +215,6 @@ export default function Transfers() {
           )}
           {stores.length > 0 && (
             <LocationFilter
-              hideLabel
               isError={storesQuery.isError}
               isPending={storesQuery.isPending}
               onChange={setStoreFilter}
