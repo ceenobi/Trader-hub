@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { queryClient } from "@/lib/utils";
@@ -24,6 +25,20 @@ export const getStoresQuery = (archived = false) =>
   });
 
 export const useStores = (archived = false) => useQuery(getStoresQuery(archived));
+
+/**
+ * The store lists open on: the main (default) location, else the first one.
+ * Pair it with a filter value that stays `null` until the trader picks a
+ * location, so an explicit "All locations" is never overridden.
+ */
+export const useDefaultStoreId = () => {
+  const storesQuery = useStores();
+  const defaultStoreId = useMemo(() => {
+    const stores = storesQuery.data?.body ?? [];
+    return (stores.find((store) => store.isDefault) ?? stores[0])?._id ?? "";
+  }, [storesQuery.data]);
+  return { storesQuery, defaultStoreId };
+};
 
 export const getLocationPerformanceQuery = (storeId: string) =>
   queryOptions({

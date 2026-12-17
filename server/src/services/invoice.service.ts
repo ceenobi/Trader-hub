@@ -634,6 +634,9 @@ export const createInvoiceService = async (
   if (query.customerId) {
     filter.customerId = new Types.ObjectId(query.customerId);
   }
+  if (query.storeId) {
+    filter.storeId = new Types.ObjectId(query.storeId);
+  }
   if (query.status) filter.status = query.status;
   if (query.search) {
     const pattern = escapeRegex(query.search);

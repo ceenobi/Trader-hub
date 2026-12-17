@@ -10,10 +10,12 @@ import { ButtonLink } from "@/components/ui/button-link";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
 import EmptyState from "@/components/ui/empty-state";
 import { FormSelect } from "@/components/ui/form-select";
+import LocationFilter from "@/components/ui/location-filter";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
 import StatStrip from "@/components/ui/stat-strip";
 import { useInvoices } from "@/features/invoices/api";
+import { useDefaultStoreId } from "@/features/stores/api";
 import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
 import type { InvoiceStatus, InvoiceSummary } from "@/types";
@@ -79,6 +81,10 @@ export default function Invoices() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"" | InvoiceStatus>("");
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const { storesQuery, defaultStoreId } = useDefaultStoreId();
+  // Open on the main location; the select still switches or clears it.
+  const effectiveStoreId = storeId ?? defaultStoreId;
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -88,12 +94,18 @@ export default function Invoices() {
     return () => window.clearTimeout(timeoutId);
   }, [searchInput]);
 
-  const invoicesQuery = useInvoices({
-    search,
-    ...(status && { status }),
-    page,
-    limit: pageSize,
-  });
+  const invoicesQuery = useInvoices(
+    {
+      search,
+      ...(status && { status }),
+      ...(effectiveStoreId && { storeId: effectiveStoreId }),
+      page,
+      limit: pageSize,
+    },
+    // Wait for the store list so the first request already carries the main
+    // location instead of briefly listing every location.
+    { enabled: !storesQuery.isPending },
+  );
   const invoices = invoicesQuery.data?.body.items ?? [];
   const summary = invoicesQuery.data?.body.summary;
   const pagination = invoicesQuery.data?.body.pagination;
@@ -221,6 +233,16 @@ export default function Invoices() {
             value={searchInput}
           />
         </div>
+        <LocationFilter
+          isError={storesQuery.isError}
+          isPending={storesQuery.isPending}
+          onChange={(next) => {
+            setStoreId(next);
+            setPage(1);
+          }}
+          stores={storesQuery.data?.body ?? []}
+          value={effectiveStoreId}
+        />
         <FormSelect
           className="h-11 w-full rounded-full sm:w-56"
           onValueChange={(value) => {
