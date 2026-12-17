@@ -288,6 +288,10 @@ export const listInvoicesQuerySchema = z.strictObject({
     .string()
     .regex(/^[a-f\d]{24}$/i, { message: "Invalid customer" })
     .optional(),
+  storeId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid location" })
+    .optional(),
   status: z.enum(INVOICE_STATUSES).optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -329,6 +333,10 @@ export const listPaymentsQuerySchema = z
     search: z.string().trim().max(120).optional(),
     status: z.enum(PAYMENT_STATUSES).optional(),
     provider: z.enum(PAYMENT_METHODS).optional(),
+    storeId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, { message: "Invalid location" })
+      .optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
     page: z.coerce.number().int().min(1).max(1_000_000).default(1),

@@ -14,6 +14,7 @@ import type {
 export type InvoiceListParams = {
   search?: string;
   customerId?: string;
+  storeId?: string;
   status?: InvoiceStatus;
   page?: number;
   limit?: number;
@@ -34,8 +35,10 @@ export const getInvoicesQuery = (params: InvoiceListParams = {}) =>
     queryFn: () => api.get<InvoiceListResponse["body"]>(buildInvoicesPath(params)),
   });
 
-export const useInvoices = (params: InvoiceListParams = {}) =>
-  useQuery(getInvoicesQuery(params));
+export const useInvoices = (
+  params: InvoiceListParams = {},
+  options: { enabled?: boolean } = {},
+) => useQuery({ ...getInvoicesQuery(params), enabled: options.enabled });
 
 export const getInvoiceQuery = (invoiceId: string) =>
   queryOptions({

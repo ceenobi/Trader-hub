@@ -6,18 +6,12 @@ import EmptyState from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input } from "@/components/ui/input";
+import LocationFilter from "@/components/ui/location-filter";
 import StatBlock from "@/components/ui/stat-block";
 import StatStrip from "@/components/ui/stat-strip";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useProducts, useRestoreProduct } from "@/features/products/api";
+import { useDefaultStoreId } from "@/features/stores/api";
 import ProductPageSkeleton from "@/features/products/product-page-skeleton";
-import { api } from "@/lib/api";
 import { formatKobo } from "@/lib/utils";
 import { STOCK_TONE_CLASSES } from "@/lib/status";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -25,7 +19,6 @@ import type {
   ProductListItem,
   ProductStockFilter,
   ProductStockStatus,
-  StoreListResponse,
 } from "@/types";
 import {
   Archive,
@@ -117,14 +110,7 @@ export default function Products() {
   );
   const [stockStatus, setStockStatus] = useState<ProductStockFilter>("all");
   const restoreProduct = useRestoreProduct();
-  const storesQuery = useQuery({
-    queryKey: ["tenant-stores"],
-    queryFn: () => api.get<StoreListResponse["body"]>("/stores"),
-  });
-  const defaultStoreId = useMemo(() => {
-    const stores = storesQuery.data?.body ?? [];
-    return (stores.find((store) => store.isDefault) ?? stores[0])?._id ?? "";
-  }, [storesQuery.data]);
+  const { storesQuery, defaultStoreId } = useDefaultStoreId();
   // Open on the main location; the select still switches to another location
   // or all of them.
   const effectiveStoreId = storeId ?? defaultStoreId;
@@ -632,37 +618,16 @@ export default function Products() {
                       />
                     </div>
 
-                    <Select
-                      disabled={storesQuery.isPending || storesQuery.isError}
-                      onValueChange={(value) => {
-                        setStoreId(value === "all" ? "" : (value ?? ""));
+                    <LocationFilter
+                      isError={storesQuery.isError}
+                      isPending={storesQuery.isPending}
+                      onChange={(next) => {
+                        setStoreId(next);
                         setPage(1);
                       }}
-                      value={effectiveStoreId || "all"}
-                    >
-                      <SelectTrigger
-                        aria-label="Filter by location"
-                        className="w-full rounded-full sm:w-44"
-                      >
-                        <SelectValue>
-                          {storesQuery.isError
-                            ? "Locations unavailable"
-                            : effectiveStoreId
-                              ? ((storesQuery.data?.body ?? []).find(
-                                  (store) => store._id === effectiveStoreId,
-                                )?.store.location ?? "Location")
-                              : "All locations"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All locations</SelectItem>
-                        {(storesQuery.data?.body ?? []).map((store) => (
-                          <SelectItem key={store._id} value={store._id}>
-                            {store.store.location}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      stores={storesQuery.data?.body ?? []}
+                      value={effectiveStoreId}
+                    />
 
                     <div className="flex gap-2">
                       {(["all", "low"] as const).map((filter) => {
