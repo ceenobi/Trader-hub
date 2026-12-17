@@ -115,6 +115,7 @@ const run = async () => {
     .join("; ");
 
   const stores = (await request("/v1/stores", { cookie })).body ?? [];
+  const storeLocation = stores[0]?.store?.location ?? "E2E Shop";
   const storeId =
     stores[0]?._id ??
     (
@@ -133,6 +134,7 @@ const run = async () => {
     ).body._id;
 
   const products = (await request("/v1/products?limit=50", { cookie })).body.items ?? [];
+  const productName = products[0]?.name ?? "E2E Ankara";
   const productId =
     products[0]?._id ??
     (
@@ -188,6 +190,8 @@ const run = async () => {
     invoiceId: invoiceBody.invoice._id,
     invoiceNumber: invoiceBody.invoice.number,
     customerName,
+    productName,
+    storeLocation,
     apiOrigin: API,
     payPath: `/pay/${invoiceBody.token}`,
   };

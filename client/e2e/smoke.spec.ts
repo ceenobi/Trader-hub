@@ -10,6 +10,8 @@ type Seed = {
   invoiceId: string;
   invoiceNumber: string;
   customerName: string;
+  productName: string;
+  storeLocation: string;
   apiOrigin: string;
   payPath: string;
 };
@@ -24,6 +26,17 @@ const seed: Seed | null = (() => {
     return null;
   }
 })();
+
+/** Signs in through the real form and lands on the dashboard. */
+const signIn = async (page: Page, email: string, password: string) => {
+  await page.goto("/auth/login");
+  await page
+    .getByRole("textbox", { name: "Email or phone number" })
+    .fill(email);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+};
 
 const storedConsent = (page: Page) =>
   page.evaluate((key) => {
@@ -122,13 +135,7 @@ test.describe("sign in", () => {
     test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
     const data = seed as Seed;
 
-    await page.goto("/auth/login");
-    await page
-      .getByRole("textbox", { name: "Email or phone number" })
-      .fill(data.email);
-    await page.getByRole("textbox", { name: "Password" }).fill(data.password);
-    await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page).toHaveURL(/\/dashboard/);
+    await signIn(page, data.email, data.password);
 
     await page.goto("/dashboard/invoices");
     await expect(page.getByText(data.invoiceNumber).first()).toBeVisible();
@@ -142,5 +149,24 @@ test.describe("sign in", () => {
     await publicPage.goto(`${data.apiOrigin}${data.payPath}`);
     await expect(publicPage.getByText(data.invoiceNumber).first()).toBeVisible();
     await anonymous.close();
+  });
+
+  test("creates an invoice from the form", async ({ page }) => {
+    test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
+    const data = seed as Seed;
+
+    await signIn(page, data.email, data.password);
+    await page.goto("/dashboard/invoices/new");
+
+    await page.getByRole("combobox", { name: "Customer" }).click();
+    await page.getByRole("option", { name: data.customerName }).click();
+    await page.getByRole("combobox", { name: "Stock leaves from" }).click();
+    await page.getByRole("option", { name: data.storeLocation }).click();
+    await page.getByRole("combobox", { name: "Product" }).click();
+    await page.getByRole("option", { name: data.productName }).click();
+
+    await page.getByRole("button", { name: "Create invoice" }).click();
+    await expect(page).toHaveURL(/\/dashboard\/invoices\/[a-f0-9]{24}/);
+    await expect(page.getByText(data.customerName).first()).toBeVisible();
   });
 });

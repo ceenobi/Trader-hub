@@ -476,3 +476,8 @@ hid for months because every test used a fresh user with no membership.
   email OR phone as existing; derive a unique phone from the timestamp in seed scripts.
 - The e2e API and the Vite client share the `localhost` cookie jar across ports; to test an
   anonymous page, open a fresh Playwright context instead of reusing the signed-in page.
+- Invoice creation has no offline queue: \`offline-payments.ts\` only queues payment
+  recording on an existing invoice and replays it from the dashboard layout. E2E invoice
+  creation therefore goes through the form; the offline replay is a separate payment spec.
+- Base UI selects are e2e-friendly as \`getByRole("combobox", { name: <label> })\` then
+  \`getByRole("option", { name: <substring> })\`; the label association comes from FormBox's id.
