@@ -626,6 +626,9 @@ derived items feed badges.
 - Both transitions are conditional on the current status, so a transfer cannot be sent or received
   twice. Product-level `quantityInStock`/`damagedQuantity` summaries are recalculated after each.
 - All write routes require an active subscription; reads do not.
+- `GET /v1/transfers/:transferId` includes `fromBinLocation` when the product (or variant) has
+  a shelf/bin code at the source location. While a transfer is still `requested`, its detail
+  page shows a **Pick before dispatch** checklist with the shelf code and quantity.
 - `GET /v1/transfers/suggestions` is a read-only rebalance hint. For each product it estimates
   stock per location from the last 30 days of issued invoices, and pairs a location that will run
   out inside its lead time with a location holding spare stock above its threshold. Each suggestion
@@ -670,7 +673,13 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
   - Returns the invoice plus the plaintext `token` and `payUrl`. Only the token hash is stored.
   - When the customer has an email, the invoice email (items total, balance, due date, pay link) is queued automatically through the existing email queue. A queue failure never fails the invoice.
 - `GET /` lists invoices (`search`, `customerId`, `status`, pagination).
-- `GET /:invoiceId` returns the invoice, recent payments, and the regenerated pay link.
+- `GET /:invoiceId` returns the invoice, recent payments, the regenerated pay link, and a
+  `pickList` (`storeId`, location name, and shelf-ordered items with `productId`, `variantKey`,
+  `name`, `sku`, `quantity`, `binLocation`). Duplicate lines for the same product/variant are
+  merged; the bin comes from the product or variant stock row at the invoice's location.
+  The invoice detail page shows a **Pick list** card: tick items off as they are collected
+  (saved per invoice in this browser's localStorage), filter by name/SKU/shelf, or scan a
+  variant SKU and press Enter to tick it off. Void invoices hide the card.
 - `POST /:invoiceId/payments` records cash/manual money (`amountKobo`, `method`, `note`).
   It settles the customer's oldest open invoices first; any surplus becomes customer credit.
   A successful payment (webhook or manual) queues a receipt email to the customer when they

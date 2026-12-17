@@ -22,6 +22,7 @@ import {
   usePendingPayments,
   useSavePaymentOffline,
 } from "@/features/invoices/use-offline-payments";
+import PickList from "@/features/pick-list/pick-list";
 import { ApiError } from "@/lib/api";
 import { formatDate, formatKobo } from "@/lib/utils";
 import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
@@ -54,6 +55,7 @@ export default function InvoiceDetail() {
 
   const invoice = invoiceQuery.data?.body.invoice;
   const payments = invoiceQuery.data?.body.payments ?? [];
+  const pickList = invoiceQuery.data?.body.pickList;
   const payUrl = invoiceQuery.data?.body.payUrl ?? "";
 
   if (invoiceQuery.isPending) {
@@ -185,6 +187,13 @@ export default function InvoiceDetail() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.9fr)]">
         <div className="min-w-0 space-y-5">
+          {pickList && invoice.status !== "void" && (
+            <PickList
+              items={pickList.items}
+              locationLabel={pickList.location}
+              scope={`invoice:${invoice._id}`}
+            />
+          )}
           <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <div>
               <div className="flex items-center justify-between gap-3 text-body">

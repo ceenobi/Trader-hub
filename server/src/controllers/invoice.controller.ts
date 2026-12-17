@@ -83,6 +83,7 @@ export const getInvoiceController = tryCatchFn(
       body: {
         invoice: result.invoice,
         payments: result.payments,
+        pickList: result.pickList,
         token: result.token,
         payUrl: result.payUrl,
       },

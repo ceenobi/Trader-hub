@@ -37,6 +37,7 @@ import {
   useReceiveTransfer,
   useTransfer,
 } from "@/features/transfers/api";
+import PickList from "@/features/pick-list/pick-list";
 import {
   TRANSFER_CARRIER_LABELS,
   TRANSFER_EVENT_LABELS,
@@ -783,6 +784,25 @@ export default function ViewTransfer() {
 
       <SummaryCard transfer={transfer} />
       <EtaBanner transfer={transfer} />
+      {transfer.status === "requested" && (
+        <PickList
+          description="Tick it off once the stock is in hand for dispatch."
+          items={[
+            {
+              key: `transfer:${transfer._id}`,
+              productId: transfer.productId,
+              variantKey: transfer.variantKey ?? null,
+              name: transfer.productName,
+              sku: null,
+              quantity: transfer.quantity,
+              binLocation: transfer.fromBinLocation ?? null,
+            },
+          ]}
+          locationLabel={transfer.fromStore.location}
+          scope={`transfer:${transfer._id}`}
+          title="Pick before dispatch"
+        />
+      )}
       <DispatchSection transfer={transfer} />
       <CourierCard transfer={transfer} />
       {transfer.status === "in_transit" && (

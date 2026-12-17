@@ -30,6 +30,7 @@ import { bumpListGeneration } from "../libs/cache.js";
 import { createNotification } from "./notification-feed.service.js";
 import { velocityWindowStart, planRebalance } from "../libs/sales-velocity.js";
 import { estimateProductLocations, getSoldIndex } from "./sales-velocity.service.js";
+import { findStockBinLocation } from "../libs/pick-list.js";
 import {
   DEFAULT_LEAD_TIME_DAYS,
   DEFAULT_LOW_STOCK_THRESHOLD,
@@ -79,6 +80,8 @@ export type TransferDetail = {
   sellingUnit: string;
   fromStore: { _id: string; location: string; shop: string };
   toStore: { _id: string; location: string; shop: string };
+  /** Shelf/bin code where the stock sits at the source location. */
+  fromBinLocation?: string;
   quantity: number;
   condition: ProductStockCondition;
   status: StockTransferStatus;
@@ -417,7 +420,10 @@ export const getTransferService = async (
   }
 
   const [product, stores, actors, receiver] = await Promise.all([
-    productModel.findById(transfer.productId).select("name sellingUnit").lean(),
+    productModel
+      .findById(transfer.productId)
+      .select("name sellingUnit stockByLocation variants")
+      .lean(),
     storeModel
       .find({ _id: { $in: [transfer.fromStoreId, transfer.toStoreId] } })
       .select("_id store.location store.shop")
@@ -447,6 +453,13 @@ export const getTransferService = async (
   };
   const actorName = (id: Types.ObjectId) =>
     actors.find((actor) => actor._id.equals(id))?.name ?? "A team member";
+  const fromBinLocation = product
+    ? findStockBinLocation(
+        product,
+        transfer.fromStoreId.toString(),
+        transfer.variantKey,
+      )
+    : undefined;
 
   return {
     success: true,
@@ -459,6 +472,7 @@ export const getTransferService = async (
       sellingUnit: product?.sellingUnit ?? "piece",
       fromStore: store(transfer.fromStoreId),
       toStore: store(transfer.toStoreId),
+      ...(fromBinLocation && { fromBinLocation }),
       quantity: transfer.quantity,
       condition: transfer.condition,
       status: transfer.status,

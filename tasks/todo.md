@@ -616,3 +616,13 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
 - [x] Product form inputs for shelf/bin per location (flat + variants), product detail display,
       and "Shelf / bin" column on the location view.
 - [x] Server typecheck, targeted tests (38 pass), client lint/build/tests (63 pass), docs updated.
+
+# Pick list on invoices and transfers (2026-12-17)
+
+- [x] Server: `libs/pick-list.ts` (`findStockBinLocation`, `buildInvoicePickList`); invoice
+      detail returns `pickList`, transfer detail returns `fromBinLocation`.
+- [x] Client: `libs/pick-list.ts` helpers, `features/pick-list/pick-list.tsx` checklist
+      (tick-off persisted per document, filter/search, scan SKU to tick), wired into invoice
+      detail and requested transfer detail.
+- [x] Tests: server unit (`pick-list.test.ts`), integration (`pick-list.integration.test.ts`),
+      client unit (`pick-list.test.ts`); Guide/memory updated.
