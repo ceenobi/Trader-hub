@@ -27,3 +27,6 @@ playwright-report
 *.njsproj
 *.sln
 *.sw?
+
+# Seeded e2e credentials (server/src/scripts/seed-e2e.ts)
+.e2e-seed.json

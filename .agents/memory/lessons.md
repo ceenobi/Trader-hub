@@ -472,3 +472,7 @@ hid for months because every test used a fresh user with no membership.
   set that flag in the `user` collection first.
 - The `tenants` collection is keyed by `_id` (the organization id), not `tenantId`. Tenant cleanup
   must delete it by `_id`; tenant-scoped collections like `stores`/`products` use `tenantId`.
+- A fixed QA phone number can silently block account creation because registration treats
+  email OR phone as existing; derive a unique phone from the timestamp in seed scripts.
+- The e2e API and the Vite client share the `localhost` cookie jar across ports; to test an
+  anonymous page, open a fresh Playwright context instead of reusing the signed-in page.
