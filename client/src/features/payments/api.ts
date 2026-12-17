@@ -1,4 +1,9 @@
-import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { queryClient } from "@/lib/utils";
 import type {
@@ -47,6 +52,9 @@ export const usePayments = (params: PaymentListParams = {}) =>
 export const getPaymentRangeSummaryQuery = (range: PaymentRange) =>
   queryOptions({
     queryKey: ["payments", "summary", range],
+    // Keep the previous range on screen while the new one loads, so switching
+    // Today/Week/Month never blanks the dashboard back to zero.
+    placeholderData: keepPreviousData,
     queryFn: () =>
       api.get<PaymentRangeSummaryResponse["body"]>(
         `/payments/summary?range=${range}`,

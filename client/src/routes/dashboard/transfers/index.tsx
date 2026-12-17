@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import EmptyState from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useProducts } from "@/features/products/api";
 import { useTransfers, useTransferSuggestions } from "@/features/transfers/api";
 import { api } from "@/lib/api";
@@ -202,7 +203,20 @@ export default function Transfers() {
           )}
         </div>
 
-        {transfers.length === 0 ? (
+        {transfersQuery.isPending ? (
+          <div
+            aria-hidden="true"
+            className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3"
+          >
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton className="h-32 rounded-2xl" key={index} />
+            ))}
+          </div>
+        ) : transfersQuery.isError ? (
+          <p className="text-body text-destructive" role="alert">
+            Could not load your transfers. Refresh and try again.
+          </p>
+        ) : transfers.length === 0 ? (
           <EmptyState
             action={
               <ButtonLink
@@ -234,14 +248,14 @@ export default function Transfers() {
             title={`No ${FILTER_LABELS[statusFilter].toLowerCase()} transfers`}
           />
         ) : (
-          <ul className="space-y-2">
+          <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {visibleTransfers.map((transfer) => {
               const eta = transfer.expectedArrivalAt;
               const showEta = transfer.status === "in_transit" && eta;
               return (
-                <li key={transfer._id}>
+                <li className="min-w-0" key={transfer._id}>
                   <Link
-                    className="flex flex-col gap-3 rounded-2xl border border-border-soft p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen sm:flex-row sm:items-center sm:justify-between"
+                    className="flex h-full flex-col gap-3 rounded-2xl border border-border-soft bg-card p-4 shadow-card transition-colors hover:border-ink-200 hover:bg-surface-subtle/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
                     to={`/dashboard/transfers/${encodeURIComponent(transfer._id)}`}
                   >
                     <div className="min-w-0 space-y-1">
@@ -273,7 +287,7 @@ export default function Transfers() {
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="mt-auto flex items-center justify-between gap-2">
                       <span
                         className={`rounded-full px-2 py-1 text-micro font-medium ${TRANSFER_STATUS_CLASSES[transfer.status]}`}
                       >
