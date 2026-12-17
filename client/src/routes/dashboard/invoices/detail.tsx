@@ -174,7 +174,7 @@ export default function InvoiceDetail() {
         </div>
         {invoice.customerId && (
           <ButtonLink
-            className="h-11 w-fit max-w-full rounded-full bg-mainGreen px-3 text-body text-white hover:text-white hover:bg-mainGreen/90"
+            className="h-11 w-fit max-w-full rounded-full bg-primary px-3 text-body text-primary-foreground hover:text-primary-foreground hover:bg-primary/90"
             to={`/dashboard/customers/${encodeURIComponent(invoice.customerId)}`}
             variant="outline"
           >
@@ -205,7 +205,7 @@ export default function InvoiceDetail() {
               >
                 <div
                   className={`h-full rounded-full ${
-                    paidPercent >= 100 ? "bg-status-healthy" : "bg-mainGreen text-white"
+                    paidPercent >= 100 ? "bg-status-healthy" : "bg-primary text-primary-foreground"
                   }`}
                   style={{ width: `${paidPercent}%` }}
                 />
@@ -387,7 +387,7 @@ export default function InvoiceDetail() {
                                 event.type === "dispute" ||
                                 event.type === "refund"
                               ? "bg-status-out"
-                              : "bg-mainGreen text-white"
+                              : "bg-primary text-primary-foreground"
                         }`}
                       />
                       <div className={isLast ? "" : "pb-4"}>
@@ -428,7 +428,7 @@ export default function InvoiceDetail() {
                 Copy
               </Button>
               <Button
-                className="h-10 flex-1 rounded-full bg-mainGreen px-3 text-micro text-white hover:bg-mainGreen/90"
+                className="h-10 flex-1 rounded-full bg-primary px-3 text-micro text-primary-foreground hover:bg-primary/90"
                 nativeButton={false}
                 render={
                   <a href={whatsappUrl} rel="noreferrer" target="_blank" />
@@ -535,7 +535,7 @@ export default function InvoiceDetail() {
                   type="text"
                 />
                 <ActionBtn
-                  className="h-11 w-full rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+                  className="h-11 w-full rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
                   loading={recordPayment.isPending}
                   text={
                     <>

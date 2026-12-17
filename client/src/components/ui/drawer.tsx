@@ -37,34 +37,34 @@ export default function Drawer({
         render={
           <button
             aria-label="Open navigation menu"
-            className="relative flex cursor-pointer flex-col items-center justify-center"
+            className="relative flex min-h-12 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1 text-micro font-medium text-softGray transition-colors hover:text-mainBlack focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             type="button"
           >
-            <Menu />
+            <Menu aria-hidden="true" className="size-5" />
             <span>Menu</span>
           </button>
         }
       />
       <SheetContent
         aria-describedby={undefined}
-        className="w-full rounded-t-[32px] border-l-0 border-white/10 p-0 sm:max-w-md"
+        className="w-full rounded-t-3xl border-l-0 border-border-soft p-0 sm:max-w-md"
         showCloseButton={false}
         side="bottom"
       >
-        <div className="max-h-[85dvh] overflow-y-auto bg-card px-4.5 pb-7.5 pt-3">
+        <div className="max-h-[85dvh] overflow-y-auto bg-card px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
           <div className="flex items-center gap-3">
-            <Avatar className="size-13 shrink-0 rounded-[26px] border-0 bg-mainGreen text-white">
+            <Avatar className="size-12 shrink-0 rounded-2xl border-0 bg-lime">
               <AvatarImage src={""} />
-              <AvatarFallback className="bg-mainGreen text-base font-medium text-white">
+              <AvatarFallback className="rounded-2xl bg-lime font-heading text-base font-bold text-lime-ink">
                 {initials}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-bold text-mainBlack">
+              <p className="truncate font-heading text-lg font-bold tracking-tight text-mainBlack">
                 {session?.name || "User"}
               </p>
               {session && (
-                <p className="truncate text-xs text-softGray">
+                <p className="truncate text-caption text-softGray">
                   {ROLE_LABELS[session.tenantRole]} ·{" "}
                   {session.tenantName ?? "Your business"}
                 </p>
@@ -74,7 +74,7 @@ export default function Drawer({
               render={
                 <button
                   aria-label="Close navigation menu"
-                  className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-subtle dark:bg-white/10 text-mainBlack focus-visible:ring-2 focus-visible:ring-mainGreen"
+                  className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-subtle text-mainBlack transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   type="button"
                 >
                   <X aria-hidden="true" className="size-4.5" />
@@ -84,11 +84,11 @@ export default function Drawer({
           </div>
 
           {sideBarLinks.map((group) => (
-            <div className="mt-8" key={group.id}>
-              <p className="px-1 pb-1 text-sm font-medium text-softGray">
+            <div className="mt-6" key={group.id}>
+              <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-softGray">
                 {group.title}
               </p>
-              <div className="rounded-[22px] border border-[#eef0ef] bg-card px-3.5">
+              <div className="overflow-hidden rounded-2xl border border-border-soft bg-card">
                 {group.children
                   .filter(
                     (child) =>
@@ -96,55 +96,66 @@ export default function Drawer({
                       session?.tenantRole !== "staff",
                   )
                   .map((child) => (
-                  <NavLink
-                    className={({ isActive }) =>
-                      cn(
-                        "flex min-h-14 items-center gap-3.5 border-b border-[#eef0ef] py-3 text-mainBlack last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen",
-                        isActive && "text-mainGreen",
-                      )
-                    }
-                    end={child.href === "/dashboard"}
-                    key={child.name}
-                    onClick={close}
-                    prefetch="viewport"
-                    to={child.href}
-                  >
-                    <span
-                      className={cn(
-                        "grid size-9.5 shrink-0 place-items-center rounded-xl",
-                        group.id === "stock"
-                          ? "bg-surface-warm text-warm-ink"
-                          : "bg-brand-soft text-mainGreen dark:bg-mainGreen/15 dark:text-brand-soft",
-                      )}
+                    <NavLink
+                      className={({ isActive }) =>
+                        cn(
+                          "flex min-h-14 items-center gap-3.5 border-b border-border-soft/70 px-3 py-2.5 text-mainBlack transition-colors last:border-b-0 hover:bg-surface-subtle/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                          isActive && "font-semibold",
+                        )
+                      }
+                      end={child.href === "/dashboard"}
+                      key={child.name}
+                      onClick={close}
+                      prefetch="viewport"
+                      to={child.href}
                     >
-                      {child.icon && (
-                        <child.icon aria-hidden="true" className="size-4.5" />
+                      {({ isActive }) => (
+                        <>
+                          <span
+                            className={cn(
+                              "grid size-9.5 shrink-0 place-items-center rounded-xl transition-colors",
+                              isActive
+                                ? "bg-lime text-lime-ink"
+                                : group.id === "stock"
+                                  ? "bg-surface-warm text-warm-ink"
+                                  : "bg-lime-soft text-lime-ink dark:bg-lime/15 dark:text-lime",
+                            )}
+                          >
+                            {child.icon && (
+                              <child.icon
+                                aria-hidden="true"
+                                className="size-4.5"
+                              />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-base">
+                            {child.name}
+                          </span>
+                          <NavBadge
+                            count={badgeCountForPath(child.href, notifications)}
+                          />
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-ink-300"
+                          />
+                        </>
                       )}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-base font-medium">
-                      {child.name}
-                    </span>
-                    <NavBadge count={badgeCountForPath(child.href, notifications)} />
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-4.5 shrink-0 text-[#5d6862]"
-                    />
-                  </NavLink>
-                ))}
+                    </NavLink>
+                  ))}
               </div>
             </div>
           ))}
 
-          <div className="mt-4">
-            <p className="px-1 pb-1 text-xs font-medium text-softGray">
+          <div className="mt-5">
+            <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-softGray">
               Account
             </p>
-            <div className="rounded-[22px] border border-[#eef0ef] bg-card px-3.5">
+            <div className="overflow-hidden rounded-2xl border border-border-soft bg-card">
               <NavLink
                 className={({ isActive }) =>
                   cn(
-                    "flex min-h-14 items-center gap-3.5 border-b border-[#eef0ef] py-3 text-mainBlack focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen",
-                    isActive && "text-mainGreen",
+                    "flex min-h-14 items-center gap-3.5 border-b border-border-soft/70 px-3 py-2.5 text-mainBlack transition-colors hover:bg-surface-subtle/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    isActive && "font-semibold",
                   )
                 }
                 onClick={close}
@@ -153,7 +164,7 @@ export default function Drawer({
                 <span className="grid size-9.5 shrink-0 place-items-center rounded-xl bg-surface-subtle text-mainBlack">
                   <Settings aria-hidden="true" className="size-4.5" />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-base font-medium">
+                <span className="min-w-0 flex-1 truncate text-base">
                   Settings
                 </span>
                 <NavBadge
@@ -161,11 +172,11 @@ export default function Drawer({
                 />
                 <ChevronRight
                   aria-hidden="true"
-                  className="size-4.5 shrink-0 text-[#5d6862]"
+                  className="size-4 shrink-0 text-ink-300"
                 />
               </NavLink>
               <button
-                className="flex min-h-14 w-full items-center gap-3.5 py-3 text-[#b42318] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen"
+                className="flex min-h-14 w-full items-center gap-3.5 px-3 py-2.5 text-status-out transition-colors hover:bg-status-out-bg/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 onClick={() => {
                   close();
                   onLogout?.();

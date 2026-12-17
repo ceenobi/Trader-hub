@@ -158,7 +158,7 @@ export default function ViewProduct() {
             >
               Products
             </ButtonLink>
-            <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+            <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
               {product.name}
             </h1>
           </div>
@@ -174,7 +174,7 @@ export default function ViewProduct() {
             Edit
           </ButtonLink>
           <ButtonLink
-            className="h-11 flex-1 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90 sm:flex-none"
+            className="h-11 flex-1 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:flex-none"
             type="button"
             to={`/dashboard/products/add`}
           >

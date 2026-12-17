@@ -17,10 +17,10 @@ export default function RoleBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-micro font-semibold",
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-micro font-semibold",
         role === "owner"
-          ? "bg-brand-soft text-brand-forest dark:bg-mainGreen/15 dark:text-brand-soft"
-          : "bg-surface-subtle text-ink-500",
+          ? "bg-lime-soft text-lime-ink dark:bg-lime/15 dark:text-lime"
+          : "bg-surface-subtle text-softGray",
         className,
       )}
     >

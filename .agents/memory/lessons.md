@@ -440,3 +440,17 @@ separate `ObjectId` instances even when they hold the same 24-hex id. Invite
 acceptance therefore never noticed an existing member and fell through to the
 signup/join path. Rule: `.toString()` (or `ObjectId.equals`) both sides. The bug
 hid for months because every test used a fresh user with no membership.
+
+## Seeding QA tenants on the running dev server (2026-12-17)
+
+- Adding or editing a file under `server/src/scripts/` makes nodemon restart the API; wait for
+  `GET /health` before calling it. Run the script from `server/` so dotenv loads `server/.env`.
+- Registration deliberately returns a generic 201 for an existing email OR phone and creates
+  nothing. A fixed QA phone number silently blocks every repeat seed; derive a unique phone per run
+  and clean up QA users by email prefix afterwards.
+- Mark seeded users `emailVerified` and `isOnboarded` in the `user` collection and seed a
+  `subscriptions` row with a non-null unique `providerSubscriptionCode`; null hits the stale
+  sparse-unique index and throws E11000.
+- For environment-affecting QA, verify overflow at 390/320 with
+  `document.documentElement.scrollWidth <= clientWidth`, and dismiss the cookie banner before
+  full-page screenshots so fixed overlays don't cover content.

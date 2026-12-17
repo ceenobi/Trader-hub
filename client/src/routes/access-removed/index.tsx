@@ -55,7 +55,7 @@ export default function AccessRemovedPage() {
 
           <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Button
-              className="h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+              className="h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
               disabled={logoutMutation.isPending}
               onClick={() => logoutMutation.mutate()}
             >

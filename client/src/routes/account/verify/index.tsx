@@ -127,7 +127,7 @@ export default function Verify() {
               text="Verify and continue"
               type="submit"
               loading={mutation.isPending}
-              className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
+              className="h-11 w-full rounded-full bg-primary text-primary-foreground text-body hover:bg-primary/90"
             />
             <p className="text-caption text-ink-500">
               This email also gets your payment and low stock alerts

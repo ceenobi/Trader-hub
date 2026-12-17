@@ -195,7 +195,7 @@ export default function Step4({
               key={plan.id}
               className={`flex min-h-32 flex-row-reverse cursor-pointer justify-between gap-3 rounded-2xl border-2 p-4 transition-colors focus-within:ring-2 focus-within:ring-mainGreen/40 ${
                 selected
-                  ? "border-mainGreen bg-mainGreen text-white"
+                  ? "border-mainGreen bg-primary text-primary-foreground"
                   : "border-border bg-card hover:border-mainGreen/50 hover:bg-mainGreen/10"
               } ${checkoutStatus === "pending" ? "cursor-not-allowed opacity-50" : ""}`}
             >
@@ -343,7 +343,7 @@ export default function Step4({
           )}
           {hasPaidPlan ? (
             <ButtonLink
-              className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-56"
+              className="h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90 sm:w-auto sm:min-w-56"
               to="/dashboard"
             >
               Go to dashboard <ArrowRight />
@@ -352,7 +352,7 @@ export default function Step4({
             <Button
               type="button"
               disabled={busy}
-              className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-auto sm:min-w-56"
+              className="h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90 sm:w-auto sm:min-w-56"
               onClick={() =>
                 isTrialing
                   ? checkoutMutation.mutate(selectedPlan)

@@ -145,7 +145,7 @@ export default function ProductSalesHistory({
           {sales.daily.map((day) => (
             <div
               className={`min-w-0 flex-1 rounded-t ${
-                day.quantity > 0 ? "bg-mainGreen text-white" : "bg-border-soft"
+                day.quantity > 0 ? "bg-primary text-primary-foreground" : "bg-border-soft"
               }`}
               key={day.date}
               style={{

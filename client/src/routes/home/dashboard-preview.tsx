@@ -93,7 +93,7 @@ export function DashboardPreview() {
           <div className="flex items-center gap-2">
             <span className="relative rounded-full border border-border-soft bg-card p-1.5 text-softGray">
               <Bell className="size-3.5" />
-              <span className="absolute right-1 top-1 size-1.5 rounded-full bg-mainGreen" />
+              <span className="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />
             </span>
             <span className="grid size-7 place-items-center rounded-full bg-brand-forest text-micro font-semibold text-white">
               AO
@@ -120,7 +120,7 @@ export function DashboardPreview() {
                     className={cn(
                       "rounded-full px-2.5 py-1",
                       index === 0
-                        ? "bg-mainGreen text-white"
+                        ? "bg-primary text-primary-foreground"
                         : "text-softGray",
                     )}
                   >
@@ -160,7 +160,7 @@ export function DashboardPreview() {
                       key={bar.day}
                       className={cn(
                         "flex-1 rounded-t-sm",
-                        bar.value === 100 ? "bg-mainGreen" : "bg-mainGreen/25",
+                        bar.value === 100 ? "bg-primary" : "bg-mainGreen/25",
                       )}
                       style={{ height: `${bar.value}%` }}
                     />
@@ -255,7 +255,7 @@ export function DashboardPreview() {
                 </span>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
-                <div className="h-full w-[79%] rounded-full bg-mainGreen" />
+                <div className="h-full w-[79%] rounded-full bg-primary" />
               </div>
               <p className="mt-2 text-micro leading-4 text-softGray">
                 11 of 14 invoices cleared. 3 still waiting for transfer.

@@ -61,8 +61,7 @@ export default function SettingsLayout() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-caption font-medium text-ink-500">Settings</p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             {activeRoute?.name ?? "Business Profile"}
           </h1>
         </div>

@@ -487,7 +487,7 @@ export default function AccountSecuritySettings() {
             Cancel
           </Button>
           <ActionBtn
-            className="rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+            className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
             loading={sendingReset}
             text={sendingReset ? "Sending…" : "Send reset link"}
             onClick={() => void sendResetLink()}

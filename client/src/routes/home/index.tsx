@@ -53,7 +53,7 @@ function Hero() {
               <ButtonLink
                 to="/auth/register"
                 onClick={() => trackCta("hero")}
-                className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90 sm:w-auto"
+                className="min-h-11 w-full rounded-full bg-primary px-6 text-primary-foreground hover:bg-primary/90 sm:w-auto"
               >
                 Start free for 7 days
                 <ArrowRight className="size-4" />
@@ -177,7 +177,7 @@ function FeatureGrid() {
             className={cn(
               "flex-1 rounded-full py-1 text-center",
               tier === "Bulk"
-                ? "bg-mainGreen font-medium text-white"
+                ? "bg-primary font-medium text-primary-foreground"
                 : "text-softGray",
             )}
           >
@@ -272,7 +272,7 @@ function FeatureGrid() {
         Syncs when you&rsquo;re back online
       </p>
       <div className="mt-2 h-1 overflow-hidden rounded-full bg-border-soft">
-        <div className="h-full w-1/3 rounded-full bg-mainGreen" />
+        <div className="h-full w-1/3 rounded-full bg-primary" />
       </div>
     </div>
   );
@@ -455,7 +455,7 @@ function PricingSection() {
               </p>
               <ButtonLink
                 to="/auth/register"
-                className="mt-4 min-h-11 rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90"
+                className="mt-4 min-h-11 rounded-full bg-primary px-6 text-primary-foreground hover:bg-primary/90"
               >
                 Start free
               </ButtonLink>

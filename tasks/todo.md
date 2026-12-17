@@ -553,3 +553,24 @@ not (no registered company, Terms not in force, NDPC not started).
 
 Done here: the documents. Not done: the mailbox, the filing, the beta-acceptance
 UI, and a health-check alert (all owner or dashboard actions).
+
+# Ink & Lime dashboard redesign (2026-12-17)
+
+Branch `design/ink-lime-dashboard` (not pushed until owner review). Direction and
+token rules are in `DESIGN.md`; durable choices in `.agents/memory/decisions.md`.
+
+- [x] Remap theme tokens in `client/src/index.css` (canvas, ink + lime, chrome,
+      semantic variables, dark overrides) and add Urbanist via Fontsource.
+- [x] Restyle shared primitives: pill buttons, `rounded-2xl` cards, `StatBlock`
+      KPI tiles with icon/action/tones, segmented control, `DataTable`,
+      badges, inputs/selects, drawer/footer, sidebar, navbar, shell layout.
+- [x] Rework dashboard home: KPI row, sales trend line/area chart, conic rings,
+      payment-method breakdown, recent invoices, stock watch, first-sale hero
+      and setup checklist for tenants with no payments yet.
+- [x] Rework Products and Invoices list headers/tiles/filters/empty states;
+      remove dashboard eyebrow labels and restyle headings across sibling
+      screens with the new tokens.
+- [x] Verify: `npm run lint` (0 errors, 2 pre-existing warnings), `npm run build`,
+      Playwright screenshots at 1280 (light/dark, empty + populated), 768, 390,
+      320 overflow check; contrast ratios AA+ for text pairs.
+- [ ] Owner review of branch `design/ink-lime-dashboard`; push/merge after sign-off.

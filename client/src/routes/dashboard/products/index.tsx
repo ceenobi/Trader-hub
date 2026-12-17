@@ -25,12 +25,22 @@ import type {
   ProductStockStatus,
   StoreListResponse,
 } from "@/types";
-import { Archive, ImagePlus, Plus, RotateCcw, Search, Van } from "lucide-react";
+import {
+  Archive,
+  Boxes,
+  ImagePlus,
+  MapPin,
+  Plus,
+  RotateCcw,
+  Search,
+  TriangleAlert,
+  Van,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useLocation, Outlet, useSearchParams } from "react-router";
 
 const addProductClass =
-  "rounded-full bg-mainGreen text-white hover:bg-mainGreen/90";
+  "rounded-full bg-primary text-primary-foreground hover:bg-primary/90";
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
 
@@ -435,12 +445,12 @@ export default function Products() {
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <p className="hidden text-caption font-medium text-ink-500 md:block">
-                Stock
-              </p>
-              <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+              <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
                 Products
               </h1>
+              <p className="mt-1 text-body text-softGray">
+                What you sell, priced and counted across every location.
+              </p>
             </div>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
               <Button
@@ -543,6 +553,7 @@ export default function Products() {
                               : "products"
                           }`
                     }
+                    icon={Boxes}
                     label="Stock value"
                     tone="brand"
                     value={stockValue === null ? "—" : formatKobo(stockValue)}
@@ -554,6 +565,7 @@ export default function Products() {
                         ? "Across your locations"
                         : "No products running low"
                     }
+                    icon={TriangleAlert}
                     label="Running low"
                     tone="low"
                     value={`${productSummary?.lowStock ?? 0} ${
@@ -563,6 +575,7 @@ export default function Products() {
 
                   <StatBlock
                     hint="Shops and warehouses"
+                    icon={MapPin}
                     label="Locations"
                     value={
                       storesQuery.isPending
@@ -579,12 +592,12 @@ export default function Products() {
                     <div className="relative min-w-0 flex-1">
                       <Search
                         aria-hidden="true"
-                        className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-softGray"
+                        className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-softGray"
                       />
                       <span className="sr-only">Search products</span>
                       <Input
                         aria-label="Search products"
-                        className="h-11 rounded-xl border-border-soft bg-card pl-9 pr-4"
+                        className="h-11 rounded-full pl-10 pr-4"
                         onChange={(event) =>
                           setSearchInput(event.currentTarget.value)
                         }
@@ -604,7 +617,7 @@ export default function Products() {
                     >
                       <SelectTrigger
                         aria-label="Filter by location"
-                        className="py-5 w-full rounded-xl border-border-soft bg-card sm:w-44"
+                        className="w-full rounded-full sm:w-44"
                       >
                         <SelectValue>
                           {storesQuery.isError
@@ -633,9 +646,9 @@ export default function Products() {
                           <Button
                             key={filter}
                             aria-pressed={selected}
-                            className={`h-11 flex-1 rounded-xl px-5 sm:flex-none ${
+                            className={`h-11 flex-1 rounded-full px-5 sm:flex-none ${
                               selected
-                                ? "bg-mainGreen text-white hover:bg-mainGreen/90"
+                                ? "bg-primary text-primary-foreground hover:bg-primary/90"
                                 : "border border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"
                             }`}
                             onClick={() => {
@@ -653,7 +666,7 @@ export default function Products() {
 
                     <Button
                       aria-pressed={showArchived}
-                      className={`h-11 rounded-xl px-5 ${
+                      className={`h-11 rounded-full px-5 ${
                         showArchived
                           ? "bg-status-healthy-bg text-status-healthy hover:bg-status-healthy/10"
                           : "border border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"

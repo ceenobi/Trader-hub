@@ -6,7 +6,7 @@ import { badgeCountForPath } from "@/lib/notifications";
 import { sideBarLinks, type SidebarLinkItem } from "@/lib/constants";
 import type { BillingPlanId, CurrentSubscription, IUser } from "@/types";
 import { cn } from "@/lib/utils";
-import { PanelRightClose } from "lucide-react";
+import { ArrowUpRight, PanelRightClose } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
   Tooltip,
@@ -40,8 +40,8 @@ function getTrialSummary(subscription?: CurrentSubscription): string {
     case "trialing": {
       const days = getDaysLeft(subscription.trialEndsAt);
       if (days === null) return "Trial in progress";
-      if (days === 0) return "Trial ended";
-      return `${days} ${days === 1 ? "day" : "days"} left`;
+      if (days === 0) return "Trial ends today";
+      return `${days} ${days === 1 ? "day" : "days"} left on trial`;
     }
     case "past_due":
       return "Payment due";
@@ -85,42 +85,77 @@ export default function SidebarPanel({
   return (
     <aside
       className={cn(
-        `hidden lg:flex flex-col border-r border-border-soft bg-card top-0 fixed z-30 transition-[width] duration-300 ease-in-out h-svh overflow-hidden`,
-        isOpenSidebar ? "lg:w-50 px-2" : "lg:w-12",
+        "fixed top-0 z-30 hidden h-svh flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-300 ease-in-out lg:flex",
+        isOpenSidebar ? "w-50 px-2.5" : "w-12",
       )}
     >
       <div
         className={cn(
-          "flex shrink-0 items-center py-2",
-          isOpenSidebar ? "justify-between px-2" : "justify-center",
+          "flex shrink-0 items-center py-3",
+          isOpenSidebar ? "justify-between px-1" : "flex-col gap-2",
         )}
       >
-        {isOpenSidebar && (
-          <Link aria-label="Ownashop dashboard" to="/">
-            <img alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" src="/logo-green.svg" />
+        {isOpenSidebar ? (
+          <Link
+            aria-label="Ownashop dashboard"
+            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            to="/"
+          >
+            <img
+              alt="Ownashop"
+              className="h-7 w-auto brightness-0 invert"
+              src="/logo-green.svg"
+            />
+          </Link>
+        ) : (
+          <Link
+            aria-label="Ownashop dashboard"
+            className="grid size-9 place-items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            to="/"
+          >
+            <img
+              alt="Ownashop"
+              className="size-7 w-auto brightness-0 invert"
+              src="/logo-only.svg"
+            />
           </Link>
         )}
         <Button
           aria-label={isOpenSidebar ? "Collapse sidebar" : "Expand sidebar"}
-          className="size-11 shrink-0 rounded-xl"
+          className={cn(
+            "size-9 shrink-0 rounded-lg text-sidebar-foreground/70 hover:bg-white/10 hover:text-white focus-visible:ring-sidebar-ring",
+            !isOpenSidebar && "rotate-180",
+          )}
           onClick={toggleSidebar}
           size="icon"
           variant="ghost"
         >
-          <PanelRightClose aria-hidden="true" />
+          <PanelRightClose aria-hidden="true" className="size-4.5" />
         </Button>
       </div>
+
       <div
-        className="flex-1 min-h-0 space-y-2 overflow-x-hidden overflow-y-auto py-2"
+        className="min-h-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto py-2"
         ref={navRef}
       >
-        {visibleGroups.map((item) => (
-          <div key={item.id} className="flex flex-col px-1 flex-1">
-            {item.title && isOpenSidebar && (
-              <p className="font-medium text-softGray px-1 py-2 text-xs capitalize tracking-wider">
-                {item.title}
-              </p>
+        {visibleGroups.map((item, index) => (
+          <div
+            className={cn(
+              "flex flex-col",
+              index > 0 && "mt-2 border-t border-white/[0.06] pt-2",
             )}
+            key={item.id}
+          >
+            {item.title &&
+              (isOpenSidebar ? (
+                <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-chrome-muted">
+                  {item.title}
+                </p>
+              ) : (
+                <span aria-hidden="true" className="sr-only">
+                  {item.title}
+                </span>
+              ))}
             {item.children.map((child) => (
               <SidebarLink
                 key={child.name}
@@ -131,22 +166,28 @@ export default function SidebarPanel({
           </div>
         ))}
       </div>
+
       {isOpenSidebar && (
-        <div className="shrink-0 border-t border-border-soft py-3">
-          <div className="flex flex-col gap-2 rounded-2xl bg-surface-warm p-4">
-            <p className="text-sm font-semibold text-warm-ink">{planLabel}</p>
-            <p className="text-xs font-medium text-warm-ink/80">
+        <div className="shrink-0 border-t border-white/[0.07] py-3">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full bg-lime"
+              />
+              <p className="truncate text-xs font-semibold text-white">
+                {planLabel}
+              </p>
+            </div>
+            <p className="mt-1 text-micro font-medium text-chrome-muted">
               {getTrialSummary(subscription)}
             </p>
-            <div
-              aria-hidden="true"
-              className="h-1 w-full rounded-full bg-status-low"
-            />
             <Link
-              className="text-xs font-medium text-warm-ink underline underline-offset-2 hover:text-mainBlack focus-visible:rounded focus-visible:ring-2 focus-visible:ring-mainGreen"
+              className="mt-3 inline-flex min-h-8 items-center gap-1 rounded-full text-micro font-semibold text-lime underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
               to="/dashboard/settings/billing"
             >
               Manage plan
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </Link>
           </div>
         </div>
@@ -180,20 +221,22 @@ function SidebarLink({
           to={item.href}
           className={({ isActive }) =>
             cn(
-              "flex min-h-11 w-full items-center gap-2 rounded-xl p-2 text-body capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen",
+              "relative flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
               isActive
-                ? "bg-brand-soft font-medium text-brand-forest dark:bg-mainGreen/15 dark:text-brand-soft"
-                : "text-mainBlack/80 hover:bg-surface-subtle hover:text-mainBlack",
-              !isOpenSidebar && "justify-center",
+                ? "bg-white/[0.07] text-lime before:absolute before:left-0 before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-lime"
+                : "text-sidebar-foreground/80 hover:bg-white/[0.05] hover:text-white",
+              !isOpenSidebar && "justify-center px-0",
             )
           }
           end={item.href === "/dashboard"}
           prefetch="intent"
         >
-          <span className="relative flex items-center gap-2">
-            {item.icon && <item.icon aria-hidden="true" size={18} />}
+          <span className="relative flex min-w-0 items-center gap-2.5">
+            {item.icon && (
+              <item.icon aria-hidden="true" className="size-4.5 shrink-0" />
+            )}
             {!isOpenSidebar && <NavBadgeDot count={badgeCount} />}
-            <span className={cn(isOpenSidebar ? "md:block" : "hidden")}>
+            <span className={cn("truncate", isOpenSidebar ? "block" : "hidden")}>
               {item.name}
             </span>
           </span>

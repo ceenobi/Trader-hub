@@ -167,7 +167,7 @@ export default function BillingSettings() {
         <div className="flex flex-wrap gap-2">
           {isOwner && (
             <Button
-              className="h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+              className="h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => setChangePlanOpen(true)}
               type="button"
             >
@@ -327,7 +327,7 @@ export default function BillingSettings() {
               Cancel
             </Button>
             <Button
-              className="bg-mainGreen text-white hover:bg-mainGreen/90"
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
               disabled={
                 !effectiveSelectedPlan ||
                 plans.length === 0 ||

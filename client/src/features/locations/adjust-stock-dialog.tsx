@@ -260,7 +260,7 @@ export default function AdjustStockDialog({
             Cancel
           </Button>
           <Button
-            className="bg-mainGreen text-white hover:bg-mainGreen/90"
+            className="bg-primary text-primary-foreground hover:bg-primary/90"
             disabled={adjustStock.isPending}
             onClick={submit}
             type="button"

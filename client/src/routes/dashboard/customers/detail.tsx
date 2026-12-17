@@ -84,14 +84,14 @@ export default function CustomerDetail() {
           </ButtonLink>
           <div className="min-w-0">
             <p className="text-caption font-medium text-ink-500">Customer</p>
-            <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+            <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
               {customer.name}
             </h1>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink
-            className="h-11 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
+            className="h-11 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90"
             to={`/dashboard/invoices/new?customerId=${encodeURIComponent(customer._id)}`}
           >
             <ReceiptText aria-hidden="true" />

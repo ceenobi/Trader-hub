@@ -56,9 +56,9 @@ export default function DashboardLayout() {
   });
 
   return (
-    <div className="min-h-screen bg-card">
+    <div className="min-h-screen bg-background">
       <a
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-mainGreen focus:ring-2 focus:ring-mainGreen"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-mainBlack focus:ring-2 focus:ring-ring"
         href="#main-content"
       >
         Skip to content
@@ -75,9 +75,12 @@ export default function DashboardLayout() {
         subscription={subscription}
       />
       <main
-        className={cn(`py-20 lg:ml-50`, {
-          "lg:ml-12": !isOpenSidebar,
-        })}
+        className={cn(
+          `min-h-svh pb-28 pt-20 transition-[margin] duration-300 ease-in-out lg:pb-8 lg:ml-50`,
+          {
+            "lg:ml-12": !isOpenSidebar,
+          },
+        )}
         id="main-content"
       >
         {session ? <Outlet context={{ session }} /> : null}

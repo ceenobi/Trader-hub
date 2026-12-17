@@ -201,12 +201,12 @@ export default function Payments() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Money
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Payments
           </h1>
+          <p className="mt-1 text-body text-softGray">
+            Every naira that came in, and how it was paid.
+          </p>
         </div>
       </header>
       {paymentsQuery.isPending ? (

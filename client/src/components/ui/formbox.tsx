@@ -146,7 +146,7 @@ export function FormBox<T extends FieldValues>({
                         className={cn(
                           "border-2",
                           selected &&
-                            "bg-mainGreen text-white hover:bg-mainGreen/90",
+                            "bg-primary text-primary-foreground hover:bg-primary/90",
                         )}
                         onClick={() =>
                           field.onChange(

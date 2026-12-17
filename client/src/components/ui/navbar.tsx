@@ -21,33 +21,41 @@ export default function Navbar({
   return (
     <header
       className={cn(
-        "fixed inset-x-0 top-0 z-30 border-b border-border-soft bg-card",
+        "fixed inset-x-0 top-0 z-30 border-b border-border-soft bg-background/85 backdrop-blur-md transition-[left] duration-300 ease-in-out",
         isOpenSidebar ? "lg:left-50" : "lg:left-12",
       )}
     >
-      <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
-        <div className="flex items-center gap-4">
-          <Link to="/" aria-label="Ownashop home" className="lg:hidden">
-            <img src="/logo-only.svg" alt="Ownashop" className="h-8 w-auto dark:brightness-0 dark:invert" />
+      <div className="container mx-auto flex h-16 items-center justify-between gap-3 px-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            aria-label="Ownashop home"
+            className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+            to="/"
+          >
+            <img
+              alt="Ownashop"
+              className="h-8 w-auto dark:brightness-0 dark:invert"
+              src="/logo-only.svg"
+            />
           </Link>
-          <div>
-            <p className="text-body font-semibold text-mainBlack">
+          <div className="min-w-0">
+            <p className="truncate font-heading text-[15px] font-bold leading-5 tracking-tight text-mainBlack">
               {session?.tenantName ?? "Your business"}
             </p>
-            <p className="text-caption text-ink-500">
+            <p className="truncate text-caption text-softGray">
               Welcome back
               {session?.name ? `, ${session.name.split(" ")[0]}` : ""}.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             aria-label={
               theme === "dark"
                 ? "Switch to light mode"
                 : "Switch to dark mode"
             }
-            className="size-11 rounded-full"
+            className="size-11 rounded-full border-border-soft bg-card"
             onClick={toggleTheme}
             type="button"
             variant="outline"
@@ -66,7 +74,7 @@ export default function Navbar({
             />
           )}
           <Button
-            className="h-11 rounded-full px-3"
+            className="h-11 rounded-full border-border-soft bg-card px-3 sm:px-4"
             disabled={logoutMutation.isPending}
             onClick={() => logoutMutation.mutate()}
             type="button"

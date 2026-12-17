@@ -144,7 +144,7 @@ export default function AcceptInvitePage() {
           message="The invitation link is missing its token. Ask the person who invited you to send it again."
           action={
             <ButtonLink
-              className="h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+              className="h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
               to="/"
             >
               Go to Ownashop
@@ -250,7 +250,7 @@ export default function AcceptInvitePage() {
                 . Accept the invitation to join this business.
               </p>
               <Button
-                className="mt-4 h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
+                className="mt-4 h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
                 disabled={acceptMutation.isPending}
                 onClick={() => acceptMutation.mutate({ token })}
               >
@@ -273,7 +273,7 @@ export default function AcceptInvitePage() {
                   : "Log in with that email to accept the invitation."}
               </p>
               <ButtonLink
-                className="mt-4 h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
+                className="mt-4 h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
                 to={loginLink}
               >
                 <LogIn aria-hidden="true" />
@@ -325,7 +325,7 @@ export default function AcceptInvitePage() {
           />
           <Button
             type="submit"
-            className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
+            className="h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
             disabled={acceptMutation.isPending}
           >
             {acceptMutation.isPending ? (

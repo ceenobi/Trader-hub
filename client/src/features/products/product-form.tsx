@@ -1091,7 +1091,7 @@ export default function ProductForm({
                         Add option <Plus aria-hidden="true" />
                       </Button>
                       <Button
-                        className="rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+                        className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
                         disabled={isSaving}
                         onClick={generateVariants}
                         type="button"
@@ -1657,7 +1657,7 @@ export default function ProductForm({
                           />
                           <Button
                             aria-label={`Add new stock at ${store.store.location}`}
-                            className="size-11 bg-mainGreen text-white hover:bg-mainGreen/90"
+                            className="size-11 bg-primary text-primary-foreground hover:bg-primary/90"
                             disabled={isSaving}
                             onClick={() =>
                               setStockQuantities((current) => ({
@@ -1766,7 +1766,7 @@ export default function ProductForm({
                   Skip for now
                 </Button>
                 <ActionBtn
-                  className="h-12 w-full rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90 sm:w-43.75"
+                  className="h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90 sm:w-43.75"
                   disabled={
                     storesQuery.isPending ||
                     storesQuery.isError ||
@@ -1840,7 +1840,7 @@ export default function ProductForm({
 
               <div className="space-y-3">
                 <ActionBtn
-                  className="h-12 w-full rounded-full bg-mainGreen text-base text-white hover:bg-mainGreen/90"
+                  className="h-12 w-full rounded-full bg-primary text-base text-primary-foreground hover:bg-primary/90"
                   disabled={
                     storesQuery.isPending ||
                     storesQuery.isError ||

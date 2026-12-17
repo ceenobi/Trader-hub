@@ -335,7 +335,7 @@ function DispatchSection({ transfer }: { transfer: StockTransferDetail }) {
           <FieldError className="mt-1" errors={[errors.note]} />
         </div>
         <ActionBtn
-          className="h-11 w-full rounded-full bg-mainGreen text-white hover:bg-mainGreen/90 sm:w-auto sm:px-6"
+          className="h-11 w-full rounded-full bg-primary text-primary-foreground hover:bg-primary/90 sm:w-auto sm:px-6"
           loading={dispatchTransfer.isPending}
           text={
             <>
@@ -479,7 +479,7 @@ function ReceiveDialog({
             Keep tracking
           </Button>
           <ActionBtn
-            className="h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+            className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
             loading={receiveTransfer.isPending}
             text={
               <>
@@ -796,7 +796,7 @@ export default function ViewTransfer() {
             </p>
           </div>
           <Button
-            className="h-11 shrink-0 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+            className="h-11 shrink-0 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
             onClick={() => setReceiveOpen(true)}
             type="button"
           >

@@ -427,7 +427,7 @@ export default function PaymentDetail() {
                   type="text"
                 />
                 <ActionBtn
-                  className="h-11 w-full rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+                  className="h-11 w-full rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
                   loading={recordRefund.isPending}
                   text={
                     <>
@@ -460,7 +460,7 @@ export default function PaymentDetail() {
                 Copy link
               </Button>
               <Button
-                className="h-11 flex-1 rounded-full bg-mainGreen px-3 text-micro text-white hover:bg-mainGreen/90"
+                className="h-11 flex-1 rounded-full bg-primary px-3 text-micro text-primary-foreground hover:bg-primary/90"
                 nativeButton={false}
                 render={
                   <a

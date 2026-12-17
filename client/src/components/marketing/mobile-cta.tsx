@@ -56,7 +56,7 @@ export function MobileCta() {
           <ButtonLink
             to="/auth/register"
             onClick={() => trackCta("sticky")}
-            className="min-h-11 w-full rounded-full bg-mainGreen px-6 text-white hover:bg-mainGreen/90"
+            className="min-h-11 w-full rounded-full bg-primary px-6 text-primary-foreground hover:bg-primary/90"
           >
             Start free for 7 days
             <ArrowRight className="size-4" />

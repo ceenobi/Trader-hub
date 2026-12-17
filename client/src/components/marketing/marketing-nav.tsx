@@ -55,7 +55,7 @@ export function MarketingNav() {
           <ButtonLink
             to="/auth/register"
             onClick={() => trackCta("nav")}
-            className="min-h-10 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
+            className="min-h-10 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90"
           >
             Start free
           </ButtonLink>

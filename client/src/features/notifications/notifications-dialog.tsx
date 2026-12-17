@@ -220,7 +220,7 @@ export default function NotificationsDialog() {
                         aria-hidden="true"
                         className={cn(
                           "mt-2 size-2 shrink-0 rounded-full",
-                          item.read ? "bg-border-soft" : "bg-mainGreen text-white",
+                          item.read ? "bg-border-soft" : "bg-primary text-primary-foreground",
                         )}
                       />
                       <span className="min-w-0 flex-1">

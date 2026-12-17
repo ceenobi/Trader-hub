@@ -165,8 +165,7 @@ export default function Reports() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-softGray">Money</p>
-          <h1 className="text-xl font-semibold text-mainBlack lg:text-2xl">
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Profit report
           </h1>
           <p className="mt-1 text-sm text-softGray">

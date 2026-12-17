@@ -37,7 +37,7 @@ export default function DataTablePagination({
           <span className="sm:hidden">Rows</span>
           <select
             aria-label="Rows per page"
-            className="h-11 rounded-xl border border-border-soft bg-card px-2 text-body text-mainBlack outline-none focus-visible:border-mainGreen focus-visible:ring-2 focus-visible:ring-mainGreen/30"
+            className="h-11 rounded-xl border border-border-soft bg-card px-2 text-body text-mainBlack outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
             onChange={(event) =>
               onPageSizeChange(Number(event.currentTarget.value))
             }

@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, ReceiptText, Search } from "lucide-react";
+import {
+  CircleCheck,
+  Plus,
+  ReceiptText,
+  Search,
+  Wallet,
+} from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
 import { FormSelect } from "@/components/ui/form-select";
@@ -158,15 +164,15 @@ export default function Invoices() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Sell
-          </p>
-          <h1 className="text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Invoices
           </h1>
+          <p className="mt-1 text-body text-softGray">
+            Bills you’ve sent, and what is still owed on them.
+          </p>
         </div>
         <ButtonLink
-          className="h-11 w-full rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90 sm:w-auto"
+          className="h-11 w-full rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90 sm:w-auto"
           to="/dashboard/invoices/new"
         >
           <Plus aria-hidden="true" />
@@ -174,21 +180,24 @@ export default function Invoices() {
         </ButtonLink>
       </header>
 
-      <section aria-label="Invoice summary" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Invoice summary" className="grid gap-4 sm:grid-cols-3">
         <StatBlock
           hint={`${summary?.openInvoices ?? 0} awaiting payment`}
+          icon={ReceiptText}
           label="Invoices"
           tone="brand"
           value={(summary?.invoiceCount ?? 0).toLocaleString()}
         />
         <StatBlock
           hint="across all invoices"
+          icon={Wallet}
           label="Billed"
           tone="warm"
           value={formatKobo(summary?.totalBilledKobo ?? 0)}
         />
         <StatBlock
           hint="confirmed payments"
+          icon={CircleCheck}
           label="Collected"
           tone="healthy"
           value={formatKobo(summary?.totalCollectedKobo ?? 0)}
@@ -199,11 +208,11 @@ export default function Invoices() {
         <div className="relative flex-1">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-softGray"
+            className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-softGray"
           />
           <Input
             aria-label="Search invoices"
-            className="h-11 rounded-xl border-border-soft bg-card pl-9"
+            className="h-11 rounded-full pl-10"
             onChange={(event) => setSearchInput(event.currentTarget.value)}
             placeholder="Search by invoice number, customer, or phone"
             type="search"
@@ -211,7 +220,7 @@ export default function Invoices() {
           />
         </div>
         <FormSelect
-          className="h-11 w-full rounded-xl border-border-soft bg-card py-5 sm:w-56"
+          className="h-11 w-full rounded-full sm:w-56"
           onValueChange={(value) => {
             setStatus(value === "all" ? "" : (value as InvoiceStatus));
             setPage(1);
@@ -236,19 +245,19 @@ export default function Invoices() {
           Could not load your invoices. Refresh and try again.
         </p>
       ) : invoices.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-card px-6 py-14 text-center">
-          <span className="grid size-14 place-items-center rounded-full bg-brand-soft text-mainGreen">
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-ink-200 bg-card px-6 py-14 text-center shadow-card">
+          <span className="grid size-14 place-items-center rounded-2xl bg-lime text-lime-ink">
             <ReceiptText aria-hidden="true" className="size-6" />
           </span>
-          <h2 className="mt-5 text-title font-semibold text-mainBlack">
+          <h2 className="mt-5 font-heading text-lg font-bold tracking-tight text-mainBlack">
             {search || status ? "No invoices match" : "No invoices yet"}
           </h2>
-          <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
+          <p className="mt-2 max-w-sm text-body leading-6 text-softGray">
             Create a bill for a customer and share it on WhatsApp. They pay
             without an account.
           </p>
           <ButtonLink
-            className="mt-6 h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+            className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
             to="/dashboard/invoices/new"
           >
             <Plus aria-hidden="true" />

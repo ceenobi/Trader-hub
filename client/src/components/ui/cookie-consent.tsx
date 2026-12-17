@@ -95,7 +95,7 @@ export default function CookieConsent() {
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button
-            className="min-h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+            className="min-h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
             onClick={() => save({ analytics: true })}
           >
             Accept all

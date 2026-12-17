@@ -21,7 +21,7 @@ const PROFILE_LABELS: Record<CustomerSummary["priceProfile"], string> = {
 };
 
 const PROFILE_BARS = [
-  { key: "retail", label: "Retail", color: "bg-mainGreen text-white" },
+  { key: "retail", label: "Retail", color: "bg-primary text-primary-foreground" },
   { key: "semiWholesale", label: "Semi-wholesale", color: "bg-warm-ink" },
   { key: "bulkImporter", label: "Bulk importer", color: "bg-brand-forest" },
 ] as const;
@@ -253,15 +253,15 @@ export default function Customers() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Clients
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Customers
           </h1>
+          <p className="mt-1 text-body text-softGray">
+            Who buys from you, and who still owes you.
+          </p>
         </div>
         <ButtonLink
-          className="h-11 w-full rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90 sm:w-auto"
+          className="h-11 w-full rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
           to="/dashboard/customers/add"
         >
           <Plus aria-hidden="true" />
@@ -461,7 +461,7 @@ export default function Customers() {
             bill on WhatsApp.
           </p>
           <ButtonLink
-            className="mt-6 h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+            className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
             to="/dashboard/customers/add"
           >
             <Plus aria-hidden="true" />

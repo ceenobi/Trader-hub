@@ -84,16 +84,17 @@ export default function Transfers() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Inventory
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Stock transfers
           </h1>
+          <p className="mt-1 text-body text-softGray">
+            Move goods between your shop and warehouse, and track what is on
+            the way.
+          </p>
         </div>
         <ButtonLink
           aria-label="Move stock"
-          className="h-11 w-full rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90 sm:w-auto"
+          className="h-11 w-full rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
           to="/dashboard/transfers/move-stock"
         >
           <TruckElectric aria-hidden="true" />
@@ -185,7 +186,7 @@ export default function Transfers() {
                   aria-pressed={statusFilter === status}
                   className={`min-h-11 rounded-full px-3 text-micro font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen ${
                     statusFilter === status
-                      ? "bg-mainGreen text-white"
+                      ? "bg-primary text-primary-foreground"
                       : "border border-border-soft text-softGray hover:bg-surface-subtle hover:text-mainBlack"
                   }`}
                   key={status}
@@ -218,7 +219,7 @@ export default function Transfers() {
               received.
             </p>
             <ButtonLink
-              className="mt-6 h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+              className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
               to="/dashboard/transfers/move-stock"
             >
               <TruckElectric aria-hidden="true" />

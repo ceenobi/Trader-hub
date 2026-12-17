@@ -47,7 +47,7 @@ export default function DashboardMobileNav() {
                   cn(
                     "flex h-11 items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-mainGreen focus-visible:ring-offset-1",
                     isActive
-                      ? "bg-mainGreen text-white shadow-sm"
+                      ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-softGray hover:text-mainBlack",
                   )
                 }

@@ -18,10 +18,7 @@ export default function AddProducts() {
           <ChevronLeft aria-hidden="true" />
         </ButtonLink>
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Product
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Add Product
           </h1>
         </div>

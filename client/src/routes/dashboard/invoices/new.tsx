@@ -257,10 +257,7 @@ export default function NewInvoice() {
           <ArrowLeft aria-hidden="true" />
         </ButtonLink>
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Sell
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             New invoice
           </h1>
         </div>
@@ -685,7 +682,7 @@ export default function NewInvoice() {
           </Alert>
 
           <ActionBtn
-            className="h-11 w-full rounded-full bg-mainGreen text-body text-white hover:bg-mainGreen/90"
+            className="h-11 w-full rounded-full bg-primary text-body text-primary-foreground hover:bg-primary/90"
             disabled={stockShortfalls.length > 0}
             form="new-invoice-form"
             loading={createInvoice.isPending}
