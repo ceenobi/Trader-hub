@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { CalendarDays, CircleCheck, HandCoins, Search, Wallet, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
+import EmptyState from "@/components/ui/empty-state";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
@@ -223,35 +224,37 @@ export default function Payments() {
           Could not load payments. Refresh and try again.
         </p>
       ) : payments.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-card px-6 py-14 text-center">
-          <img alt="No payments" className="h-32 w-auto" src="/no-invoice.svg" />
-          <h2 className="mt-5 text-title font-semibold text-mainBlack">
-            {hasFilters ? "No payments match" : "No payments yet"}
-          </h2>
-          <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
-            Payments appear here when a customer pays an invoice or you record
-            cash or a transfer.
-          </p>
-        </section>
+        <EmptyState
+          description={
+            hasFilters
+              ? "Try a different reference, customer, status, or date range."
+              : "Payments appear here when a customer pays an invoice or you record cash or a transfer."
+          }
+          icon={Wallet}
+          title={hasFilters ? "No payments match" : "No payments yet"}
+        />
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-3">
+          <section className="grid gap-4 sm:grid-cols-3">
             <StatBlock
               hint={`${summary?.todayCount ?? 0} ${
                 (summary?.todayCount ?? 0) === 1 ? "payment" : "payments"
               }`}
+              icon={HandCoins}
               label="Payments today"
               tone="brand"
               value={formatKobo(summary?.todayKobo ?? 0)}
             />
             <StatBlock
               hint={`${summary?.pendingCount ?? 0} pending · ${summary?.failedCount ?? 0} failed`}
+              icon={CalendarDays}
               label="This month"
               tone="warm"
               value={formatKobo(summary?.monthKobo ?? 0)}
             />
             <StatBlock
               hint={`${summary?.succeededCount ?? 0} successful payments`}
+              icon={CircleCheck}
               label="Collected all time"
               tone="healthy"
               value={formatKobo(summary?.totalKobo ?? 0)}
@@ -263,19 +266,29 @@ export default function Payments() {
               <span className="sr-only">Search payments</span>
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-softGray"
+                className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-softGray"
               />
               <Input
                 aria-label="Search payments"
-                className="h-11 rounded-xl border-border-soft bg-card pl-9"
+                className="h-11 rounded-full border-border-soft bg-card pl-10 pr-11"
                 onChange={(event) => onSearchChange(event.currentTarget.value)}
                 placeholder="Search by reference, invoice, or customer"
                 type="search"
                 value={searchInput}
               />
+              {searchInput && (
+                <button
+                  aria-label="Clear search"
+                  className="absolute right-0 top-0 grid size-11 place-items-center rounded-full text-softGray transition-colors hover:bg-surface-subtle hover:text-mainBlack focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
+                  onClick={() => onSearchChange("")}
+                  type="button"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              )}
             </div>
             <FormSelect
-              className="h-11 w-full rounded-xl border-border-soft bg-card py-5 lg:w-44"
+              className="h-11 w-full rounded-full border-border-soft bg-card py-5 lg:w-44"
               onValueChange={(value) =>
                 setParams({
                   status: value === "all" || value === null ? undefined : value,
@@ -286,7 +299,7 @@ export default function Payments() {
               value={status || "all"}
             />
             <FormSelect
-              className="h-11 w-full rounded-xl border-border-soft bg-card py-5 lg:w-44"
+              className="h-11 w-full rounded-full border-border-soft bg-card py-5 lg:w-44"
               onValueChange={(value) =>
                 setParams({
                   method: value === "all" || value === null ? undefined : value,
@@ -300,7 +313,7 @@ export default function Payments() {
               <span className="sr-only">From date</span>
               <Input
                 aria-label="From date"
-                className="h-11 rounded-xl border-border-soft bg-card"
+                className="h-11 rounded-full border-border-soft bg-card"
                 onChange={(event) =>
                   setParams({ from: event.currentTarget.value })
                 }
@@ -312,7 +325,7 @@ export default function Payments() {
               <span className="sr-only">To date</span>
               <Input
                 aria-label="To date"
-                className="h-11 rounded-xl border-border-soft bg-card"
+                className="h-11 rounded-full border-border-soft bg-card"
                 onChange={(event) =>
                   setParams({ to: event.currentTarget.value })
                 }
@@ -322,8 +335,11 @@ export default function Payments() {
             </label>
             {hasFilters && (
               <button
-                className="h-11 rounded-full px-3 text-sm font-medium text-mainGreen hover:bg-brand-soft"
+                className="h-11 rounded-full px-4 text-sm font-medium text-mainGreen hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
                 onClick={() => {
+                  if (debounceRef.current) {
+                    window.clearTimeout(debounceRef.current);
+                  }
                   setSearchInput("");
                   setParams({
                     q: undefined,

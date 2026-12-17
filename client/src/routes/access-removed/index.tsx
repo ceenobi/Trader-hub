@@ -35,7 +35,7 @@ export default function AccessRemovedPage() {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
           <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-destructive/10">
             <ShieldAlert
               aria-hidden="true"

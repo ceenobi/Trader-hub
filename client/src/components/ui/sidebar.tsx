@@ -148,7 +148,7 @@ export default function SidebarPanel({
           >
             {item.title &&
               (isOpenSidebar ? (
-                <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-chrome-muted">
+                <p className="px-2.5 pb-1 pt-2 text-micro font-semibold uppercase tracking-[0.14em] text-chrome-muted">
                   {item.title}
                 </p>
               ) : (
@@ -183,7 +183,7 @@ export default function SidebarPanel({
               {getTrialSummary(subscription)}
             </p>
             <Link
-              className="mt-3 inline-flex min-h-8 items-center gap-1 rounded-full text-micro font-semibold text-lime underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              className="mt-3 inline-flex min-h-11 items-center gap-1 rounded-full text-micro font-semibold text-lime underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
               to="/dashboard/settings/billing"
             >
               Manage plan

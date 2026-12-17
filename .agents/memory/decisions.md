@@ -658,3 +658,10 @@ See `.agents/memory/index.md` for the format and rules.
   the restyled first-sale hero and setup checklist with progress ring.
 - **Scope:** branch `design/ink-lime-dashboard`, not pushed or merged until the owner reviews.
   Screens not individually reworked inherit the remapped tokens; verify them before merging further.
+- **Polish round (dark-mode edges):** the ink ramp keeps `ink-950/900` dark (panels, tooltips)
+  while `ink-700/500/300/200/100/50` lift in dark mode, so `text-ink-500` and placeholders pass AA
+  in both themes without per-screen `dark:` rewrites. Solid `bg-status-out` buttons pair white
+  text in light with `dark:text-lime-ink` (white on the lighter dark red is 2.4:1; lime ink is
+  7.4:1). `StatBlock` gained a `negative` tone for losses. New shared `EmptyState`
+  (`client/src/components/ui/empty-state.tsx`) replaces illustration-image empty states; list
+  screens use it with a lucide icon, Urbanist title, trader copy, and at most one action.

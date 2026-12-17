@@ -2,7 +2,13 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type StatTone = "neutral" | "brand" | "healthy" | "low" | "warm";
+export type StatTone =
+  | "neutral"
+  | "brand"
+  | "healthy"
+  | "low"
+  | "warm"
+  | "negative";
 
 const TONE_CLASSES: Record<
   StatTone,
@@ -48,6 +54,13 @@ const TONE_CLASSES: Record<
     label: "text-softGray",
     value: "text-mainBlack",
     hint: "text-warm-ink",
+  },
+  negative: {
+    card: "border-border-soft bg-card",
+    icon: "bg-status-out-bg text-status-out",
+    label: "text-softGray",
+    value: "text-status-out",
+    hint: "text-status-out",
   },
 };
 

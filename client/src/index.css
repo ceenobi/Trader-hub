@@ -216,6 +216,16 @@
   --color-status-low-bg: #2c1f11;
   --color-status-out: #f0897f;
   --color-status-out-bg: #2c1513;
+
+  /* Ink ramp: structure stays dark while quiet text and borders lift for
+     contrast on the darker canvas. ink-950/900 stay dark for dark panels and
+     ink-on-paper tooltips. */
+  --color-ink-700: #c3cabc;
+  --color-ink-500: #9aa393;
+  --color-ink-300: #87917f;
+  --color-ink-200: #3a4434;
+  --color-ink-100: #2f3829;
+  --color-ink-50: #1b2117;
 }
 
 @layer base {

@@ -579,7 +579,7 @@ export default function InvoiceDetail() {
             Keep invoice
           </Button>
           <Button
-            className="bg-status-out text-white hover:bg-status-out/90"
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
             disabled={voidInvoice.isPending}
             onClick={() =>
               voidInvoice.mutate(invoice._id, {

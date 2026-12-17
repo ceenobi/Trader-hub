@@ -85,7 +85,7 @@ export default function Drawer({
 
           {sideBarLinks.map((group) => (
             <div className="mt-6" key={group.id}>
-              <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-softGray">
+              <p className="px-1 pb-1.5 text-micro font-semibold uppercase tracking-[0.14em] text-softGray">
                 {group.title}
               </p>
               <div className="overflow-hidden rounded-2xl border border-border-soft bg-card">
@@ -147,7 +147,7 @@ export default function Drawer({
           ))}
 
           <div className="mt-5">
-            <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-softGray">
+            <p className="px-1 pb-1.5 text-micro font-semibold uppercase tracking-[0.14em] text-softGray">
               Account
             </p>
             <div className="overflow-hidden rounded-2xl border border-border-soft bg-card">

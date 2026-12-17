@@ -452,7 +452,7 @@ export default function HelpAndSupport() {
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <a
-              className="flex items-center gap-3 rounded-3xl bg-brand-forest p-5 text-white transition-colors hover:bg-brand-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
+              className="flex items-center gap-3 rounded-2xl bg-brand-forest p-5 text-white transition-colors hover:bg-brand-forest-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
               href={`mailto:${SUPPORT_EMAIL}?subject=Ownashop%20support`}
             >
               <Mail aria-hidden="true" className="size-6 shrink-0" />
@@ -464,7 +464,7 @@ export default function HelpAndSupport() {
               </span>
             </a>
             <a
-              className="flex items-center gap-3 rounded-3xl bg-surface-subtle p-5 transition-colors hover:bg-border-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
+              className="flex items-center gap-3 rounded-2xl bg-surface-subtle p-5 transition-colors hover:bg-border-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
               href={`tel:${SUPPORT_PHONE}`}
             >
               <Phone
@@ -481,7 +481,7 @@ export default function HelpAndSupport() {
               </span>
             </a>
             <Link
-              className="flex items-center gap-3 rounded-3xl bg-surface-subtle p-5 transition-colors hover:bg-border-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
+              className="flex items-center gap-3 rounded-2xl bg-surface-subtle p-5 transition-colors hover:bg-border-soft/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
               to="/status"
             >
               <Activity
@@ -506,7 +506,7 @@ export default function HelpAndSupport() {
             Include the invoice or transfer number and what you expected to
             happen.
           </p>
-          <p className="pt-2 text-sm font-semibold text-[#1c5e3a]">
+          <p className="pt-2 text-sm font-semibold text-mainGreen">
             <Link
               className="underline-offset-2 hover:underline"
               to="/privacy"

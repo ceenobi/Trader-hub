@@ -167,7 +167,7 @@ export default function Step4({
       )}
       {subscription?.status === "expired" && (
         <p
-          className="mt-6 rounded-lg bg-amber-50 p-4 text-body text-amber-800"
+          className="mt-6 rounded-xl bg-status-low-bg p-4 text-body text-status-low"
           role="status"
         >
           Your free trial has ended. Choose a plan to keep using Ownashop.
@@ -322,7 +322,7 @@ export default function Step4({
       <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <Button
           type="button"
-          className="h-12 w-full rounded-full bg-card text-base text-black md:w-36.75"
+          className="h-12 w-full rounded-full bg-card text-base text-mainBlack md:w-36.75"
           variant="outline"
           onClick={onBack}
         >
@@ -334,7 +334,7 @@ export default function Step4({
             <Button
               type="button"
               variant="outline"
-              className="h-12 w-full rounded-full bg-card text-base text-black sm:w-auto"
+              className="h-12 w-full rounded-full bg-card text-base text-mainBlack sm:w-auto"
               disabled={busy}
               onClick={() => checkoutMutation.mutate(selectedPlan)}
             >

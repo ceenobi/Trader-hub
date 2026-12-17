@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { HandCoins, Plus, Search, Users, X } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import DataTable, {
   type DataTableColumn,
 } from "@/components/ui/data-table";
+import EmptyState from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import StatBlock from "@/components/ui/stat-block";
@@ -21,10 +22,13 @@ const PROFILE_LABELS: Record<CustomerSummary["priceProfile"], string> = {
 };
 
 const PROFILE_BARS = [
-  { key: "retail", label: "Retail", color: "bg-primary text-primary-foreground" },
+  { key: "retail", label: "Retail", color: "bg-primary" },
   { key: "semiWholesale", label: "Semi-wholesale", color: "bg-warm-ink" },
-  { key: "bulkImporter", label: "Bulk importer", color: "bg-brand-forest" },
+  { key: "bulkImporter", label: "Bulk importer", color: "bg-lime" },
 ] as const;
+
+const PROFILE_BADGE_CLASSES =
+  "inline-flex shrink-0 rounded-full bg-surface-subtle px-2.5 py-1 text-micro font-medium text-softGray";
 
 const FILTER_OPTIONS = [
   { value: "all", label: "All" },
@@ -51,7 +55,7 @@ function CustomerCard({ customer }: { customer: CustomerSummary }) {
             {customer.email ? ` · ${customer.email}` : ""}
           </span>
         </span>
-        <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-status-healthy">
+        <span className={`${PROFILE_BADGE_CLASSES}`}>
           {PROFILE_LABELS[customer.priceProfile]}
         </span>
       </span>
@@ -189,6 +193,20 @@ export default function Customers() {
     setPage(1);
   };
 
+  const hasFilters = Boolean(
+    search || balanceFilter !== "all" || profileFilter !== "all",
+  );
+
+  const clearFilters = () => {
+    setSearchInput("");
+    setSearch("");
+    setPage(1);
+    const next = new URLSearchParams(searchParams);
+    next.delete("filter");
+    next.delete("profile");
+    setSearchParams(next, { replace: true });
+  };
+
   const columns = useMemo<DataTableColumn<CustomerSummary>[]>(
     () => [
       {
@@ -216,7 +234,7 @@ export default function Customers() {
         id: "profile",
         header: "Profile",
         cell: ({ row }) => (
-          <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-status-healthy">
+          <span className={`${PROFILE_BADGE_CLASSES}`}>
             {PROFILE_LABELS[row.original.priceProfile]}
           </span>
         ),
@@ -272,16 +290,16 @@ export default function Customers() {
       {aging && aging.totals.totalKobo > 0 && (
         <section
           aria-labelledby="receivables-aging-title"
-          className="space-y-3 rounded-3xl border border-border-soft bg-card p-5"
+          className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 shadow-card sm:p-6"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
-              className="font-semibold text-mainBlack"
+              className="font-heading text-lg font-bold tracking-tight text-mainBlack"
               id="receivables-aging-title"
             >
               Who owes you, and how old
             </h2>
-            <p className="text-sm text-softGray">
+            <p className="text-caption font-medium text-softGray">
               {aging.totals.customersOwing}{" "}
               {aging.totals.customersOwing === 1 ? "customer" : "customers"} ·{" "}
               {formatKobo(aging.totals.totalKobo)} outstanding
@@ -295,11 +313,11 @@ export default function Customers() {
               { key: "days61PlusKobo", label: "60+ days", tone: "bg-status-out-bg text-status-out" },
             ].map((bucket) => (
               <div
-                className={`rounded-2xl p-3 ${bucket.tone}`}
+                className={`rounded-xl p-3 ${bucket.tone}`}
                 key={bucket.key}
               >
-                <p className="text-xs font-medium">{bucket.label}</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums">
+                <p className="text-micro font-medium">{bucket.label}</p>
+                <p className="mt-1 font-heading text-title font-bold tabular-nums">
                   {formatKobo(
                     aging.totals[
                       bucket.key as keyof typeof aging.totals
@@ -341,38 +359,40 @@ export default function Customers() {
         </section>
       )}
 
-      <section aria-label="Customer summary" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Customer summary" className="grid gap-4 sm:grid-cols-3">
         <StatBlock
           hint={`${summary?.openInvoices ?? 0} open ${
             (summary?.openInvoices ?? 0) === 1 ? "invoice" : "invoices"
           }`}
+          icon={HandCoins}
           label="Owed to you"
           tone="warm"
           value={formatKobo(summary?.totalOwedKobo ?? 0)}
         />
         <StatBlock
           hint="on your books"
+          icon={Users}
           label="Customers"
           tone="brand"
           value={(summary?.totalCustomers ?? customers.length).toLocaleString()}
         />
         <section
           aria-label="Customer mix"
-          className="rounded-2xl border border-border-soft bg-card p-5"
+          className="rounded-2xl border border-border-soft bg-card p-5 shadow-card"
         >
-          <p className="text-caption font-medium text-ink-500">Customer mix</p>
+          <p className="text-caption font-medium text-softGray">Customer mix</p>
           <div className="mt-3 space-y-2.5">
             {PROFILE_BARS.map((bar) => {
               const count = summary?.profileCounts?.[bar.key] ?? 0;
               return (
                 <div key={bar.key}>
-                  <div className="flex items-center justify-between gap-2 text-micro text-ink-500">
+                  <div className="flex items-center justify-between gap-2 text-micro text-softGray">
                     <span className="truncate">{bar.label}</span>
                     <span className="font-semibold tabular-nums text-mainBlack">
                       {count}
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-subtle">
                     <div
                       className={`h-full rounded-full ${bar.color}`}
                       style={{ width: `${(count / maxProfile) * 100}%` }}
@@ -390,11 +410,11 @@ export default function Customers() {
           <span className="sr-only">Search customers</span>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-softGray"
+            className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-softGray"
           />
           <Input
             aria-label="Search customers"
-            className="h-11 rounded-xl border-border-soft bg-card pl-9 pr-10"
+            className="h-11 rounded-full border-border-soft bg-card pl-10 pr-11"
             onChange={(event) => setSearchInput(event.currentTarget.value)}
             placeholder="Search by name, phone, or email"
             type="search"
@@ -403,7 +423,7 @@ export default function Customers() {
           {searchInput && (
             <button
               aria-label="Clear search"
-              className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-softGray hover:bg-surface-subtle hover:text-mainBlack focus-visible:ring-2 focus-visible:ring-mainGreen"
+              className="absolute right-0 top-0 grid size-11 place-items-center rounded-full text-softGray transition-colors hover:bg-surface-subtle hover:text-mainBlack focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen"
               onClick={() => setSearchInput("")}
               type="button"
             >
@@ -415,7 +435,7 @@ export default function Customers() {
           {FILTER_OPTIONS.map((option) => (
             <Button
               aria-pressed={balanceFilter === option.value}
-              className="h-11 rounded-xl px-4"
+              className="h-11 rounded-full px-4"
               key={option.value}
               onClick={() => setParam("filter", option.value)}
               type="button"
@@ -428,7 +448,7 @@ export default function Customers() {
           {PROFILE_FILTERS.map((option) => (
             <Button
               aria-pressed={profileFilter === option.value}
-              className="h-11 rounded-xl px-4"
+              className="h-11 rounded-full px-4"
               key={option.value}
               onClick={() =>
                 setParam("profile", profileFilter === option.value ? "all" : option.value)
@@ -449,25 +469,35 @@ export default function Customers() {
           Could not load your customers. Refresh and try again.
         </p>
       ) : customers.length === 0 ? (
-        <section className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle px-5 py-20 text-center">
-          <img src="/no-client.svg" alt="No customers" />
-          <h2 className="mt-5 text-title font-semibold text-mainBlack">
-            {search || balanceFilter !== "all" || profileFilter !== "all"
-              ? "No customers match"
-              : "No customers yet"}
-          </h2>
-          <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
-            Add a customer with just a name and phone number, then send them a
-            bill on WhatsApp.
-          </p>
-          <ButtonLink
-            className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
-            to="/dashboard/customers/add"
-          >
-            <Plus aria-hidden="true" />
-            Add customer
-          </ButtonLink>
-        </section>
+        <EmptyState
+          action={
+            hasFilters ? (
+              <Button
+                className="h-11 rounded-full px-5"
+                onClick={clearFilters}
+                type="button"
+                variant="outline"
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <ButtonLink
+                className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
+                to="/dashboard/customers/add"
+              >
+                <Plus aria-hidden="true" />
+                Add customer
+              </ButtonLink>
+            )
+          }
+          description={
+            hasFilters
+              ? "Try a different name, phone, or filter."
+              : "Add a customer with just a name and phone number, then send them a bill on WhatsApp."
+          }
+          icon={Users}
+          title={hasFilters ? "No customers match" : "No customers yet"}
+        />
       ) : (
         <DataTable
           columns={columns}

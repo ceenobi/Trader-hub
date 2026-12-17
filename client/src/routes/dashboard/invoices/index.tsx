@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
+import EmptyState from "@/components/ui/empty-state";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
@@ -245,25 +246,20 @@ export default function Invoices() {
           Could not load your invoices. Refresh and try again.
         </p>
       ) : invoices.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-ink-200 bg-card px-6 py-14 text-center shadow-card">
-          <span className="grid size-14 place-items-center rounded-2xl bg-lime text-lime-ink">
-            <ReceiptText aria-hidden="true" className="size-6" />
-          </span>
-          <h2 className="mt-5 font-heading text-lg font-bold tracking-tight text-mainBlack">
-            {search || status ? "No invoices match" : "No invoices yet"}
-          </h2>
-          <p className="mt-2 max-w-sm text-body leading-6 text-softGray">
-            Create a bill for a customer and share it on WhatsApp. They pay
-            without an account.
-          </p>
-          <ButtonLink
-            className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
-            to="/dashboard/invoices/new"
-          >
-            <Plus aria-hidden="true" />
-            New invoice
-          </ButtonLink>
-        </section>
+        <EmptyState
+          action={
+            <ButtonLink
+              className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
+              to="/dashboard/invoices/new"
+            >
+              <Plus aria-hidden="true" />
+              New invoice
+            </ButtonLink>
+          }
+          description="Create a bill for a customer and share it on WhatsApp. They pay without an account."
+          icon={ReceiptText}
+          title={search || status ? "No invoices match" : "No invoices yet"}
+        />
       ) : (
         <DataTable
           columns={columns}

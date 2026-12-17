@@ -230,7 +230,7 @@ export default function PaymentMethodsSettings() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2 rounded-2xl border border-border-soft p-4">
-            <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-mainGreen dark:bg-mainGreen/15 dark:text-brand-soft">
+            <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-mainGreen dark:bg-lime/15 dark:text-lime">
               <CreditCard aria-hidden="true" className="size-5" />
             </span>
             <h3 className="font-semibold text-mainBlack">Card payments</h3>
@@ -252,10 +252,10 @@ export default function PaymentMethodsSettings() {
           </div>
         </div>
 
-        <Alert className="border-mainGreen/20 bg-brand-soft text-brand-forest dark:border-mainGreen/25 dark:bg-mainGreen/10 dark:text-brand-soft">
+        <Alert className="border-mainGreen/20 bg-brand-soft text-brand-forest dark:border-lime/25 dark:bg-lime/10 dark:text-mainBlack">
           <Info aria-hidden="true" />
           <AlertTitle>Where payouts go</AlertTitle>
-          <AlertDescription className="text-brand-forest/80 dark:text-brand-soft/80">
+          <AlertDescription className="text-brand-forest/80 dark:text-mainBlack/75">
             Paystack payouts settle to the bank account on your Paystack
             profile; update that in the Paystack dashboard. The account above is
             the one customers see on their bill.

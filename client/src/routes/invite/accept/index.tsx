@@ -49,7 +49,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
+        <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
           {children}
         </div>
       </main>

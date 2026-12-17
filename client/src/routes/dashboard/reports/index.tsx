@@ -1,14 +1,15 @@
 import { useSearchParams } from "react-router";
-import { Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   BarChart3,
+  Download,
   Receipt,
   TrendingDown,
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import StatBlock from "@/components/ui/stat-block";
 import { useProfitReport } from "@/features/reports/api";
 import { API_BASE_URL } from "@/lib/api";
 import { formatDate, formatKobo } from "@/lib/utils";
@@ -22,41 +23,6 @@ const RANGE_OPTIONS: ReadonlyArray<{ value: PaymentRange; label: string }> = [
 
 const isPaymentRange = (value: string | null): value is PaymentRange =>
   value === "today" || value === "week" || value === "month";
-
-function StatCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  icon: typeof Wallet;
-  tone: "default" | "positive" | "negative";
-}) {
-  return (
-    <div className="rounded-2xl border border-border-soft bg-card p-4">
-      <div className="flex items-center gap-2 text-softGray">
-        <Icon aria-hidden="true" className="size-4" />
-        <span className="text-xs font-medium">{label}</span>
-      </div>
-      <p
-        className={`mt-1.5 text-xl font-semibold tabular-nums ${
-          tone === "negative"
-            ? "text-status-out"
-            : tone === "positive"
-              ? "text-status-healthy"
-              : "text-mainBlack"
-        }`}
-      >
-        {value}
-      </p>
-      {detail && <p className="mt-0.5 text-xs text-softGray">{detail}</p>}
-    </div>
-  );
-}
 
 function GroupTable({
   caption,
@@ -168,7 +134,7 @@ export default function Reports() {
           <h1 className="font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Profit report
           </h1>
-          <p className="mt-1 text-sm text-softGray">
+          <p className="mt-1 text-body text-softGray">
             Profit per sale, using the cost recorded when each invoice was
             issued.
           </p>
@@ -183,19 +149,22 @@ export default function Reports() {
 
       <section
         aria-labelledby="export-title"
-        className="flex flex-wrap items-center gap-3 rounded-2xl border border-border-soft bg-card p-4"
+        className="flex flex-wrap items-center gap-3 rounded-2xl border border-border-soft bg-card p-4 shadow-card"
       >
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-mainBlack" id="export-title">
+          <h2
+            className="font-heading text-title font-bold tracking-tight text-mainBlack"
+            id="export-title"
+          >
             Spreadsheet export
           </h2>
-          <p className="text-xs text-softGray">
+          <p className="mt-0.5 text-caption text-softGray">
             The selected period as CSV, for Excel or Google Sheets.
           </p>
         </div>
         {(["invoices", "payments"] as const).map((dataset) => (
           <Button
-            className="h-10 rounded-full"
+            className="h-11 rounded-full"
             key={dataset}
             nativeButton={false}
             render={
@@ -214,11 +183,11 @@ export default function Reports() {
       {reportQuery.isPending ? (
         <div
           aria-hidden="true"
-          className="h-64 animate-pulse rounded-3xl bg-surface-subtle"
+          className="h-64 animate-pulse rounded-2xl bg-surface-subtle"
         />
       ) : reportQuery.isError || !report ? (
         <section
-          className="rounded-3xl border border-status-out/30 bg-status-out-bg p-6 text-sm text-status-out"
+          className="rounded-2xl border border-status-out/30 bg-status-out-bg p-6 text-sm text-status-out"
           role="alert"
         >
           Could not load the profit report. Cost and profit are visible to
@@ -226,18 +195,18 @@ export default function Reports() {
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              detail={formatDate(report.from) + " – " + formatDate(report.to)}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatBlock
+              hint={`${formatDate(report.from)} – ${formatDate(report.to)}`}
               icon={Wallet}
               label="Profit"
               tone={
-                totals && totals.profitKobo < 0 ? "negative" : "positive"
+                totals && totals.profitKobo < 0 ? "negative" : "healthy"
               }
               value={formatKobo(totals?.profitKobo ?? 0)}
             />
-            <StatCard
-              detail="Of the revenue that had a cost"
+            <StatBlock
+              hint="Of the revenue that had a cost"
               icon={
                 (totals?.marginPercent ?? 0) < 0 ? TrendingDown : TrendingUp
               }
@@ -245,7 +214,7 @@ export default function Reports() {
               tone={
                 totals && (totals.marginPercent ?? 0) < 0
                   ? "negative"
-                  : "positive"
+                  : "neutral"
               }
               value={
                 totals?.marginPercent === null || totals?.marginPercent === undefined
@@ -253,22 +222,22 @@ export default function Reports() {
                   : `${totals.marginPercent}%`
               }
             />
-            <StatCard
-              detail={
+            <StatBlock
+              hint={
                 uncostedRevenue > 0
                   ? `${formatKobo(uncostedRevenue)} without a cost`
                   : "Every line had a cost"
               }
               icon={BarChart3}
               label="Revenue"
-              tone="default"
+              tone="brand"
               value={formatKobo(totals?.revenueKobo ?? 0)}
             />
-            <StatCard
-              detail={`${(totals?.units ?? 0).toLocaleString()} units sold`}
+            <StatBlock
+              hint={`${(totals?.units ?? 0).toLocaleString()} units sold`}
               icon={Receipt}
               label="Invoices"
-              tone="default"
+              tone="neutral"
               value={(totals?.invoiceCount ?? 0).toLocaleString()}
             />
           </div>
@@ -283,16 +252,16 @@ export default function Reports() {
 
           <section
             aria-labelledby="profit-by-product"
-            className="space-y-3 rounded-3xl border border-border-soft bg-card p-5 sm:p-6"
+            className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 shadow-card sm:p-6"
           >
             <div>
               <h2
-                className="font-semibold text-mainBlack"
+                className="font-heading text-title font-bold tracking-tight text-mainBlack"
                 id="profit-by-product"
               >
                 By product
               </h2>
-              <p className="mt-1 text-sm text-softGray">
+              <p className="mt-0.5 text-caption text-softGray">
                 Where the money comes from, most profitable first.
               </p>
             </div>
@@ -305,16 +274,16 @@ export default function Reports() {
 
           <section
             aria-labelledby="profit-by-customer"
-            className="space-y-3 rounded-3xl border border-border-soft bg-card p-5 sm:p-6"
+            className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 shadow-card sm:p-6"
           >
             <div>
               <h2
-                className="font-semibold text-mainBlack"
+                className="font-heading text-title font-bold tracking-tight text-mainBlack"
                 id="profit-by-customer"
               >
                 By customer
               </h2>
-              <p className="mt-1 text-sm text-softGray">
+              <p className="mt-0.5 text-caption text-softGray">
                 Which customers are worth the credit.
               </p>
             </div>

@@ -95,7 +95,7 @@ export default function DataTable<TData extends RowData>({
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-softGray"
+                    className="h-11 px-4 text-micro font-semibold uppercase tracking-[0.08em] text-softGray"
                   >
                     {header.isPlaceholder ? null : (
                       <table.FlexRender header={header} />

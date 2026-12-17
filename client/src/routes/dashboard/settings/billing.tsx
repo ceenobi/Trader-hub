@@ -382,7 +382,7 @@ export default function BillingSettings() {
               Keep subscription
             </Button>
             <Button
-              className="bg-status-out text-white hover:bg-status-out/90"
+              className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
               disabled={cancelSubscription.isPending}
               onClick={() =>
                 cancelSubscription.mutate(undefined, {

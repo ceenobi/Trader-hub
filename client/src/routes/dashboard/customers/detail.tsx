@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Mail, MessageCircle, Pencil, Phone, ReceiptText, Trash2 } from "lucide-react";
+import { ArrowLeft, Coins, HandCoins, Mail, MessageCircle, Pencil, Phone, ReceiptText, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -123,12 +123,14 @@ export default function CustomerDetail() {
           hint={`${customer.openInvoices} open ${
             customer.openInvoices === 1 ? "invoice" : "invoices"
           }`}
+          icon={HandCoins}
           label="Owed"
           tone="warm"
           value={formatKobo(customer.balanceKobo ?? 0)}
         />
         <StatBlock
           hint={`${formatKobo(customer.creditBalanceKobo ?? 0)} held as credit`}
+          icon={Coins}
           label="Credit"
           tone="brand"
           value={
@@ -276,7 +278,7 @@ export default function CustomerDetail() {
             Cancel
           </Button>
           <Button
-            className="bg-status-out text-white hover:bg-status-out/90"
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
             disabled={deleteCustomer.isPending}
             onClick={() =>
               deleteCustomer.mutate(customer._id, {

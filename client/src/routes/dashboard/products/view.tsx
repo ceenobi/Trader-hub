@@ -522,7 +522,7 @@ export default function ViewProduct() {
             Cancel
           </Button>
           <Button
-            className="bg-status-out text-white hover:bg-status-out/90"
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
             disabled={deleteProduct.isPending}
             onClick={confirmArchive}
             type="button"

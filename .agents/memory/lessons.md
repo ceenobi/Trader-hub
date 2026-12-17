@@ -454,3 +454,15 @@ hid for months because every test used a fresh user with no membership.
 - For environment-affecting QA, verify overflow at 390/320 with
   `document.documentElement.scrollWidth <= clientWidth`, and dismiss the cookie banner before
   full-page screenshots so fixed overlays don't cover content.
+
+## Dark-mode contrast and QA seeding round 2 (2026-12-17)
+
+- A solid status color is not a background for white text in both themes: check
+  `text`/`bg` contrast per theme. `bg-status-out text-white` is fine in light but fails in dark;
+  add `dark:text-lime-ink`. Same for icon chips like `bg-warm-ink text-white`.
+- List API envelopes differ per route (`/stores` -> `body` array, `/products` -> `body.items`,
+  `/customers` -> `body.items`). Read the controller before writing a seed script instead of
+  assuming one shape.
+- To sign in a seeded QA user, the email OTP lives in the `verification` collection as
+  `identifier: email-verification-otp-<email>`, `value: "<otp>:<attempts>"`; POST it to
+  `/v1/auth/verify-account?email=...` and keep the `ownashop.session_token` cookie.

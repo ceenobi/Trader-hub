@@ -178,7 +178,7 @@ export default function Step2({
           <Button
             type="button"
             disabled={isCreatingStore}
-            className="h-12 w-full md:w-36.75 rounded-full bg-card text-base text-black"
+            className="h-12 w-full md:w-36.75 rounded-full bg-card text-base text-mainBlack"
             onClick={previousStep}
             variant="outline"
           >

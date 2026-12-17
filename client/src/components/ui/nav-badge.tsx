@@ -13,7 +13,7 @@ export function NavBadge({
   return (
     <span
       className={cn(
-        "inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-lime px-1.5 text-[10px] font-bold leading-5 text-lime-ink",
+        "inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-lime px-1.5 text-micro font-bold leading-5 text-lime-ink",
         className,
       )}
     >

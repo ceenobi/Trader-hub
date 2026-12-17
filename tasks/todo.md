@@ -573,4 +573,12 @@ token rules are in `DESIGN.md`; durable choices in `.agents/memory/decisions.md`
 - [x] Verify: `npm run lint` (0 errors, 2 pre-existing warnings), `npm run build`,
       Playwright screenshots at 1280 (light/dark, empty + populated), 768, 390,
       320 overflow check; contrast ratios AA+ for text pairs.
+- [x] Polish round: dark ink-ramp overrides, `StatBlock` `negative` tone, shared
+      `EmptyState` rolled out (customers, invoices, payments, products, transfers),
+      payments KPIs/filters, status-out button dark text, `rounded-3xl` sweep,
+      help/reports/settings typography, marketing/auth logo visibility in dark.
+- [x] Re-verify after polish: lint (0 errors, 2 pre-existing warnings), build,
+      Playwright 1280/390/320 light+dark screenshots, no horizontal overflow.
+- [ ] Reviewer pass on the polish diff (no subagent tool available in this
+      environment; owner may run the reviewer separately).
 - [ ] Owner review of branch `design/ink-lime-dashboard`; push/merge after sign-off.

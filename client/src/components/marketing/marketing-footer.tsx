@@ -47,7 +47,11 @@ export function MarketingFooter() {
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,1fr)]">
           <div>
             <Link to="/" className="flex items-center gap-2">
-              <img src="/logo-green.svg" alt="" className="h-7 w-auto" />
+              <img
+                src="/logo-green.svg"
+                alt=""
+                className="h-7 w-auto dark:brightness-0 dark:invert"
+              />
               <span className="font-heading text-title font-semibold text-mainBlack">
                 Ownashop
               </span>

@@ -182,7 +182,7 @@ export default function OnboardingSuccess() {
         </p>
 
         {trial && (
-          <div className="mt-8 w-full overflow-hidden rounded-3xl border border-border bg-card text-left shadow-sm">
+          <div className="mt-8 w-full overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm">
             <div className="flex items-center gap-3 border-b border-border px-6 py-4">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen/10">
                 <Clock aria-hidden="true" className="size-5 text-mainGreen" />
@@ -293,7 +293,7 @@ export default function OnboardingSuccess() {
       </p>
 
       {isConfirmed && checkout && (
-        <div className="mt-8 w-full overflow-hidden rounded-3xl border border-border bg-card text-left shadow-sm">
+        <div className="mt-8 w-full overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm">
           <div className="flex items-center gap-3 border-b border-border px-6 py-4">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen/10">
               <ReceiptText
@@ -328,8 +328,8 @@ export default function OnboardingSuccess() {
                 <span
                   className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
                     statusIsActive
-                      ? "bg-mainGreen/10 text-mainGreen"
-                      : "bg-amber-100 text-amber-700"
+                      ? "bg-status-healthy-bg text-status-healthy"
+                      : "bg-status-low-bg text-status-low"
                   }`}
                 >
                   {statusLabel}

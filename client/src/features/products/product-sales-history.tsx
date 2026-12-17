@@ -155,7 +155,7 @@ export default function ProductSalesHistory({
             />
           ))}
         </div>
-        <div className="mt-1 flex justify-between text-[0.7rem] text-softGray">
+        <div className="mt-1 flex justify-between text-micro text-softGray">
           <span>{formatDayLabel(firstDay.date)}</span>
           <span>Last {sales.windowDays} days</span>
           <span>{formatDayLabel(lastDay.date)}</span>

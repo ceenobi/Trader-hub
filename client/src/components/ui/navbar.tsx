@@ -39,7 +39,7 @@ export default function Navbar({
             />
           </Link>
           <div className="min-w-0">
-            <p className="truncate font-heading text-[15px] font-bold leading-5 tracking-tight text-mainBlack">
+            <p className="truncate font-heading text-base font-bold leading-5 tracking-tight text-mainBlack">
               {session?.tenantName ?? "Your business"}
             </p>
             <p className="truncate text-caption text-softGray">

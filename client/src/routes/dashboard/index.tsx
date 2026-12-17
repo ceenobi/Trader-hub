@@ -182,13 +182,13 @@ function SalesTrendChart({
         })}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+14px)] rounded-lg bg-ink-950 px-2.5 py-1.5 text-center text-[11px] font-semibold leading-4 text-white shadow-overlay dark:bg-white dark:text-ink-950"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+14px)] rounded-lg bg-ink-950 px-2.5 py-1.5 text-center text-micro font-semibold leading-4 text-white shadow-overlay dark:bg-white dark:text-ink-950"
           style={{
             left: `${Math.min(88, Math.max(12, currentXPercent))}%`,
             top: `${currentYPercent}%`,
           }}
         >
-          <span className="block text-[10px] font-medium text-white/60 dark:text-ink-500">
+          <span className="block text-micro font-medium text-white/65 dark:text-ink-950/65">
             {series[currentIndex].label}
           </span>
           {formatKobo(series[currentIndex].amountKobo)}
@@ -200,7 +200,7 @@ function SalesTrendChart({
           return (
             <span
               className={cn(
-                "absolute -translate-x-1/2 whitespace-nowrap text-[10px] font-medium text-softGray sm:text-micro",
+                "absolute -translate-x-1/2 whitespace-nowrap text-micro font-medium text-softGray",
                 index % labelStride !== 0 &&
                   index !== series.length - 1 &&
                   "hidden sm:inline",
@@ -365,7 +365,7 @@ export default function Dashboard() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack sm:text-[1.75rem] sm:leading-9 lg:text-[2rem] lg:leading-10">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             {greeting()}
             {firstName ? `, ${firstName}` : ""}
           </h1>
@@ -398,10 +398,10 @@ export default function Dashboard() {
                 {rangeDelta !== null && (
                   <span
                     className={cn(
-                      "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+                      "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-micro font-bold tabular-nums",
                       rangeDelta >= 0
                         ? "bg-lime text-lime-ink"
-                        : "bg-status-out text-white",
+                        : "bg-status-out text-white dark:text-lime-ink",
                     )}
                   >
                     <ArrowUpRight
@@ -483,17 +483,17 @@ export default function Dashboard() {
         </section>
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
-          <section className="relative isolate col-span-full flex flex-col overflow-hidden rounded-2xl border border-ink-950 bg-ink-950 px-6 py-8 text-white shadow-card sm:px-8 sm:py-9 lg:col-span-2 lg:px-10">
+          <section className="relative isolate col-span-full flex flex-col overflow-hidden rounded-2xl border border-ink-950 bg-ink-950 px-6 py-8 text-white shadow-card sm:px-8 sm:py-9 dark:border-chrome-border dark:bg-chrome lg:col-span-2 lg:px-10">
             <div className="relative grid flex-1 grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(13rem,0.75fr)] md:gap-10">
               <div className="max-w-xl">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-lime-ink">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-micro font-bold uppercase tracking-[0.08em] text-lime-ink">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-lime-ink" />
                   First sale
                 </span>
                 <p className="mt-5 text-caption font-medium text-white/60">
                   {copy.title}
                 </p>
-                <p className="mt-1 font-heading text-[2.75rem] font-bold leading-none tracking-tight tabular-nums sm:text-[3.25rem]">
+                <p className="mt-1 font-heading text-display-lg font-bold leading-none tracking-tight tabular-nums">
                   {formatKobo(rangeKobo)}
                 </p>
                 <p className="mt-4 max-w-md text-body-lg leading-6 text-white/75">
@@ -525,7 +525,7 @@ export default function Dashboard() {
                 aria-label="Preview of your first invoice"
                 className="mx-auto w-full max-w-64 rounded-2xl bg-card p-5 text-mainBlack shadow-overlay md:mx-0 md:ml-auto"
               >
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-softGray">
+                <p className="text-micro font-semibold uppercase tracking-[0.1em] text-softGray">
                   Preview · your first invoice
                 </p>
                 <p className="mt-2 text-base font-semibold">
@@ -839,7 +839,7 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="mt-4">
-              <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] gap-3 border-b border-border-soft px-2 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-softGray sm:grid">
+              <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] gap-3 border-b border-border-soft px-2 pb-2 text-micro font-semibold uppercase tracking-[0.08em] text-softGray sm:grid">
                 <span>Customer</span>
                 <span>Items</span>
                 <span className="text-right">Amount</span>

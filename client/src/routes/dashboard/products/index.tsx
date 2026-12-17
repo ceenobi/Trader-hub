@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { DataTableColumn } from "@/components/ui/data-table";
 import DataTable from "@/components/ui/data-table";
+import EmptyState from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input } from "@/components/ui/input";
@@ -287,7 +288,7 @@ export default function Products() {
                         </span>
                       )}
                     </span>
-                    <span className="block text-[11px] text-softGray">
+                    <span className="block text-micro text-softGray">
                       W {formatKobo(profitFor(prices.semiWholesalePriceKobo))} ·
                       B {formatKobo(profitFor(prices.bulkImporterPriceKobo))}
                     </span>
@@ -495,51 +496,56 @@ export default function Products() {
                 Could not load products. Please refresh and try again.
               </p>
             ) : products.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle px-5 py-20 text-center">
-                <img
-                  alt="no products"
-                  aria-hidden="true"
-                  className="h-32 w-auto"
-                  src="/no-product.png"
-                />
-                <h2 className="text-title font-semibold text-mainBlack">
-                  {showArchived
-                    ? "No archived products"
-                    : archivedCount > 0
-                      ? "All your products are archived"
-                      : "No products yet"}
-                </h2>
-                <p className="w-full max-w-md text-center text-body text-ink-500">
-                  {showArchived
+              <EmptyState
+                action={
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {showArchived ? (
+                      <Button
+                        className="h-11 rounded-full px-5"
+                        onClick={toggleArchived}
+                        variant="outline"
+                      >
+                        Back to active products
+                      </Button>
+                    ) : (
+                      archivedCount > 0 && (
+                        <Button
+                          className="h-11 rounded-full px-5"
+                          onClick={toggleArchived}
+                          variant="outline"
+                        >
+                          <Archive aria-hidden="true" />
+                          View archived products
+                        </Button>
+                      )
+                    )}
+                    {!showArchived && (
+                      <ButtonLink
+                        className={`${addProductClass} h-11 rounded-full px-5`}
+                        to="/dashboard/products/add"
+                      >
+                        <Plus aria-hidden="true" />
+                        Add Product
+                      </ButtonLink>
+                    )}
+                  </div>
+                }
+                description={
+                  showArchived
                     ? "Archive a product from its detail page and it will show up here."
                     : archivedCount > 0
                       ? "Restore an archived product to see it here again."
-                      : "Add what you sell, with your retail and wholesale prices. Each product takes about a minute."}
-                </p>
-                <div className="flex flex-wrap justify-center gap-3">
-                  {showArchived ? (
-                    <Button onClick={toggleArchived} variant="outline">
-                      Back to active products
-                    </Button>
-                  ) : (
-                    archivedCount > 0 && (
-                      <Button onClick={toggleArchived} variant="outline">
-                        <Archive aria-hidden="true" />
-                        View archived products
-                      </Button>
-                    )
-                  )}
-                  {!showArchived && (
-                    <ButtonLink
-                      className={`${addProductClass} h-11`}
-                      to="/dashboard/products/add"
-                    >
-                      <Plus aria-hidden="true" />
-                      Add Product
-                    </ButtonLink>
-                  )}
-                </div>
-              </div>
+                      : "Add what you sell, with your retail and wholesale prices. Each product takes about a minute."
+                }
+                icon={Boxes}
+                title={
+                  showArchived
+                    ? "No archived products"
+                    : archivedCount > 0
+                      ? "All your products are archived"
+                      : "No products yet"
+                }
+              />
             ) : (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

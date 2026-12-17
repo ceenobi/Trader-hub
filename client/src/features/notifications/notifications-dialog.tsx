@@ -44,7 +44,7 @@ const NAV_ICONS: Record<AppNotification["navKey"], LucideIcon> = {
 const TONE_CLASSES: Record<AppNotification["tone"], string> = {
   urgent: "bg-status-out-bg text-status-out",
   warning: "bg-status-low-bg text-status-low",
-  info: "bg-brand-soft text-mainGreen dark:bg-mainGreen/15 dark:text-brand-soft",
+  info: "bg-brand-soft text-mainGreen dark:bg-lime/15 dark:text-lime",
 };
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
@@ -208,7 +208,7 @@ export default function NotificationsDialog() {
                     <Link
                       className={cn(
                         "flex min-w-0 flex-1 items-start gap-3 rounded-xl p-2 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen",
-                        !item.read && "bg-brand-soft/40 dark:bg-mainGreen/10",
+                        !item.read && "bg-brand-soft/40 dark:bg-lime/10",
                       )}
                       onClick={() => {
                         setOpen(false);
@@ -232,7 +232,7 @@ export default function NotificationsDialog() {
                             {item.message}
                           </span>
                         )}
-                        <span className="mt-0.5 block text-[11px] text-softGray">
+                        <span className="mt-0.5 block text-micro text-softGray">
                           {formatRelativeTime(item.createdAt)}
                         </span>
                       </span>

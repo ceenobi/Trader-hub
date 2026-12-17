@@ -146,9 +146,14 @@ variables and ink/surface tokens while lime keeps its identity:
   `--ring #c9f227`, `--accent #232b1c`.
 - Product tokens invert: `mainBlack` becomes `#eef1e8`, `softGray` `#9aa393`,
   `surface-subtle #1b2117`, `brand-forest #20261a`, `brand-soft #242c13`,
-  `lime-soft #242c13`.
+  `lime-soft #242c13`. The ink ramp keeps `ink-950/900` dark for dark panels and
+  ink-on-paper tooltips, while `ink-700/500/300/200` lift to light values for
+  quiet text, placeholders, and dashed borders; `text-ink-500` therefore passes
+  AA in both themes without per-screen `dark:` overrides.
 - Status text lightens on darker tints (`status-healthy #63d492` on `#11291b`,
-  `status-low #f0a35e` on `#2c1f11`, `status-out #f0897f` on `#2c1513`).
+  `status-low #f0a35e` on `#2c1f11`, `status-out #f0897f` on `#2c1513`). Solid
+  `bg-status-out` buttons keep white text in light mode but switch to
+  `dark:text-lime-ink` so the label stays readable on the lighter red.
 
 The navbar toggle switches light/dark and persists to `localStorage` under
 `ownashop-theme`; an inline script in `index.html` applies it before first
@@ -277,7 +282,9 @@ and `action` (usually a round arrow link to the detail screen).
 
 - Tones: `neutral` (white card, lime-soft icon chip), `brand` (ink card with lime
   icon chip and white/lime text — use once per KPI row to anchor it), `healthy`,
-  `low`, `warm` (white card with the matching status/warm icon chip and hint).
+  `low`, `warm`, and `negative` (loss value/hint in `status-out`) for white cards
+  with the matching tinted icon chip. `brand` uses `bg-chrome` in dark mode so it
+  still separates from the dark canvas.
 - The icon and arrow action sit on the top row; the label and Urbanist figure
   below; hint text explains the number in trader language ("4 open invoices ·
   'book me down'"). Delta chips go in the hint slot (`bg-lime text-lime-ink` up,
@@ -307,8 +314,8 @@ and `action` (usually a round arrow link to the detail screen).
 
 - **Sidebar (`sidebar.tsx`)** is permanently dark (`bg-sidebar` with
   `text-sidebar-foreground`). Active item: raised `bg-sidebar-accent`, lime text
-  and icon, and a 3px lime bar on the left edge. Group labels are 10px uppercase
-  `text-chrome-muted`; separators are `border-white/[0.06]`. The bottom plan tile
+  and icon, and a 3px lime bar on the left edge. Group labels are 12px uppercase
+  `text-micro text-chrome-muted`; separators are `border-white/[0.06]`. The bottom plan tile
   is `bg-white/[0.04] border-white/10` with a lime status dot, plan name, trial
   summary, and a lime "Manage plan" link.
 - **Navbar (`navbar.tsx`)** is a light translucent bar (`bg-background/85` with
@@ -389,8 +396,10 @@ and `action` (usually a round arrow link to the detail screen).
   adjacent icon controls.
 - Keep error and loading states explicit with `Skeleton`, disabled buttons, and
   `sonner` toasts; do not display fabricated or success-shaped fallback data.
-- Empty states are designed, not bare: a lime icon chip, a short title in
-  Urbanist, one line of trader-language copy, and a single primary action.
+- Empty states use the shared `EmptyState` primitive
+  (`src/components/ui/empty-state.tsx`): a 56px lime icon chip, a title in
+  Urbanist, one line of trader-language copy, and at most one primary or clear
+  action. Do not reintroduce illustration images for list empty states.
 - Respect reduced-motion preferences (`index.css` reduces all animation and
   transition durations to 0.01ms). For simple dashboard interactions, color
   transitions are preferred over movement.

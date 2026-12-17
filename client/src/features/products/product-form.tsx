@@ -1760,7 +1760,7 @@ export default function ProductForm({
                   type="button"
                   variant="outline"
                   disabled={isSaving}
-                  className="h-12 w-full rounded-full bg-card text-base text-black sm:w-36.75"
+                  className="h-12 w-full rounded-full bg-card text-base text-mainBlack sm:w-36.75"
                   onClick={skipProductSetup}
                 >
                   Skip for now
@@ -1804,7 +1804,7 @@ export default function ProductForm({
                     />
                   )}
                 </div>
-                <div className="min-h-32 bg-ink-950 p-4 text-white">
+                <div className="min-h-32 bg-ink-950 p-4 text-white dark:bg-chrome">
                   <div className="mb-4 h-2 w-4/5 rounded-full bg-white/90" />
                   <div className="flex items-end justify-between gap-3">
                     <div className="min-w-0">

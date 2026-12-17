@@ -725,7 +725,7 @@ export default function Locations() {
                 <div className="h-3 w-14 rounded-full bg-border-soft" />
               </div>
             </div>
-            <div className="absolute bottom-0 right-5 grid size-16 place-items-center rounded-full bg-warm-ink text-white shadow-sm">
+            <div className="absolute bottom-0 right-5 grid size-16 place-items-center rounded-full bg-warm-ink text-lime-ink shadow-sm dark:bg-lime-soft dark:text-lime">
               <MapPin className="size-7" strokeWidth={2.2} />
             </div>
           </div>
@@ -810,7 +810,7 @@ export default function Locations() {
             Cancel
           </Button>
           <Button
-            className="bg-status-out text-white hover:bg-status-out/90"
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
             disabled={deleteStore.isPending}
             onClick={confirmDelete}
             type="button"
