@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ButtonLink } from "@/components/ui/button-link";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 import StatBlock from "@/components/ui/stat-block";
 import StatStrip from "@/components/ui/stat-strip";
 import { useCustomers } from "@/features/customers/api";
@@ -219,6 +220,23 @@ function SalesTrendChart({
   );
 }
 
+/** Placeholder for the KPI row: four tiles, snap-scrolling on phones like StatStrip. */
+function KpiRowSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="-mx-4 flex gap-3 overflow-x-hidden px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:px-0 sm:pb-0 xl:grid-cols-4"
+    >
+      {Array.from({ length: 4 }, (_, index) => (
+        <Skeleton
+          className="h-40 min-w-64 rounded-2xl sm:min-w-0"
+          key={index}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { session } = useOutletContext() as {
     session: IUser;
@@ -338,6 +356,16 @@ export default function Dashboard() {
           : { label: "Owing", className: "bg-status-low-bg text-status-low" };
 
   const hasPayments = (paymentsQuery.data?.body.pagination.total ?? 0) > 0;
+  // Any of these still loading means a zero or empty state would be a lie, so
+  // the KPI row waits for all of them. `hasPayments` is false while the
+  // payments query is pending, hence the explicit pending checks.
+  const kpiPending =
+    paymentsQuery.isPending ||
+    (hasPayments &&
+      (summaryQuery.isPending ||
+        customersQuery.isPending ||
+        invoicesQuery.isPending ||
+        productsQuery.isPending));
   const firstName = session?.name?.trim().split(/\s+/)[0];
   const providerSegments = [
     {
@@ -382,7 +410,9 @@ export default function Dashboard() {
         />
       </header>
 
-      {hasPayments ? (
+      {kpiPending ? (
+        <KpiRowSkeleton />
+      ) : hasPayments ? (
         <StatStrip columns={4} label="Business summary">
           <StatBlock
             action={
@@ -651,7 +681,9 @@ export default function Dashboard() {
             </span>
           </div>
 
-          {rangeKobo === 0 && series.length > 0 ? (
+          {summaryQuery.isPending ? (
+            <Skeleton className="mt-5 h-44 flex-1 rounded-xl sm:h-52" />
+          ) : rangeKobo === 0 && series.length > 0 ? (
             <div className="mt-5 grid min-h-44 flex-1 place-items-center rounded-xl bg-surface-subtle text-center sm:min-h-52">
               <p className="max-w-xs px-4 text-body text-softGray">
                 {copy.emptyCopy} Send an invoice and the first line appears
@@ -664,7 +696,9 @@ export default function Dashboard() {
         </section>
 
         <div className="flex flex-col gap-4">
-          {hasPayments && (
+          {hasPayments &&
+            !invoicesQuery.isPending &&
+            !customersQuery.isPending && (
             <section
               aria-labelledby="paid-so-far-title"
               className="flex items-center gap-5 rounded-2xl border border-border-soft bg-card p-5 shadow-card"
@@ -727,7 +761,13 @@ export default function Dashboard() {
               </span>
             </div>
 
-            {rangeKobo === 0 ? (
+            {summaryQuery.isPending ? (
+              <div aria-hidden="true" className="space-y-2.5">
+                <Skeleton className="h-2.5 rounded-full" />
+                <Skeleton className="h-10 rounded-xl" />
+                <Skeleton className="h-10 rounded-xl" />
+              </div>
+            ) : rangeKobo === 0 ? (
               <p className="rounded-xl bg-surface-subtle px-4 py-5 text-body text-softGray">
                 {copy.emptyCopy}
               </p>
@@ -818,7 +858,13 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          {recentInvoices.length === 0 ? (
+          {invoicesQuery.isPending ? (
+            <div aria-hidden="true" className="mt-4 space-y-2">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton className="h-14 rounded-xl" key={index} />
+              ))}
+            </div>
+          ) : recentInvoices.length === 0 ? (
             <div className="mt-4 flex flex-col items-center gap-3 rounded-xl bg-surface-subtle px-4 py-8 text-center">
               <span className="grid size-12 place-items-center rounded-xl bg-lime text-lime-ink">
                 <ReceiptText aria-hidden="true" className="size-6" />
@@ -927,7 +973,17 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          {stockWatch.length === 0 ? (
+          {productsQuery.isPending || storesQuery.isPending ? (
+            <div aria-hidden="true" className="mt-4 flex flex-1 flex-col gap-4">
+              {Array.from({ length: 3 }, (_, index) => (
+                <div className="space-y-2" key={index}>
+                  <Skeleton className="h-4 w-2/3 rounded-full" />
+                  <Skeleton className="h-1.5 rounded-full" />
+                  <Skeleton className="h-3 w-1/2 rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : stockWatch.length === 0 ? (
             <div className="mt-4 flex flex-col items-center gap-3 rounded-xl bg-surface-subtle px-4 py-8 text-center">
               <span className="grid size-12 place-items-center rounded-xl bg-surface-warm text-warm-ink">
                 <Package aria-hidden="true" className="size-6" />
