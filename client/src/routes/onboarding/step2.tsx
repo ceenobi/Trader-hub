@@ -178,14 +178,14 @@ export default function Step2({
           <Button
             type="button"
             disabled={isCreatingStore}
-            className="h-12 w-full md:w-36.75 rounded-full bg-card text-base text-black"
+            className="h-12 w-full md:w-36.75 rounded-full bg-card text-base text-mainBlack"
             onClick={previousStep}
             variant="outline"
           >
             Back
           </Button>
           <Button
-            className="h-12 w-full md:w-43.75 rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
+            className="h-12 w-full md:w-43.75 rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
             type="submit"
             disabled={isCreatingStore}
           >

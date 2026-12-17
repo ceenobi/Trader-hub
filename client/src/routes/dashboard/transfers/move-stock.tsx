@@ -362,7 +362,7 @@ export default function MoveStock() {
                       aria-pressed={condition === option}
                       className={`h-full flex-1 rounded-lg capitalize ${
                         condition === option
-                          ? "bg-mainGreen text-white hover:bg-mainGreen/90"
+                          ? "bg-primary text-primary-foreground hover:bg-primary/90"
                           : ""
                       }`}
                       key={option}
@@ -378,7 +378,7 @@ export default function MoveStock() {
             </div>
 
             <ActionBtn
-              className="h-12 w-full rounded-full bg-mainGreen text-base text-white hover:bg-mainGreen/90 lg:hidden"
+              className="h-12 w-full rounded-full bg-primary text-base text-primary-foreground hover:bg-primary/90 lg:hidden"
               loading={busy}
               text={
                 <>
@@ -434,7 +434,7 @@ export default function MoveStock() {
           </section>
 
           <ActionBtn
-            className="hidden h-12 w-full rounded-full bg-mainGreen text-base text-white hover:bg-mainGreen/90 lg:flex"
+            className="hidden h-12 w-full rounded-full bg-primary text-base text-primary-foreground hover:bg-primary/90 lg:flex"
             form={FORM_ID}
             loading={busy}
             text={

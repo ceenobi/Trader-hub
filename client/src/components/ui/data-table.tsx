@@ -86,16 +86,16 @@ export default function DataTable<TData extends RowData>({
   const rows = table.getRowModel().rows;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border-soft bg-card">
+    <div className="overflow-hidden rounded-2xl border border-border-soft bg-card shadow-card">
       <div className="hidden overflow-x-auto md:block">
         <Table className="min-w-full">
-          <TableHeader className="bg-surface-subtle">
+          <TableHeader className="bg-surface-subtle/70">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id} className="hover:bg-transparent">
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className="h-12 px-4 text-xs font-semibold text-softGray"
+                    className="h-11 px-4 text-micro font-semibold uppercase tracking-[0.08em] text-softGray"
                   >
                     {header.isPlaceholder ? null : (
                       <table.FlexRender header={header} />
@@ -114,9 +114,9 @@ export default function DataTable<TData extends RowData>({
                 <TableRow
                   key={row.id}
                   aria-label={rowHref ? `View ${rowLabel ?? "item"}` : undefined}
-                  className={`h-18 ${
+                  className={`h-16 border-border-soft/70 transition-colors ${
                     rowHref
-                      ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mainGreen"
+                      ? "cursor-pointer hover:bg-surface-subtle/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       : ""
                   }`}
                   onClick={(event) => {
@@ -155,7 +155,7 @@ export default function DataTable<TData extends RowData>({
             {rows.length === 0 && (
               <TableRow>
                 <TableCell
-                  className="h-28 text-center text-sm text-softGray"
+                  className="h-32 text-center text-sm text-softGray"
                   colSpan={columns.length}
                 >
                   {emptyMessage}
@@ -175,7 +175,7 @@ export default function DataTable<TData extends RowData>({
             <Link
               key={row.id}
               aria-label={`View ${getRowLabel?.(row.original) ?? "item"}`}
-              className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mainGreen"
+              className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               to={rowHref}
             >
               {card}

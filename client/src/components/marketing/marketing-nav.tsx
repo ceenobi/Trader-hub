@@ -21,7 +21,11 @@ export function MarketingNav() {
           to="/"
           className={cn("flex items-center gap-2 rounded-lg", focusRing)}
         >
-          <img src="/logo-green.svg" alt="" className="h-7 w-auto" />
+          <img
+            src="/logo-green.svg"
+            alt=""
+            className="h-7 w-auto dark:brightness-0 dark:invert"
+          />
           <span className="font-heading text-title font-semibold text-mainBlack">
             Ownashop
           </span>
@@ -55,7 +59,7 @@ export function MarketingNav() {
           <ButtonLink
             to="/auth/register"
             onClick={() => trackCta("nav")}
-            className="min-h-10 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
+            className="min-h-10 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90"
           >
             Start free
           </ButtonLink>

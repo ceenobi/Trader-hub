@@ -35,7 +35,7 @@ export default function AccessRemovedPage() {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
           <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-destructive/10">
             <ShieldAlert
               aria-hidden="true"
@@ -55,7 +55,7 @@ export default function AccessRemovedPage() {
 
           <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Button
-              className="h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+              className="h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
               disabled={logoutMutation.isPending}
               onClick={() => logoutMutation.mutate()}
             >

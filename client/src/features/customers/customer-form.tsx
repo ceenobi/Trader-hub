@@ -139,7 +139,7 @@ export default function CustomerForm({
           </Button>
         )}
         <ActionBtn
-          className="w-full md:w-40 h-11 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
+          className="w-full md:w-40 h-11 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90"
           loading={isSaving}
           text={isSaving ? "Saving…" : submitLabel}
           type="submit"

@@ -2,44 +2,57 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/urbanist";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --color-mainGreen: #2e8b57;
-  --color-mainBlack: #1f2a24;
-  /* 5.07:1 on white; the previous #727e79 was 4.22:1 and failed WCAG AA. */
-  --color-softGray: #66716b;
-  --color-mainGray: #6e6c6c;
-  --color-lightGray: #292929;
-  --color-amberLight: #f8f1e8;
+  /* Ink & Lime palette.
+     Legacy token names (mainGreen, brand-forest, brand-soft) are kept so
+     existing screens adopt the new world automatically: mainGreen is now the
+     dark ink action colour; electric lime lives in lime/lime-soft/lime-ink. */
+  --color-mainGreen: #161a12;
+  --color-lime: #c9f227;
+  --color-lime-soft: #f0f7d8;
+  --color-lime-ink: #14170f;
+  --color-mainBlack: #14170f;
+  /* 5.6:1 on white */
+  --color-softGray: #626b60;
+  --color-mainGray: #6b6f68;
+  --color-lightGray: #1d221a;
+  --color-amberLight: #fbf3e4;
 
-  --color-brand-forest: #124a31;
-  --color-brand-forest-hover: #1b5b3e;
-  --color-brand-soft: #e8f4ec;
-  --color-surface-subtle: #f7f9f7;
-  --color-surface-warm: #f7ecdd;
-  --color-warm-ink: #74431d;
-  --color-border-soft: #dce4df;
-  --color-status-healthy: #167344;
-  --color-status-healthy-bg: #e7f6ec;
-  --color-status-low: #b34b00;
-  --color-status-low-bg: #fff0e3;
-  --color-status-out: #a52b23;
-  --color-status-out-bg: #fde9e8;
+  --color-brand-forest: #161a12;
+  --color-brand-forest-hover: #262c20;
+  --color-brand-soft: #edf5d3;
+  --color-surface-subtle: #f1f3ee;
+  --color-surface-warm: #fbf3e3;
+  --color-warm-ink: #7a4a16;
+  --color-border-soft: #e2e5dc;
+  --color-status-healthy: #157a3f;
+  --color-status-healthy-bg: #e4f6e9;
+  --color-status-low: #b04a00;
+  --color-status-low-bg: #fff0de;
+  --color-status-out: #b3261e;
+  --color-status-out-bg: #fde9e7;
 
-  /* Warm-neutral ink ramp: one family for text, borders, and quiet surfaces.
-     Existing names (mainBlack, softGray, border-soft, surface-subtle) stay as
-     aliases while screens migrate. */
-  --color-ink-950: #16201a;
-  --color-ink-900: #1f2a24;
-  --color-ink-700: #3f4b44;
-  --color-ink-500: #727e79;
-  --color-ink-300: #aab5ae;
-  --color-ink-200: #cdd7d1;
-  --color-ink-100: #dce4df;
-  --color-ink-50: #f7f9f7;
+  /* Ink ramp: one family for text, borders, and quiet surfaces. */
+  --color-ink-950: #10130d;
+  --color-ink-900: #171b14;
+  --color-ink-700: #3a4237;
+  --color-ink-500: #626b60;
+  --color-ink-300: #a4ada0;
+  --color-ink-200: #cdd3c8;
+  --color-ink-100: #e2e5dc;
+  --color-ink-50: #f3f5f0;
+
+  /* Dark chrome for the sidebar and mobile nav header. */
+  --color-chrome: #171b14;
+  --color-chrome-raised: #22271c;
+  --color-chrome-border: #2a3022;
+  --color-chrome-text: #c3cabc;
+  --color-chrome-muted: #87917f;
+  --color-chrome-lime: #c9f227;
 
   /* Role-based type scale (12px floor). Use these instead of arbitrary sizes. */
   --text-micro: 0.75rem;
@@ -59,15 +72,16 @@
   --text-display-lg: 2.5rem;
   --text-display-lg--line-height: 2.75rem;
 
-  /* Elevation: borders carry structure; shadows are for overlays only. */
-  --shadow-card: 0 1px 2px rgba(31, 42, 36, 0.05);
-  --shadow-overlay: 0 12px 32px rgba(31, 42, 36, 0.14);
+  /* Elevation: borders carry structure; shadows stay quiet and neutral. */
+  --shadow-card: 0 1px 2px rgba(16, 19, 13, 0.04),
+    0 8px 20px -14px rgba(16, 19, 13, 0.12);
+  --shadow-overlay: 0 16px 40px rgba(16, 19, 13, 0.18);
 }
 
 @theme inline {
   --font-heading:
-    "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif,
-    system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    "Urbanist Variable", "Inter Variable", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-sans:
     "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -112,90 +126,106 @@
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #1f2a24;
+  --background: #f4f5f1;
+  --foreground: #14170f;
   --card: #ffffff;
-  --card-foreground: #1f2a24;
+  --card-foreground: #14170f;
   --popover: #ffffff;
-  --popover-foreground: #1f2a24;
-  --primary: #1f2a24;
+  --popover-foreground: #14170f;
+  --primary: #161a12;
   --primary-foreground: #ffffff;
-  --secondary: #f7f9f7;
-  --secondary-foreground: #1f2a24;
-  --muted: #f7f9f7;
-  --muted-foreground: #727e79;
-  --accent: #f7f9f7;
-  --accent-foreground: #1f2a24;
+  --secondary: #eef0e9;
+  --secondary-foreground: #14170f;
+  --muted: #eef0e9;
+  --muted-foreground: #626b60;
+  --accent: #edf5d3;
+  --accent-foreground: #14170f;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: #dce4df;
-  --input: #dce4df;
-  --ring: #2e8b57;
-  --chart-1: #2e8b57;
-  --chart-2: #167344;
-  --chart-3: #b34b00;
-  --chart-4: #a52b23;
-  --chart-5: #74431d;
-  --radius: 0.625rem;
-  --sidebar: #f7f9f7;
-  --sidebar-foreground: #1f2a24;
-  --sidebar-primary: #1f2a24;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e8f4ec;
-  --sidebar-accent-foreground: #124a31;
-  --sidebar-border: #dce4df;
-  --sidebar-ring: #2e8b57;
+  --border: #e2e5dc;
+  --input: #e6e9e1;
+  --ring: #161a12;
+  --chart-1: #9fcb1b;
+  --chart-2: #161a12;
+  --chart-3: #b04a00;
+  --chart-4: #157a3f;
+  --chart-5: #8a9186;
+  --radius: 0.75rem;
+  --sidebar: #171b14;
+  --sidebar-foreground: #c3cabc;
+  --sidebar-primary: #c9f227;
+  --sidebar-primary-foreground: #14170f;
+  --sidebar-accent: #232a1b;
+  --sidebar-accent-foreground: #c9f227;
+  --sidebar-border: #262c1f;
+  --sidebar-ring: #c9f227;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #101612;
-  --foreground: #e9eeea;
-  --card: #161e19;
-  --card-foreground: #e9eeea;
-  --popover: #1a231d;
-  --popover-foreground: #e9eeea;
-  --primary: #e9eeea;
-  --primary-foreground: #101612;
-  --secondary: #1e2822;
-  --secondary-foreground: #e9eeea;
-  --muted: #1e2822;
-  --muted-foreground: #9dab9f;
-  --accent: #1e2822;
-  --accent-foreground: #e9eeea;
+  --background: #0c0f0a;
+  --foreground: #eef1e8;
+  --card: #151911;
+  --card-foreground: #eef1e8;
+  --popover: #1a1f16;
+  --popover-foreground: #eef1e8;
+  --primary: #eef1e8;
+  --primary-foreground: #12150e;
+  --secondary: #1f251b;
+  --secondary-foreground: #eef1e8;
+  --muted: #1c2218;
+  --muted-foreground: #9aa393;
+  --accent: #232b1c;
+  --accent-foreground: #eef1e8;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #2b3830;
-  --input: #33423a;
-  --ring: #4f9d74;
-  --chart-1: #6fbf8f;
-  --chart-2: #9dab9f;
-  --chart-3: #7a8a80;
-  --chart-4: #56645b;
-  --chart-5: #3a4640;
-  --sidebar: #131a16;
-  --sidebar-foreground: #e9eeea;
-  --sidebar-primary: #4f9d74;
-  --sidebar-primary-foreground: #0b120e;
-  --sidebar-accent: #1e2822;
-  --sidebar-accent-foreground: #e9eeea;
-  --sidebar-border: #2b3830;
-  --sidebar-ring: #4f9d74;
+  --border: #262d20;
+  --input: #2c3425;
+  --ring: #c9f227;
+  --chart-1: #c9f227;
+  --chart-2: #eef1e8;
+  --chart-3: #f0a35e;
+  --chart-4: #7fdc9f;
+  --chart-5: #8d9a83;
+  --sidebar: #141812;
+  --sidebar-foreground: #c3cabc;
+  --sidebar-primary: #c9f227;
+  --sidebar-primary-foreground: #14170f;
+  --sidebar-accent: #222a1a;
+  --sidebar-accent-foreground: #c9f227;
+  --sidebar-border: #262d20;
+  --sidebar-ring: #c9f227;
 
-  /* Product tokens: ink and surfaces invert; brand greens keep their identity. */
-  --color-mainBlack: #e9eeea;
-  --color-softGray: #9dab9f;
-  --color-mainGray: #a7a5a4;
-  --color-lightGray: #e9eeea;
-  --color-surface-subtle: #1a231e;
-  --color-surface-warm: #2a2218;
-  --color-warm-ink: #e3c7a8;
-  --color-amberLight: #2a2118;
-  --color-border-soft: #2b3830;
-  --color-status-healthy: #5cc98f;
-  --color-status-healthy-bg: #122b1d;
-  --color-status-low: #e89a52;
-  --color-status-low-bg: #2c1f12;
-  --color-status-out: #e8837a;
+  /* Product tokens: ink and surfaces invert; lime stays electric. */
+  --color-mainGreen: #c9f227;
+  --color-lime: #c9f227;
+  --color-lime-soft: #242c13;
+  --color-mainBlack: #eef1e8;
+  --color-softGray: #9aa393;
+  --color-mainGray: #a6aaa3;
+  --color-lightGray: #eef1e8;
+  --color-surface-subtle: #1b2117;
+  --color-surface-warm: #2a2115;
+  --color-warm-ink: #e6c193;
+  --color-amberLight: #2a2115;
+  --color-border-soft: #262d20;
+  --color-brand-forest: #20261a;
+  --color-brand-forest-hover: #2a3222;
+  --color-brand-soft: #242c13;
+  --color-status-healthy: #63d492;
+  --color-status-healthy-bg: #11291b;
+  --color-status-low: #f0a35e;
+  --color-status-low-bg: #2c1f11;
+  --color-status-out: #f0897f;
   --color-status-out-bg: #2c1513;
+
+  /* Ink ramp: structure stays dark while quiet text and borders lift for
+     contrast on the darker canvas. ink-950/900 stay dark for dark panels and
+     ink-on-paper tooltips. */
+  --color-ink-700: #c3cabc;
+  --color-ink-500: #9aa393;
+  --color-ink-300: #87917f;
+  --color-ink-200: #3a4434;
+  --color-ink-100: #2f3829;
+  --color-ink-50: #1b2117;
 }
 
 @layer base {

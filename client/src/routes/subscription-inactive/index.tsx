@@ -109,7 +109,7 @@ export default function SubscriptionInactivePage() {
               </ButtonLink>
               <ButtonLink
                 to={renewHref}
-                className="h-12 rounded-full bg-mainGreen px-6 text-body-lg font-semibold text-white hover:bg-mainGreen/90"
+                className="h-12 rounded-full bg-primary px-6 text-body-lg font-semibold text-primary-foreground hover:bg-primary/90"
               >
                 {lowestPrice !== undefined
                   ? `Renew from ${formatNaira(lowestPrice)}`
@@ -134,7 +134,7 @@ export default function SubscriptionInactivePage() {
             <ul className="mt-3 space-y-3">
               {STILL_AVAILABLE.map((item) => (
                 <li key={item} className="flex items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen text-white">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Check aria-hidden="true" className="size-5" />
                   </span>
                   <span className="text-body-lg font-semibold text-mainBlack">

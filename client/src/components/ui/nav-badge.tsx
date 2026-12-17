@@ -13,7 +13,7 @@ export function NavBadge({
   return (
     <span
       className={cn(
-        "inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-status-low px-1.5 text-[10px] font-semibold leading-5 text-white",
+        "inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-lime px-1.5 text-micro font-bold leading-5 text-lime-ink",
         className,
       )}
     >
@@ -36,7 +36,7 @@ export function NavBadgeDot({
     <span
       aria-hidden="true"
       className={cn(
-        "absolute -right-0.5 -top-0.5 size-2 rounded-full bg-status-low ring-2 ring-card",
+        "absolute -right-0.5 -top-0.5 size-2 rounded-full bg-lime ring-2 ring-sidebar",
         className,
       )}
     />

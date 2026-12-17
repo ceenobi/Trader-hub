@@ -292,8 +292,8 @@ export default function OnboardingLayout() {
                     key={index}
                     className={`h-2 w-full rounded-sm transition-colors ${
                       index + 1 <= effectiveStep
-                        ? "bg-mainGreen text-white"
-                        : "bg-gray-300"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-border-soft"
                     }`}
                   />
                 ))}

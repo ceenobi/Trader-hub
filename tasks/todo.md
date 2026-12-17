@@ -553,3 +553,35 @@ not (no registered company, Terms not in force, NDPC not started).
 
 Done here: the documents. Not done: the mailbox, the filing, the beta-acceptance
 UI, and a health-check alert (all owner or dashboard actions).
+
+# Ink & Lime dashboard redesign (2026-12-17)
+
+Branch `design/ink-lime-dashboard` (not pushed until owner review). Direction and
+token rules are in `DESIGN.md`; durable choices in `.agents/memory/decisions.md`.
+
+- [x] Remap theme tokens in `client/src/index.css` (canvas, ink + lime, chrome,
+      semantic variables, dark overrides) and add Urbanist via Fontsource.
+- [x] Restyle shared primitives: pill buttons, `rounded-2xl` cards, `StatBlock`
+      KPI tiles with icon/action/tones, segmented control, `DataTable`,
+      badges, inputs/selects, drawer/footer, sidebar, navbar, shell layout.
+- [x] Rework dashboard home: KPI row, sales trend line/area chart, conic rings,
+      payment-method breakdown, recent invoices, stock watch, first-sale hero
+      and setup checklist for tenants with no payments yet.
+- [x] Rework Products and Invoices list headers/tiles/filters/empty states;
+      remove dashboard eyebrow labels and restyle headings across sibling
+      screens with the new tokens.
+- [x] Verify: `npm run lint` (0 errors, 2 pre-existing warnings), `npm run build`,
+      Playwright screenshots at 1280 (light/dark, empty + populated), 768, 390,
+      320 overflow check; contrast ratios AA+ for text pairs.
+- [x] Polish round: dark ink-ramp overrides, `StatBlock` `negative` tone, shared
+      `EmptyState` rolled out (customers, invoices, payments, products, transfers),
+      payments KPIs/filters, status-out button dark text, `rounded-3xl` sweep,
+      help/reports/settings typography, marketing/auth logo visibility in dark.
+- [x] Re-verify after polish: lint (0 errors, 2 pre-existing warnings), build,
+      Playwright 1280/390/320 light+dark screenshots, no horizontal overflow.
+- [x] `StatStrip` shared KPI row: horizontal snap scroll on mobile (320/390),
+      grid from `sm` up; applied to every `StatBlock` row. Verified scrollable
+      with `tabindex=0` at 320/390 and a plain grid at 768/1280.
+- [ ] Reviewer pass on the polish diff (no subagent tool available in this
+      environment; owner may run the reviewer separately).
+- [ ] Owner review of branch `design/ink-lime-dashboard`; push/merge after sign-off.

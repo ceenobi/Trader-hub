@@ -220,7 +220,7 @@ function BusinessProfileForm({ business }: { business: StoreSummary }) {
 
       <div className="flex justify-end">
         <ActionBtn
-          className="h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+          className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
           loading={updateProfile.isPending || uploadingLogo}
           text={
             updateProfile.isPending || uploadingLogo

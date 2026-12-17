@@ -145,7 +145,7 @@ export default function ProductSalesHistory({
           {sales.daily.map((day) => (
             <div
               className={`min-w-0 flex-1 rounded-t ${
-                day.quantity > 0 ? "bg-mainGreen text-white" : "bg-border-soft"
+                day.quantity > 0 ? "bg-primary text-primary-foreground" : "bg-border-soft"
               }`}
               key={day.date}
               style={{
@@ -155,7 +155,7 @@ export default function ProductSalesHistory({
             />
           ))}
         </div>
-        <div className="mt-1 flex justify-between text-[0.7rem] text-softGray">
+        <div className="mt-1 flex justify-between text-micro text-softGray">
           <span>{formatDayLabel(firstDay.date)}</span>
           <span>Last {sales.windowDays} days</span>
           <span>{formatDayLabel(lastDay.date)}</span>

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ArrowLeft, Mail, MessageCircle, Pencil, Phone, ReceiptText, Trash2 } from "lucide-react";
+import { ArrowLeft, Coins, HandCoins, Mail, MessageCircle, Pencil, Phone, ReceiptText, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import Modal from "@/components/ui/modal";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import CustomerForm from "@/features/customers/customer-form";
 import {
   useCustomer,
@@ -84,14 +85,14 @@ export default function CustomerDetail() {
           </ButtonLink>
           <div className="min-w-0">
             <p className="text-caption font-medium text-ink-500">Customer</p>
-            <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+            <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
               {customer.name}
             </h1>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink
-            className="h-11 rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90"
+            className="h-11 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90"
             to={`/dashboard/invoices/new?customerId=${encodeURIComponent(customer._id)}`}
           >
             <ReceiptText aria-hidden="true" />
@@ -118,17 +119,19 @@ export default function CustomerDetail() {
         </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <StatStrip columns={3} label="Customer overview">
         <StatBlock
           hint={`${customer.openInvoices} open ${
             customer.openInvoices === 1 ? "invoice" : "invoices"
           }`}
+          icon={HandCoins}
           label="Owed"
           tone="warm"
           value={formatKobo(customer.balanceKobo ?? 0)}
         />
         <StatBlock
           hint={`${formatKobo(customer.creditBalanceKobo ?? 0)} held as credit`}
+          icon={Coins}
           label="Credit"
           tone="brand"
           value={
@@ -187,7 +190,7 @@ export default function CustomerDetail() {
             )}
           </div>
         </section>
-      </section>
+      </StatStrip>
 
       {editing && (
         <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
@@ -276,7 +279,7 @@ export default function CustomerDetail() {
             Cancel
           </Button>
           <Button
-            className="bg-status-out text-white hover:bg-status-out/90"
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
             disabled={deleteCustomer.isPending}
             onClick={() =>
               deleteCustomer.mutate(customer._id, {

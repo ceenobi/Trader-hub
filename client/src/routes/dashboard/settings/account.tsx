@@ -410,7 +410,7 @@ export default function AccountSecuritySettings() {
                   <span className="block truncate text-sm font-medium text-mainBlack">
                     {deviceLabel(item.userAgent)}
                     {item.current && (
-                      <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-mainGreen">
+                      <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-micro font-semibold text-mainGreen">
                         This device
                       </span>
                     )}
@@ -487,7 +487,7 @@ export default function AccountSecuritySettings() {
             Cancel
           </Button>
           <ActionBtn
-            className="rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+            className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
             loading={sendingReset}
             text={sendingReset ? "Sending…" : "Send reset link"}
             onClick={() => void sendResetLink()}
@@ -650,7 +650,7 @@ export default function AccountSecuritySettings() {
               Cancel
             </Button>
             <ActionBtn
-              className="bg-status-out text-white hover:bg-status-out/90"
+              className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
               loading={deleting}
               text={deleting ? "Deleting…" : "Delete account"}
               type="submit"

@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronRight, Sparkles, TruckElectric } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
+import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
+import EmptyState from "@/components/ui/empty-state";
 import { useProducts } from "@/features/products/api";
 import { useTransfers, useTransferSuggestions } from "@/features/transfers/api";
 import { api } from "@/lib/api";
@@ -84,16 +86,17 @@ export default function Transfers() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Inventory
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Stock transfers
           </h1>
+          <p className="mt-1 text-body text-softGray">
+            Move goods between your shop and warehouse, and track what is on
+            the way.
+          </p>
         </div>
         <ButtonLink
           aria-label="Move stock"
-          className="h-11 w-full rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90 sm:w-auto"
+          className="h-11 w-full rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
           to="/dashboard/transfers/move-stock"
         >
           <TruckElectric aria-hidden="true" />
@@ -185,7 +188,7 @@ export default function Transfers() {
                   aria-pressed={statusFilter === status}
                   className={`min-h-11 rounded-full px-3 text-micro font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen ${
                     statusFilter === status
-                      ? "bg-mainGreen text-white"
+                      ? "bg-primary text-primary-foreground"
                       : "border border-border-soft text-softGray hover:bg-surface-subtle hover:text-mainBlack"
                   }`}
                   key={status}
@@ -200,44 +203,36 @@ export default function Transfers() {
         </div>
 
         {transfers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle py-12 text-center">
-            <img
-              alt=""
-              aria-hidden="true"
-              className="h-32 w-auto sm:h-36"
-              height={187}
-              src="/no-transfer.png"
-              width={250}
-            />
-            <h2 className="mt-5 text-title font-semibold text-mainBlack">
-              No transfers yet
-            </h2>
-            <p className="mt-2 max-w-sm text-body leading-6 text-ink-500">
-              Move stock between your shops and warehouses. A transfer leaves
-              the source once it’s marked on the way and lands here when it’s
-              received.
-            </p>
-            <ButtonLink
-              className="mt-6 h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
-              to="/dashboard/transfers/move-stock"
-            >
-              <TruckElectric aria-hidden="true" />
-              Move stock
-            </ButtonLink>
-          </div>
+          <EmptyState
+            action={
+              <ButtonLink
+                className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
+                to="/dashboard/transfers/move-stock"
+              >
+                <TruckElectric aria-hidden="true" />
+                Move stock
+              </ButtonLink>
+            }
+            description="Move stock between your shops and warehouses. A transfer leaves the source once it’s marked on the way and lands here when it’s received."
+            icon={TruckElectric}
+            title="No transfers yet"
+          />
         ) : visibleTransfers.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-softGray/40 bg-surface-subtle px-6 py-10 text-center">
-            <p className="text-body font-medium text-mainBlack">
-              No {FILTER_LABELS[statusFilter].toLowerCase()} transfers.
-            </p>
-            <button
-              className="mt-3 min-h-11 rounded-full px-4 text-body font-semibold text-mainGreen hover:underline"
-              onClick={() => setStatusFilter("all")}
-              type="button"
-            >
-              Show all transfers
-            </button>
-          </div>
+          <EmptyState
+            action={
+              <Button
+                className="h-11 rounded-full px-5"
+                onClick={() => setStatusFilter("all")}
+                type="button"
+                variant="outline"
+              >
+                Show all transfers
+              </Button>
+            }
+            description="Nothing is in this stage right now."
+            icon={TruckElectric}
+            title={`No ${FILTER_LABELS[statusFilter].toLowerCase()} transfers`}
+          />
         ) : (
           <ul className="space-y-2">
             {visibleTransfers.map((transfer) => {

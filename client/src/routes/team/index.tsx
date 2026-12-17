@@ -290,7 +290,7 @@ export default function TeamPage() {
           Loading your team…
         </div>
       ) : !canManage ? (
-        <div className="mt-8 rounded-3xl border border-border bg-card p-6">
+        <div className="mt-8 rounded-2xl border border-border bg-card p-6">
           <h2 className="font-semibold text-mainBlack">Team management</h2>
           <p className="mt-2 text-sm leading-6 text-softGray">
             You’re signed in as a {ROLE_LABELS[session?.tenantRole ?? "staff"]}.
@@ -300,7 +300,7 @@ export default function TeamPage() {
         </div>
       ) : (
         <>
-          <section className="mt-8 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <section className="mt-8 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div className="flex items-start gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mainGreen/10">
                 <UserPlus aria-hidden="true" className="size-5 text-mainGreen" />
@@ -359,7 +359,7 @@ export default function TeamPage() {
                 </span>
                 <Button
                   type="submit"
-                  className="h-12 rounded-full bg-mainGreen text-white text-base hover:bg-mainGreen/90"
+                  className="h-12 rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
                   disabled={inviteMutation.isPending}
                 >
                   {inviteMutation.isPending ? (
@@ -373,7 +373,7 @@ export default function TeamPage() {
             </form>
           </section>
 
-          <section className="mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-mainBlack">Members</h2>
@@ -430,7 +430,7 @@ export default function TeamPage() {
             )}
           </section>
 
-          <section className="mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div>
               <h2 className="font-semibold text-mainBlack">
                 Pending invitations
@@ -481,7 +481,7 @@ export default function TeamPage() {
         </>
       )}
 
-      <details className="group mt-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+      <details className="group mt-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen [&::-webkit-details-marker]:hidden">
           <span>
             <span className="block font-semibold text-mainBlack">
@@ -542,7 +542,7 @@ export default function TeamPage() {
           aria-modal="true"
           aria-labelledby="remove-member-title"
         >
-          <div className="w-full max-w-md rounded-3xl bg-card p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
             <h2
               id="remove-member-title"
               className="text-lg font-bold text-mainBlack"

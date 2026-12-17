@@ -26,7 +26,7 @@ export default function LocationPerformance({ storeId }: { storeId: string }) {
     return (
       <div
         aria-hidden="true"
-        className="h-56 animate-pulse rounded-3xl bg-surface-subtle"
+        className="h-56 animate-pulse rounded-2xl bg-surface-subtle"
       />
     );
   }
@@ -50,17 +50,17 @@ export default function LocationPerformance({ storeId }: { storeId: string }) {
   return (
     <section
       aria-labelledby="location-performance-title"
-      className="space-y-4 rounded-3xl border border-border-soft bg-card p-5 sm:p-6"
+      className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 shadow-card sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2
-            className="font-semibold text-mainBlack"
+            className="font-heading text-title font-bold tracking-tight text-mainBlack"
             id="location-performance-title"
           >
             Sales performance
           </h2>
-          <p className="mt-1 text-sm text-softGray">
+          <p className="mt-0.5 text-caption text-softGray">
             Last {performance.windowDays} days at this location, from issued
             invoices.
           </p>
@@ -113,7 +113,7 @@ export default function LocationPerformance({ storeId }: { storeId: string }) {
           {daily.map((day) => (
             <div
               className={`min-w-0 flex-1 rounded-t ${
-                day.unitsSold > 0 ? "bg-mainGreen text-white" : "bg-border-soft"
+                day.unitsSold > 0 ? "bg-primary text-primary-foreground" : "bg-border-soft"
               }`}
               key={day.date}
               style={{
@@ -123,7 +123,7 @@ export default function LocationPerformance({ storeId }: { storeId: string }) {
             />
           ))}
         </div>
-        <div className="mt-1 flex justify-between text-[0.7rem] text-softGray">
+        <div className="mt-1 flex justify-between text-micro text-softGray">
           <span>{formatDay(daily[0]?.date)}</span>
           <span>{formatDay(daily[daily.length - 1]?.date)}</span>
         </div>

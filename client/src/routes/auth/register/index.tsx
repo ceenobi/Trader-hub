@@ -128,7 +128,7 @@ export default function Register() {
           text="Create account"
           type="submit"
           loading={mutation.isPending}
-          className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
+          className="h-11 w-full rounded-full bg-primary text-primary-foreground text-body hover:bg-primary/90"
         />
       </form>
       <div className="flex items-center justify-center gap-4 mt-6 mb-2">

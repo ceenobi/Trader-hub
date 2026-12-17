@@ -559,7 +559,7 @@ function LocationHeader({
           Move stock
         </ButtonLink>
         <ButtonLink
-          className="h-11 rounded-full bg-mainGreen text-white hover:bg-mainGreen/90"
+          className="h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
           to={`/dashboard/products?storeId=${encodeURIComponent(location._id)}`}
         >
           <ArrowDownToLine aria-hidden="true" />

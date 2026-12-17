@@ -628,3 +628,45 @@ See `.agents/memory/index.md` for the format and rules.
   invoices, payments, stock adjustments and location activity. Before this, a trader could delete their
   account and leave every customer's name and phone number in the database — while `/privacy` claimed
   records were deleted immediately. Any new tenant-scoped collection must be added to that function.
+
+## Design direction: Ink & Lime dashboard (2026-12-17)
+
+- **Direction:** reworked the dashboard client around an "Ink & Lime" system inspired by the
+  Behance Warehouse Management Dashboard reference (not a clone): off-white canvas
+  (`#f4f5f1`), white `rounded-2xl` cards with `shadow-card`, permanently dark ink sidebar/top-bar
+  chrome (`#171b14`), and one electric lime accent (`#c9f227`) reserved for active nav, the icon
+  chip on the dark anchor KPI tile, progress rings, chart lines, and the highest-intent CTA inside
+  dark panels.
+- **Token strategy:** legacy names stay as aliases so existing screens inherit the world without a
+  mass rewrite: `mainGreen` = ink `#161a12` in light / lime in dark; `brand-forest` = ink;
+  `brand-soft` = pale lime; `primary` = ink in light, off-white in dark. Solid `bg-mainGreen`
+  button/bar uses were migrated to `bg-primary` (with `text-primary-foreground`). New explicit
+  tokens: `lime`, `lime-soft`, `lime-ink`, ink ramp `ink-50…950`, chrome tokens, status pairs
+  unchanged in meaning. `DESIGN.md` documents the palette, scale, shell, and components.
+- **Typography:** `@fontsource-variable/urbanist` added; `font-heading` = Urbanist Variable for
+  headings, card titles, KPI figures and wordmark; body/data stays Inter Variable. Dashboard page
+  titles are `font-heading text-2xl font-bold tracking-tight` with a plain-language subtitle; no
+  uppercase eyebrow labels above page titles.
+- **Components:** buttons are pills (`rounded-full`) with semantic `primary`; `StatBlock` became
+  the standard KPI tile with an icon chip, optional round arrow action, and tones
+  `neutral|brand|healthy|low|warm` (one `brand` dark tile per row); `SegmentedControl` pill switch;
+  `DataTable` rounded card with 64px rows; inputs/search/selects pill or `rounded-xl`; empty states
+  use a lime icon chip, Urbanist title, trader-language line, single primary action.
+- **Dashboard home:** KPI row (dark period sales + money owed + invoices + stock alerts), sales
+  trend SVG lime line/area chart with period segmented control, "Paid so far" conic ring,
+  "How you got paid" provider breakdown, recent invoices list, stock watch; no-payment tenants get
+  the restyled first-sale hero and setup checklist with progress ring.
+- **Scope:** branch `design/ink-lime-dashboard`, not pushed or merged until the owner reviews.
+  Screens not individually reworked inherit the remapped tokens; verify them before merging further.
+- **Polish round (dark-mode edges):** the ink ramp keeps `ink-950/900` dark (panels, tooltips)
+  while `ink-700/500/300/200/100/50` lift in dark mode, so `text-ink-500` and placeholders pass AA
+  in both themes without per-screen `dark:` rewrites. Solid `bg-status-out` buttons pair white
+  text in light with `dark:text-lime-ink` (white on the lighter dark red is 2.4:1; lime ink is
+  7.4:1). `StatBlock` gained a `negative` tone for losses. New shared `EmptyState`
+  (`client/src/components/ui/empty-state.tsx`) replaces illustration-image empty states; list
+  screens use it with a lucide icon, Urbanist title, trader copy, and at most one action.
+- **StatStrip:** `client/src/components/ui/stat-strip.tsx` wraps every KPI row. Below `sm` it is a
+  horizontal snap scroller with edge-to-edge bleed, hidden scrollbar, `min-w-64` tiles (next card
+  peeks), and `tabIndex=0` only while scrollable (ResizeObserver); from `sm` up it is the normal
+  grid with configurable columns. Applied to dashboard, customers list/detail, invoices,
+  payments, products, and reports.

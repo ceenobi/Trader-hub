@@ -120,7 +120,7 @@ export default function ResetPassword() {
                   <div
                     key={rule.label}
                     className={`h-2 flex-1 rounded-full transition-colors ${
-                      rule.valid ? "bg-mainGreen" : "bg-border-soft"
+                      rule.valid ? "bg-primary" : "bg-border-soft"
                     }`}
                   />
                 ))}
@@ -160,7 +160,7 @@ export default function ResetPassword() {
             text="Set new password"
             type="submit"
             loading={mutation.isPending}
-            className="h-11 w-full rounded-full bg-mainGreen text-white text-body hover:bg-mainGreen/90"
+            className="h-11 w-full rounded-full bg-primary text-primary-foreground text-body hover:bg-primary/90"
           />
         </form>
       </div>

@@ -37,7 +37,6 @@ export function FormSelect({
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
 }: FormSelectProps) {
-    
   const selectedOption = options.find(
     (opt) => String(opt.id) === String(value),
   );
@@ -53,8 +52,8 @@ export function FormSelect({
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}
         className={cn(
-          "rounded-2xl bg-white/80 dark:bg-white/10 focus:outline-blue-500 focus:ring-blue-500 py-5",
-          errors ? "border-destructive" : "border-2 border-border",
+          "w-full",
+          errors ? "border-destructive" : "border-border-soft",
           className,
         )}
       >
@@ -62,7 +61,7 @@ export function FormSelect({
           {selectedOption ? selectedOption.name : null}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent className="capitalize rounded-sm">
+      <SelectContent>
         {options.map((option, index) => (
           <SelectItem key={option.id || index} value={String(option.id)}>
             {option.name}

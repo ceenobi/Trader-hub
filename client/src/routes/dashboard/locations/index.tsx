@@ -459,15 +459,15 @@ export default function Locations() {
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="hidden text-caption font-medium text-ink-500 md:block">
-            Inventory
-          </p>
-          <h1 className="truncate text-title font-semibold text-mainBlack lg:text-heading">
+          <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-mainBlack lg:text-[1.75rem]">
             Locations
           </h1>
+          <p className="mt-1 text-body text-softGray">
+            Shops and warehouses, with the stock each one holds.
+          </p>
         </div>
         <Button
-          className="h-11 w-full rounded-full bg-mainGreen px-4 text-white hover:bg-mainGreen/90 sm:w-auto"
+          className="h-11 w-full rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
           onClick={openCreate}
           type="button"
         >
@@ -485,7 +485,7 @@ export default function Locations() {
           />
           <Input
             aria-label="Search locations"
-            className="h-11 rounded-xl border-border-soft bg-card pl-10"
+            className="h-11 rounded-full pl-10"
             onChange={(event) => updateParam("q", event.currentTarget.value)}
             placeholder="Search by name, landmark, or business"
             type="search"
@@ -496,7 +496,7 @@ export default function Locations() {
           {(["all", "shop", "warehouse"] as const).map((option) => (
             <Button
               aria-pressed={typeFilter === option}
-              className="h-11 rounded-xl"
+              className="h-11 rounded-full"
               key={option}
               onClick={() => updateParam("type", option)}
               type="button"
@@ -580,7 +580,7 @@ export default function Locations() {
                           aria-pressed={selected}
                           className={
                             selected
-                              ? "bg-mainGreen text-white hover:bg-mainGreen/90"
+                              ? "bg-primary text-primary-foreground hover:bg-primary/90"
                               : ""
                           }
                           onClick={() =>
@@ -698,7 +698,7 @@ export default function Locations() {
                 Cancel
               </Button>
               <ActionBtn
-                className="bg-mainGreen text-white hover:bg-mainGreen/90"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
                 loading={busy}
                 text={busy ? "Saving…" : editing ? "Save changes" : "Add location"}
                 type="submit"
@@ -725,7 +725,7 @@ export default function Locations() {
                 <div className="h-3 w-14 rounded-full bg-border-soft" />
               </div>
             </div>
-            <div className="absolute bottom-0 right-5 grid size-16 place-items-center rounded-full bg-warm-ink text-white shadow-sm">
+            <div className="absolute bottom-0 right-5 grid size-16 place-items-center rounded-full bg-warm-ink text-lime-ink shadow-sm dark:bg-lime-soft dark:text-lime">
               <MapPin className="size-7" strokeWidth={2.2} />
             </div>
           </div>
@@ -737,7 +737,7 @@ export default function Locations() {
             move goods between them.
           </p>
           <Button
-            className="mt-6 h-11 rounded-full bg-mainGreen px-5 text-white hover:bg-mainGreen/90"
+            className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
             onClick={openCreate}
             type="button"
           >
@@ -810,7 +810,7 @@ export default function Locations() {
             Cancel
           </Button>
           <Button
-            className="bg-status-out text-white hover:bg-status-out/90"
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
             disabled={deleteStore.isPending}
             onClick={confirmDelete}
             type="button"
