@@ -38,6 +38,14 @@ const signIn = async (page: Page, email: string, password: string) => {
   await expect(page).toHaveURL(/\/dashboard/);
 };
 
+/** Dismisses the cookie banner so its fixed overlay cannot intercept clicks. */
+const dismissConsent = async (page: Page) => {
+  const banner = page.getByRole("region", { name: "Cookie preferences" });
+  if (await banner.isVisible().catch(() => false)) {
+    await banner.getByRole("button", { name: "Reject non-essential" }).click();
+  }
+};
+
 const storedConsent = (page: Page) =>
   page.evaluate((key) => {
     const raw = localStorage.getItem(key);
@@ -168,5 +176,58 @@ test.describe("sign in", () => {
     await page.getByRole("button", { name: "Create invoice" }).click();
     await expect(page).toHaveURL(/\/dashboard\/invoices\/[a-f0-9]{24}/);
     await expect(page.getByText(data.customerName).first()).toBeVisible();
+  });
+
+  test("an offline payment is saved on the phone and replayed once", async ({
+    page,
+    context,
+  }) => {
+    test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
+    const data = seed as Seed;
+
+    await signIn(page, data.email, data.password);
+    await page.goto(`/dashboard/invoices/${data.invoiceId}`);
+    await expect(
+      page.getByRole("heading", { name: "Record a payment" }),
+    ).toBeVisible();
+    await dismissConsent(page);
+
+    await context.setOffline(true);
+    await expect(page.getByText("You're offline")).toBeVisible();
+
+    await page.getByLabel(/Amount/).fill("5000");
+    await page.getByRole("button", { name: "Record payment" }).click();
+    await expect(page.getByText("Waiting to sync")).toBeVisible();
+
+    const queued = await page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage.getItem("ownashop.pending-payments.v1") ?? "[]",
+        ) as Array<{ key: string }>,
+    );
+    expect(queued).toHaveLength(1);
+
+    await context.setOffline(false);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (
+                JSON.parse(
+                  localStorage.getItem("ownashop.pending-payments.v1") ?? "[]",
+                ) as unknown[]
+              ).length,
+          ),
+        { timeout: 20_000 },
+      )
+      .toBe(0);
+
+    // Replayed exactly once: one payment row carries the amount.
+    await page.reload();
+    const payments = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "Payments" }) });
+    await expect(payments.getByText("₦5,000")).toHaveCount(1);
   });
 });

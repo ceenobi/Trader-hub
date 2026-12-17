@@ -481,3 +481,12 @@ hid for months because every test used a fresh user with no membership.
   creation therefore goes through the form; the offline replay is a separate payment spec.
 - Base UI selects are e2e-friendly as \`getByRole("combobox", { name: <label> })\` then
   \`getByRole("option", { name: <substring> })\`; the label association comes from FormBox's id.
+- Fixed overlays break Playwright clicks: the cookie banner intercepts buttons near the bottom
+  of the page. Dismiss it in the test before interacting (`dismissConsent` helper).
+- Do not assert "pending banner disappeared" after an offline replay: a failed sync is kept with
+  "Could not send" and the item stays. Poll the localStorage queue length instead, then assert
+  the payment row count on the invoice.
+- `formatKobo` drops the decimals for whole naira (`₦5,000`, not `₦5,000.00`); match the
+  rendered text accordingly.
+- Backticks inside a double-quoted `node -e "..."` shell argument are command substitutions; use
+  a single-quoted heredoc for scripts that contain markdown code spans.
