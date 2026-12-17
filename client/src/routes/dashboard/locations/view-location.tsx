@@ -194,6 +194,35 @@ export default function ViewLocation() {
         cell: ({ row }) => <ProductIdentity product={row.original} />,
       },
       {
+        id: "bin",
+        header: "Shelf / bin",
+        cell: ({ row }) => {
+          const product = row.original;
+          const stock = getLocationStock(product, locationId);
+          const bins = product.hasVariants
+            ? [
+                ...new Set(
+                  product.variants.flatMap((variant) =>
+                    variant.stockByLocation
+                      .filter(
+                        (entry) =>
+                          entry.storeId === locationId && entry.binLocation,
+                      )
+                      .map((entry) => entry.binLocation as string),
+                  ),
+                ),
+              ]
+            : stock?.binLocation
+              ? [stock.binLocation]
+              : [];
+          return (
+            <span className="text-body text-softGray">
+              {bins.length > 0 ? bins.join(", ") : "—"}
+            </span>
+          );
+        },
+      },
+      {
         id: "available",
         header: () => <span className="block text-right">Available</span>,
         cell: ({ row }) => {

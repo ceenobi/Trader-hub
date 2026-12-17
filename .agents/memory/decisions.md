@@ -688,3 +688,12 @@ See `.agents/memory/index.md` for the format and rules.
   overridden. Invoices and payments filter server-side (`storeId` query param;
   payments resolve the store's invoice ids first), transfers filter client-side
   because the whole list is already loaded.
+- **Overdue transfer alerts:** `runNotificationCron` (`/cron-notifications`) also writes a
+  `transfer_overdue` notification (transfers category, dedupe key `transfer_overdue:<id>`) once
+  per `in_transit` transfer whose `expectedArrivalAt` has passed. Transfers without an ETA or
+  still `requested` are not alerted.
+- **Shelf/bin locator:** optional `binLocation` (trimmed, max 40 chars) on every
+  `stockByLocation` row (product and variant rows). Set in the product form per location,
+  returned on collapsed listed stock (first matching row), shown on product detail (flat
+  products as a chip, variants in the variant card) and as a "Shelf / bin" column on the
+  location view. Partial product updates preserve existing bin codes.

@@ -496,6 +496,11 @@ const productStockByLocationSchema = z
         .min(0, { message: "Stock quantity cannot be negative" })
         .max(1_000_000_000, { message: "Stock quantity is too large" }),
       condition: z.enum(PRODUCT_STOCK_CONDITIONS).optional(),
+      binLocation: z
+        .string()
+        .trim()
+        .max(40, { message: "Shelf or bin can be at most 40 characters" })
+        .optional(),
     }),
   )
   .min(1, { message: "Add opening stock for at least one location." })

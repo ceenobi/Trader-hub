@@ -25,7 +25,7 @@ From `server/src/app.ts`:
 | `/cron-subscriptions` | `routes/cron.routes.ts` | Subscription expiry sweep; mounted before body parsers and session. |
 | `/cron-uploads` | `routes/upload-cron.routes.ts` | Abandoned-image sweep; mounted before body parsers and session. |
 | `/cron-low-stock` | `routes/lowstock-cron.routes.ts` | Low-stock email alerts: threshold, or velocity run-out within the location's lead time; daily dedupe. |
-| `/cron-notifications` | `routes/notification-cron.routes.ts` | Writes inbox history for overdue invoices and weekly low-stock rows (deduplicated). |
+| `/cron-notifications` | `routes/notification-cron.routes.ts` | Writes inbox history for overdue invoices, overdue in-transit transfers, and weekly low-stock rows (deduplicated). |
 | `/v1/auth` | `routes/auth.routes.ts` | Auth and user endpoints. |
 | `/v1/stores` | `routes/store.routes.ts` | Location list/create/edit/delete (stores are locations). |
 | `/v1/products` | `routes/product.routes.ts` | Paginated list/search (incl. archived), create, update, archive/delete/restore. |
@@ -441,7 +441,8 @@ shapes as creation).
 - `prices` resolves buyer-profile fallbacks again and refreshes the legacy `unitPriceKobo`.
 - `stockByLocation`, when supplied, must include **every** tenant location, optionally split into
   `new`/`damaged` rows, and rebuilds `quantityInStock` and `damagedQuantity`; the legacy `storeId`
-  is not changed.
+  is not changed. Each row may carry an optional `binLocation` (free-form shelf/bin code, max 40
+  characters) used by the product and location views to locate stock.
 - `images`, when supplied, replaces the set: ownership/uniqueness/order are rechecked, images
   attached to another product are rejected (`409`), removed images are deleted from Cloudinary,
   and new images are cleaned up if the database write fails.
@@ -481,7 +482,7 @@ delete endpoint responds `200` with `{ archived }`.
     { "minimumQuantity": 6, "unitPriceKobo": 800000 }
   ],
   "stockByLocation": [
-    { "storeId": "507f1f77bcf86cd799439011", "quantity": 40, "condition": "new" },
+    { "storeId": "507f1f77bcf86cd799439011", "quantity": 40, "condition": "new", "binLocation": "A3" },
     { "storeId": "507f1f77bcf86cd799439011", "quantity": 3, "condition": "damaged" },
     { "storeId": "507f1f77bcf86cd799439012", "quantity": 0 }
   ],
@@ -506,7 +507,9 @@ delete endpoint responds `200` with `{ archived }`.
   `minimumQuantity`. Thresholds must be distinct and start at 2 or more units.
 - `stockByLocation` must include every current tenant location. A location may have one `new` row
   and one `damaged` row (`condition` defaults to `new` when omitted); duplicate `(storeId, condition)`
-  pairs or foreign locations are rejected. The server stores one row per location/condition and
+  pairs or foreign locations are rejected. `binLocation` is an optional free-form shelf/bin code
+  (max 40 characters) on any row; list/detail responses return it on the collapsed location row.
+  The server stores one row per location/condition and
   keeps legacy `storeId` / `quantityInStock` fields as the first location and **sellable (new)**
   total. `damagedQuantity` is a separate product-level summary.
 - List/detail responses collapse stock to one row per store:
@@ -569,7 +572,8 @@ destination the badge belongs to. Because it is derived, it cannot go stale.
   attention badge.
 
 `GET /cron-notifications` (cron secret) turns continuous states into history: one row per overdue
-invoice and one per low-stock product per ISO week, both deduplicated.
+invoice, one per in-transit transfer whose expected arrival has passed, and one per low-stock
+product per ISO week, all deduplicated.
 
 ### Live updates (SSE)
 
@@ -1071,7 +1075,7 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `invitation` (Better Auth) | organizationId, email, role, status, expiresAt, inviterId, `tokenHash` (our field for the emailed link). |
 | `Tenant` | name, unique owner (User ref), isActive, payoutAccount, invoice/transfer sequences. |
 | `Store` | tenantId, owner (indexed, non-unique), businessName, category[], address, store `{ shop, location, landmark }`, lowStockThreshold (default 10), leadTimeDays (default 7), isDefault (one per tenant via a partial unique index), logo `{ url, publicId }`, archivedAt. |
-| `Product` | tenantId, legacy storeId (indexed), name, category, sellingUnit, profile `prices` (integer kobo), global `priceBreaks`, `stockByLocation[]` (`condition: new|damaged`), `reorderPoints[]` (`storeId`, `value`), legacy unitPriceKobo/quantityInStock summaries plus damagedQuantity, currency (`NGN`), images[] (`{ url, publicId, position, srcSet?, thumbnailUrl? }`, max 5), variantAxes[], variants[]. |
+| `Product` | tenantId, legacy storeId (indexed), name, category, sellingUnit, profile `prices` (integer kobo), global `priceBreaks`, `stockByLocation[]` (`condition: new|damaged`, optional `binLocation` shelf/bin code), `reorderPoints[]` (`storeId`, `value`), legacy unitPriceKobo/quantityInStock summaries plus damagedQuantity, currency (`NGN`), images[] (`{ url, publicId, position, srcSet?, thumbnailUrl? }`, max 5), variantAxes[], variants[]. |
 | `Customer` | tenantId, name, phone, email?, notes?, priceProfile (`retail`/`semiWholesale`/`bulkImporter`), creditLimitKobo?, creditBalanceKobo, isActive (soft delete), createdBy. |
 | `Invoice` | tenantId, customerId?, customerSnapshot, storeId, number (tenant sequence), tokenHash + tokenVersion (links are derived, only the hash is stored), items[] with catalogue and agreed prices, subtotal/carriedBalance/discount/total/amountPaid/balance kobo, status (`draft`/`sent`/`partial`/`paid`/`void`), stockAppliedAt, dueDate?, note?, priceOverriddenBy?, createdBy, sentAt/paidAt, events[] (`sent`/`payment`/`paid`/`void`/`link_rotated` with message, amount, actor, date). |
 | `Payment` | tenantId, invoiceId, customerId?, provider (`paystack`/`cash`/`manual`), reference (unique), amountKobo, status (`pending`/`succeeded`/`failed`), channel, paidAt?, recordedBy?. |

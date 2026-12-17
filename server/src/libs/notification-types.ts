@@ -23,6 +23,7 @@ export const NOTIFICATION_TYPES: Record<NotificationCategory, string[]> = {
     "transfer_dispatched",
     "transfer_received",
     "transfer_cancelled",
+    "transfer_overdue",
   ],
   team: ["member_joined"],
   stock: ["low_stock"],

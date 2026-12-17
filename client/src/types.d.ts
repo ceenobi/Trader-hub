@@ -233,6 +233,7 @@ export type ProductLocationStock = {
   storeId: string;
   quantity: number;
   condition?: ProductStockCondition;
+  binLocation?: string;
 };
 
 export type Product = {

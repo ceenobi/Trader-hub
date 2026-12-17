@@ -108,6 +108,57 @@ test("create accepts variants, update accepts partial variant edits", () => {
   );
 });
 
+test("shelf and bin codes are validated and carried into product summaries", () => {
+  const productInput = {
+    name: "Rice",
+    category: "foodstuff",
+    sellingUnit: "bag",
+    prices: { retailPriceKobo: 1000 },
+    priceBreaks: [],
+    stockByLocation: [{ storeId: storeId.toString(), quantity: 3 }],
+  };
+  const parsed = createProductSchema.safeParse({
+    ...productInput,
+    stockByLocation: [
+      { storeId: storeId.toString(), quantity: 3, binLocation: "  A3  " },
+    ],
+  });
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    assert.equal(parsed.data.stockByLocation?.[0]?.binLocation, "A3");
+  }
+  assert.equal(
+    createProductSchema.safeParse({
+      ...productInput,
+      stockByLocation: [
+        {
+          storeId: storeId.toString(),
+          quantity: 3,
+          binLocation: "x".repeat(41),
+        },
+      ],
+    }).success,
+    false,
+  );
+
+  const variants = [
+    {
+      ...baseVariant,
+      key: "default",
+      options: {},
+      stockByLocation: [
+        { storeId, quantity: 4, condition: "new" as const, binLocation: "B2" },
+        { storeId, quantity: 1, condition: "damaged" as const },
+      ],
+    },
+  ];
+  const summaries = deriveProductSummaries(variants, [storeId]);
+  const newRow = summaries.stockByLocation.find(
+    (stock) => stock.condition === "new",
+  );
+  assert.equal(newRow?.binLocation, "B2");
+});
+
 test("variant validation rejects too many combinations and duplicate values", () => {
   assert.equal(
     createProductSchema.safeParse({
