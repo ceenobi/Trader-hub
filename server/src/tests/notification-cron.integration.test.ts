@@ -23,6 +23,8 @@ test("notification cron alerts once for overdue in-transit transfers", async (t)
         import("../models/notification.model.js"),
       ]);
 
+    await Promise.all([stockTransferModel.init(), notificationModel.init()]);
+
     const tenantId = new Types.ObjectId();
     const userId = new Types.ObjectId();
     const productId = new Types.ObjectId();

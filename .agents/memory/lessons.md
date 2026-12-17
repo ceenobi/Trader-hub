@@ -493,3 +493,4 @@ hid for months because every test used a fresh user with no membership.
 - A "data fails to load" report after adding a query param is often a stale dev API: this nodemon
   did not restart on file changes, so the old strict Zod schema rejected the new param with 400.
   Check the running process uptime (`/health`) before debugging the new code.
+- Integration tests that assert dedupe-key uniqueness must `await Model.init()` before inserting: Mongoose builds indexes asynchronously, so on a fresh CI database two inserts can slip past a unique index that has not finished building (seen in `notification-cron.integration.test.ts`).
