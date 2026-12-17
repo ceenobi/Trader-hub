@@ -3,6 +3,7 @@ import {
   PRIVACY_EMAIL,
   ROLE_LABELS,
   STORE_CATEGORY_LABELS,
+  STORE_CATEGORY_OPTIONS,
   SUPPORT_EMAIL,
   SUPPORT_PHONE,
   footerLinks,
@@ -49,5 +50,10 @@ describe("navigation and support constants", () => {
     expect(Object.keys(STORE_CATEGORY_LABELS)).toContain("fabrics");
     expect(Object.keys(STORE_CATEGORY_LABELS)).toContain("services");
     expect(Object.keys(STORE_CATEGORY_LABELS)).toHaveLength(20);
+    expect(STORE_CATEGORY_OPTIONS).toHaveLength(20);
+    expect(STORE_CATEGORY_OPTIONS[0]).toEqual({
+      id: "fabrics",
+      name: "Fabrics",
+    });
   });
 });

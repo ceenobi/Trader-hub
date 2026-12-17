@@ -174,3 +174,13 @@ export const STORE_CATEGORY_LABELS: Record<StoreCategory, string> = {
   agriculture: "Farm produce",
   services: "Services",
 };
+
+/**
+ * The business-category list as select options. Derived from the labels so the
+ * settings profile and the product form always offer the same vocabulary.
+ */
+export const STORE_CATEGORY_OPTIONS: Array<{ id: StoreCategory; name: string }> =
+  (Object.keys(STORE_CATEGORY_LABELS) as StoreCategory[]).map((id) => ({
+    id,
+    name: STORE_CATEGORY_LABELS[id],
+  }));

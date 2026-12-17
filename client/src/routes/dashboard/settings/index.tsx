@@ -14,20 +14,15 @@ import {
   useStores,
   useUpdateBusinessProfile,
 } from "@/features/stores/api";
-import { STORE_CATEGORY_LABELS } from "@/lib/constants";
 import {
-  businessProfileFormSchema,
-  STORE_CATEGORY_TYPES,
-} from "@/lib/validations";
+  STORE_CATEGORY_LABELS,
+  STORE_CATEGORY_OPTIONS,
+} from "@/lib/constants";
+import { businessProfileFormSchema } from "@/lib/validations";
 import { getSessionQuery } from "@/middlewares/auth";
 import type { StoreSummary } from "@/types";
 
 type BusinessProfileFormData = z.infer<typeof businessProfileFormSchema>;
-
-const CATEGORY_OPTIONS = STORE_CATEGORY_TYPES.map((category) => ({
-  id: category,
-  name: STORE_CATEGORY_LABELS[category],
-}));
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const LOGO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -213,7 +208,7 @@ function BusinessProfileForm({ business }: { business: StoreSummary }) {
         inputType="multibox"
         label="What do you sell?"
         name="category"
-        options={CATEGORY_OPTIONS}
+        options={STORE_CATEGORY_OPTIONS}
         register={register}
         type="text"
       />
