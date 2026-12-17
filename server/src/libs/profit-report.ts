@@ -27,6 +27,7 @@ export type ProfitReport = {
   };
   byProduct: ProfitGroup[];
   byCustomer: ProfitGroup[];
+  byStore: ProfitGroup[];
 };
 
 export const marginPercent = (
@@ -47,16 +48,17 @@ const withMargin = (rows: ProfitGroupRow[]): ProfitGroup[] =>
     }));
 
 /**
- * Combines the per-product and per-customer aggregation rows into one report.
- * Totals come from the product rows (every line belongs to exactly one
- * product), so nothing is double counted. `invoiceCount` is the number of
- * distinct invoices in the window, passed in because an invoice with several
- * products appears in several product rows.
+ * Combines the per-product, per-customer and per-location aggregation rows
+ * into one report. Totals come from the product rows (every line belongs to
+ * exactly one product), so nothing is double counted. `invoiceCount` is the
+ * number of distinct invoices in the window, passed in because an invoice with
+ * several products appears in several product rows.
  */
 export const buildProfitReport = (
   productRows: ProfitGroupRow[],
   customerRows: ProfitGroupRow[],
   invoiceCount: number,
+  storeRows: ProfitGroupRow[] = [],
 ): ProfitReport => {
   const totals = productRows.reduce(
     (sum, row) => ({
@@ -86,5 +88,6 @@ export const buildProfitReport = (
     },
     byProduct: withMargin(productRows),
     byCustomer: withMargin(customerRows),
+    byStore: withMargin(storeRows),
   };
 };

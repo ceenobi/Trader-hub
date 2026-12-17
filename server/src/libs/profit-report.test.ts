@@ -74,3 +74,14 @@ test("groups are sorted by profit and carry their own margin", () => {
   );
   assert.equal(report.byCustomer[0]?.marginPercent, -5);
 });
+
+test("store rows keep their label, sort by profit, and carry a margin", () => {
+  const report = buildProfitReport([row("a")], [], 1, [
+    row("shop", { label: "Balogun shop", profitKobo: 2_000 }),
+    row("warehouse", { label: "Apapa warehouse", profitKobo: -500 }),
+  ]);
+  assert.equal(report.byStore.length, 2);
+  assert.equal(report.byStore[0].label, "Balogun shop");
+  assert.equal(report.byStore[0].marginPercent, 20);
+  assert.equal(report.byStore[1].marginPercent, -5);
+});
