@@ -606,3 +606,13 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
 - [x] Queue a cash payment while offline, go online, assert the queue drains and
       the payment appears exactly once on the invoice (npx playwright test 7/7).
 - [ ] Open and merge the PR.
+
+# Overdue transfer alerts + shelf/bin locator (2026-12-17)
+
+- [x] Add `transfer_overdue` notification type and overdue in-transit transfer sweep to
+      `notification-cron.ts` (deduped per transfer); integration test.
+- [x] Add optional `binLocation` to product/variant stock rows (model, Zod schemas, service
+      summary/listing, client types/validation).
+- [x] Product form inputs for shelf/bin per location (flat + variants), product detail display,
+      and "Shelf / bin" column on the location view.
+- [x] Server typecheck, targeted tests (38 pass), client lint/build/tests (63 pass), docs updated.

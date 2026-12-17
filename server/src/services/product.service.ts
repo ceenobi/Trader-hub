@@ -61,6 +61,7 @@ export type ListedProductStock = {
   damagedQuantity: number;
   reorderPoint?: number;
   status: ProductStockStatus;
+  binLocation?: string;
 };
 
 export type ListedProductVariant = {
@@ -143,6 +144,7 @@ type LeanProduct = {
     storeId: Types.ObjectId;
     quantity: number;
     condition?: ProductStockCondition;
+    binLocation?: string;
   }>;
   reorderPoints?: Array<{ storeId: Types.ObjectId; value: number }>;
   costPriceKobo?: number;
@@ -209,16 +211,24 @@ const buildOrderedStock = (
   const submitted = new Map(
     input.map((stock) => [
       `${stock.storeId.toLowerCase()}:${stock.condition ?? "new"}`,
-      stock.quantity,
+      {
+        quantity: stock.quantity,
+        binLocation: stock.binLocation?.trim() || undefined,
+      },
     ]),
   );
   return storeIds.flatMap((storeId) =>
-    PRODUCT_STOCK_CONDITIONS.map((condition) => ({
-      storeId,
-      condition,
-      quantity:
-        submitted.get(`${storeId.toString().toLowerCase()}:${condition}`) ?? 0,
-    })),
+    PRODUCT_STOCK_CONDITIONS.map((condition) => {
+      const entry = submitted.get(
+        `${storeId.toString().toLowerCase()}:${condition}`,
+      );
+      return {
+        storeId,
+        condition,
+        quantity: entry?.quantity ?? 0,
+        ...(entry?.binLocation && { binLocation: entry.binLocation }),
+      };
+    }),
   );
 };
 
@@ -228,18 +238,31 @@ export const deriveProductSummaries = (
 ) => {
   const first = variants[0];
   const stockByLocation = storeIds.flatMap((storeId) =>
-    PRODUCT_STOCK_CONDITIONS.map((condition) => ({
-      storeId,
-      condition,
-      quantity: variants.reduce((total, variant) => {
-        const stock = variant.stockByLocation.find(
-          (entry) =>
-            entry.storeId.toString() === storeId.toString() &&
-            (entry.condition ?? "new") === condition,
-        );
-        return total + (stock?.quantity ?? 0);
-      }, 0),
-    })),
+    PRODUCT_STOCK_CONDITIONS.map((condition) => {
+      const matching = variants
+        .map((variant) =>
+          variant.stockByLocation.find(
+            (entry) =>
+              entry.storeId.toString() === storeId.toString() &&
+              (entry.condition ?? "new") === condition,
+          ),
+        )
+        .filter((stock) => stock !== undefined);
+      const quantity = matching.reduce(
+        (total, stock) => total + stock.quantity,
+        0,
+      );
+      // Product-level rows mirror the first variant's shelf code, if any.
+      const binLocation = matching.find(
+        (stock) => stock.binLocation?.trim(),
+      )?.binLocation;
+      return {
+        storeId,
+        condition,
+        quantity,
+        ...(binLocation && { binLocation }),
+      };
+    }),
   );
   const quantityInStock = stockByLocation
     .filter((stock) => stock.condition === "new")
@@ -362,13 +385,19 @@ const toListedStock = (
     storeId: Types.ObjectId;
     quantity: number;
     condition?: string;
+    binLocation?: string;
   }>,
   thresholds: Map<string, number>,
   reorderPoints: Map<string, number>,
 ): ListedProductStock[] => {
   const grouped = new Map<
     string,
-    { storeId: Types.ObjectId; quantity: number; damagedQuantity: number }
+    {
+      storeId: Types.ObjectId;
+      quantity: number;
+      damagedQuantity: number;
+      binLocation?: string;
+    }
   >();
   for (const stock of stockByLocation) {
     const storeId = stock.storeId.toString();
@@ -379,8 +408,14 @@ const toListedStock = (
     };
     if ((stock.condition ?? "new") === "damaged") {
       entry.damagedQuantity += stock.quantity;
+      if (!entry.binLocation && stock.binLocation?.trim()) {
+        entry.binLocation = stock.binLocation.trim();
+      }
     } else {
       entry.quantity += stock.quantity;
+      if (stock.binLocation?.trim()) {
+        entry.binLocation = stock.binLocation.trim();
+      }
     }
     grouped.set(storeId, entry);
   }
@@ -398,6 +433,7 @@ const toListedStock = (
       quantity: stock.quantity,
       damagedQuantity: stock.damagedQuantity,
       ...(reorderPoint !== undefined && { reorderPoint }),
+      ...(stock.binLocation && { binLocation: stock.binLocation }),
       status: getLocationStockStatus(stock.quantity, threshold),
     };
   });
@@ -914,6 +950,7 @@ export const updateProductService = async (
     storeId: stock.storeId.toString(),
     quantity: stock.quantity,
     condition: stock.condition ?? "new",
+    ...(stock.binLocation && { binLocation: stock.binLocation }),
   }));
 
   const normalized = normalizeProductVariants(

@@ -1,6 +1,7 @@
 import logger from "../config/logger.js";
 import invoiceModel from "../models/invoice.model.js";
 import productModel from "../models/product.model.js";
+import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel from "../models/store.model.js";
 import { createNotification } from "../services/notification-feed.service.js";
 import { productNeedsStockAttention } from "../libs/stock-attention.js";
@@ -8,6 +9,7 @@ import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
 
 type NotificationCronResult = {
   overdueInvoices: number;
+  overdueTransfers: number;
   lowStockProducts: number;
 };
 
@@ -33,6 +35,7 @@ const isoWeekKey = (date: Date): string => {
 export const runNotificationCron = async (): Promise<NotificationCronResult> => {
   const result: NotificationCronResult = {
     overdueInvoices: 0,
+    overdueTransfers: 0,
     lowStockProducts: 0,
   };
   const now = new Date();
@@ -58,6 +61,27 @@ export const runNotificationCron = async (): Promise<NotificationCronResult> => 
         dedupeKey: `invoice_overdue:${invoice._id.toString()}`,
       });
       result.overdueInvoices++;
+    }
+
+    const overdueTransfers = await stockTransferModel
+      .find({
+        status: "in_transit",
+        expectedArrivalAt: { $lt: now },
+      })
+      .select("_id tenantId reference")
+      .lean();
+
+    for (const transfer of overdueTransfers) {
+      await createNotification({
+        tenantId: transfer.tenantId,
+        type: "transfer_overdue",
+        title: `Transfer ${transfer.reference} is overdue`,
+        message:
+          "The expected arrival date has passed. Check the delivery and receive the stock.",
+        href: `/dashboard/transfers/${transfer._id.toString()}`,
+        dedupeKey: `transfer_overdue:${transfer._id.toString()}`,
+      });
+      result.overdueTransfers++;
     }
 
     const stores = await storeModel

@@ -40,6 +40,8 @@ export interface ProductLocationStock {
   storeId: mongoose.Types.ObjectId;
   quantity: number;
   condition: ProductStockCondition;
+  /** Free-form shelf, bin, or aisle code to help staff pick the right unit. */
+  binLocation?: string;
 }
 
 export interface ProductReorderPoint {
@@ -164,6 +166,7 @@ const productLocationStockSchema = new Schema<ProductLocationStock>(
       default: "new",
       required: true,
     },
+    binLocation: { type: String, trim: true, maxlength: 40 },
   },
   { _id: false },
 );

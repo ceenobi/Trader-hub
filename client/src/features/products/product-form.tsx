@@ -64,6 +64,7 @@ type VariantDraft = {
   priceBreaks: Array<{ minimumQuantity: string; unitPrice: string }>;
   stock: Record<string, string>;
   damaged: Record<string, string>;
+  bins: Record<string, string>;
   images: ProductImage[];
 };
 
@@ -99,6 +100,11 @@ const toVariantDraft = (variant: ProductVariant): VariantDraft => ({
       stock.storeId,
       String(stock.damagedQuantity ?? 0),
     ]),
+  ),
+  bins: Object.fromEntries(
+    variant.stockByLocation
+      .filter((stock) => stock.binLocation)
+      .map((stock) => [stock.storeId, stock.binLocation ?? ""]),
   ),
   images: variant.images,
 });
@@ -212,6 +218,14 @@ export default function ProductForm({
         String(stock.damagedQuantity ?? 0),
       ]) ?? [],
     ),
+  );
+  const [binLocations, setBinLocations] = useState<Record<string, string>>(
+    () =>
+      Object.fromEntries(
+        product?.stockByLocation
+          .filter((stock) => stock.binLocation)
+          .map((stock) => [stock.storeId, stock.binLocation ?? ""]) ?? [],
+      ),
   );
   const [reorderPoints, setReorderPoints] = useState<Record<string, string>>(
     () =>
@@ -401,8 +415,14 @@ export default function ProductForm({
             stockByLocation: stores.flatMap((store) => {
               const quantity = Number(variant.stock[store._id] ?? 0);
               const damagedQuantity = Number(variant.damaged[store._id] ?? 0);
+              const binLocation = variant.bins[store._id]?.trim();
               return [
-                { storeId: store._id, quantity, condition: "new" as const },
+                {
+                  storeId: store._id,
+                  quantity,
+                  condition: "new" as const,
+                  ...(binLocation && { binLocation }),
+                },
                 ...(damagedQuantity > 0
                   ? [
                       {
@@ -470,8 +490,14 @@ export default function ProductForm({
     const stockByLocation = stores.flatMap((store) => {
       const quantity = Number(stockQuantities[store._id] ?? 0);
       const damagedQuantity = Number(damagedQuantities[store._id] ?? 0);
+      const binLocation = binLocations[store._id]?.trim();
       return [
-        { storeId: store._id, quantity, condition: "new" as const },
+        {
+          storeId: store._id,
+          quantity,
+          condition: "new" as const,
+          ...(binLocation && { binLocation }),
+        },
         ...(damagedQuantity > 0
           ? [
               {
@@ -647,6 +673,7 @@ export default function ProductForm({
           priceBreaks: [],
           stock: {},
           damaged: {},
+          bins: {},
           images: [],
         },
       );
@@ -724,6 +751,15 @@ export default function ProductForm({
       current.map((variant) =>
         variant.key === key
           ? { ...variant, damaged: { ...variant.damaged, [storeId]: value } }
+          : variant,
+      ),
+    );
+
+  const updateVariantBin = (key: string, storeId: string, value: string) =>
+    setVariantDrafts((current) =>
+      current.map((variant) =>
+        variant.key === key
+          ? { ...variant, bins: { ...variant.bins, [storeId]: value } }
           : variant,
       ),
     );
@@ -1262,9 +1298,26 @@ export default function ProductForm({
                                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-soft px-3 py-2 text-sm"
                                   key={store._id}
                                 >
-                                  <span className="min-w-0 truncate">
-                                    {store.store.location}
-                                  </span>
+                                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <span className="min-w-0 truncate">
+                                      {store.store.location}
+                                    </span>
+                                    <Input
+                                      aria-label={`Shelf or bin for ${variant.key} at ${store.store.location}`}
+                                      className="h-11 w-24 rounded-lg text-xs"
+                                      maxLength={40}
+                                      onChange={(event) =>
+                                        updateVariantBin(
+                                          variant.key,
+                                          store._id,
+                                          event.currentTarget.value,
+                                        )
+                                      }
+                                      placeholder="Shelf / bin"
+                                      type="text"
+                                      value={variant.bins[store._id] ?? ""}
+                                    />
+                                  </div>
                                   <div className="flex shrink-0 items-center gap-2">
                                     <div className="flex items-center gap-1 text-xs text-softGray">
                                       New
@@ -1720,6 +1773,24 @@ export default function ProductForm({
                             step="1"
                             type="number"
                             value={reorderPoints[store._id] ?? ""}
+                          />
+                        </div>
+                        <div className="flex flex-col items-center gap-0.5 text-xs text-softGray">
+                          Shelf / bin
+                          <Input
+                            aria-label={`Shelf or bin at ${store.store.location}`}
+                            className="h-11 w-24 rounded-lg text-center"
+                            maxLength={40}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value;
+                              setBinLocations((current) => ({
+                                ...current,
+                                [store._id]: value,
+                              }));
+                            }}
+                            placeholder="e.g. A3"
+                            type="text"
+                            value={binLocations[store._id] ?? ""}
                           />
                         </div>
                       </div>

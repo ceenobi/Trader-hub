@@ -165,6 +165,7 @@ export const variantRequestSchema = z.strictObject({
         storeId: z.string().regex(/^[a-f\d]{24}$/i),
         quantity: z.number().int().min(0),
         condition: z.enum(["new", "damaged"]).optional(),
+        binLocation: z.string().trim().max(40).optional(),
       }),
     )
     .min(1),
@@ -254,6 +255,7 @@ export const createProductSchema = z.strictObject({
           .min(0, { message: "Stock quantity cannot be negative" })
           .max(1_000_000_000, { message: "Stock quantity is too large" }),
         condition: z.enum(["new", "damaged"]).optional(),
+        binLocation: z.string().trim().max(40).optional(),
       }),
     )
     .min(1, { message: "Add opening stock for at least one location." }),

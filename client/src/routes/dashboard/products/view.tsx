@@ -281,6 +281,17 @@ export default function ViewProduct() {
                       </span>
                     )}
                   </div>
+                  {variant.stockByLocation.some((stock) => stock.binLocation) && (
+                    <p className="text-micro text-softGray">
+                      {variant.stockByLocation
+                        .filter((stock) => stock.binLocation)
+                        .map(
+                          (stock) =>
+                            `${locations.get(stock.storeId) ?? "Location"} · shelf ${stock.binLocation}`,
+                        )
+                        .join(" · ")}
+                    </p>
+                  )}
                 </li>
               );
             })}
@@ -451,6 +462,11 @@ export default function ViewProduct() {
                             className={`size-4 shrink-0 ${statusClass.text}`}
                           />
                           <span className="truncate">{locationName}</span>
+                          {stock.binLocation && !product.hasVariants && (
+                            <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-micro font-medium text-softGray">
+                              Shelf {stock.binLocation}
+                            </span>
+                          )}
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
                           <span className="text-body font-semibold tabular-nums text-mainBlack">
