@@ -110,23 +110,37 @@ export default function Products() {
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE_OPTIONS[0]);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [storeId, setStoreId] = useState(
-    () => searchParams.get("storeId") ?? "",
+  // null = nothing chosen yet, so the main location applies once stores load.
+  // "" = the trader explicitly chose "All locations".
+  const [storeId, setStoreId] = useState<string | null>(() =>
+    searchParams.get("storeId"),
   );
   const [stockStatus, setStockStatus] = useState<ProductStockFilter>("all");
   const restoreProduct = useRestoreProduct();
-  const productsListQuery = useProducts({
-    page,
-    limit: pageSize,
-    search: search || undefined,
-    storeId: storeId || undefined,
-    stockStatus,
-    archived: showArchived,
-  });
   const storesQuery = useQuery({
     queryKey: ["tenant-stores"],
     queryFn: () => api.get<StoreListResponse["body"]>("/stores"),
   });
+  const defaultStoreId = useMemo(() => {
+    const stores = storesQuery.data?.body ?? [];
+    return (stores.find((store) => store.isDefault) ?? stores[0])?._id ?? "";
+  }, [storesQuery.data]);
+  // Open on the main location; the select still switches to another location
+  // or all of them.
+  const effectiveStoreId = storeId ?? defaultStoreId;
+  const productsListQuery = useProducts(
+    {
+      page,
+      limit: pageSize,
+      search: search || undefined,
+      storeId: effectiveStoreId || undefined,
+      stockStatus,
+      archived: showArchived,
+    },
+    // Wait for the store list so the first request already carries the main
+    // location instead of briefly listing every location.
+    { enabled: !storesQuery.isPending },
+  );
   const sessionQuery = useQuery(getSessionQuery());
   // Cost and margin are owner/manager information; the server omits them for staff.
   const canSeeCost = sessionQuery.data?.tenantRole !== "staff";
@@ -624,7 +638,7 @@ export default function Products() {
                         setStoreId(value === "all" ? "" : (value ?? ""));
                         setPage(1);
                       }}
-                      value={storeId || "all"}
+                      value={effectiveStoreId || "all"}
                     >
                       <SelectTrigger
                         aria-label="Filter by location"
@@ -633,9 +647,9 @@ export default function Products() {
                         <SelectValue>
                           {storesQuery.isError
                             ? "Locations unavailable"
-                            : storeId
+                            : effectiveStoreId
                               ? ((storesQuery.data?.body ?? []).find(
-                                  (store) => store._id === storeId,
+                                  (store) => store._id === effectiveStoreId,
                                 )?.store.location ?? "Location")
                               : "All locations"}
                         </SelectValue>

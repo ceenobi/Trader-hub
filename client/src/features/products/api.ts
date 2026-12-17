@@ -90,8 +90,10 @@ export const getProductsQuery = (params: ListProductsParams = {}) =>
       api.get<ProductListResponse["body"]>(buildProductsPath(params)),
   });
 
-export const useProducts = (params: ListProductsParams = {}) =>
-  useQuery(getProductsQuery(params));
+export const useProducts = (
+  params: ListProductsParams = {},
+  options: { enabled?: boolean } = {},
+) => useQuery({ ...getProductsQuery(params), enabled: options.enabled });
 
 export const getProductQuery = (productId: string) =>
   queryOptions({
