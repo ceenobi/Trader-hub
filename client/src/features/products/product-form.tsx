@@ -27,6 +27,7 @@ import {
 } from "@/features/products/variants";
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
+import { STORE_CATEGORY_OPTIONS } from "@/lib/constants";
 import { formatKobo, queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
 import {
@@ -182,6 +183,16 @@ export default function ProductForm({
   product,
 }: ProductFormProps) {
   const isEditing = product !== undefined;
+  // Existing products keep their category even when it predates the shared
+  // list, so editing never silently drops or changes it.
+  const categoryOptions: Array<{ id: string; name: string }> =
+    product &&
+    !STORE_CATEGORY_OPTIONS.some((option) => option.id === product.category)
+      ? [
+          { id: product.category, name: product.category },
+          ...STORE_CATEGORY_OPTIONS,
+        ]
+      : STORE_CATEGORY_OPTIONS;
   const [stockQuantities, setStockQuantities] = useState<
     Record<string, string>
   >(() =>
@@ -965,13 +976,16 @@ export default function ProductForm({
                   name="sellingUnit"
                 />
                 <FormBox
-                  label="Category"
-                  type="text"
-                  placeholder="e.g. Fabrics"
-                  id={`${mode}-product-category`}
-                  register={register}
+                  control={control}
                   errors={errors.category}
+                  id={`${mode}-product-category`}
+                  inputType="select"
+                  label="Category"
                   name="category"
+                  options={categoryOptions}
+                  placeholder="Choose a category"
+                  register={register}
+                  type="select"
                 />
               </div>
             </section>
