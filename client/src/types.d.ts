@@ -941,6 +941,7 @@ export type ProfitReport = {
   };
   byProduct: ProfitGroup[];
   byCustomer: ProfitGroup[];
+  byStore: ProfitGroup[];
 };
 
 export type ProfitReportResponse = ApiSuccessResponse<ProfitReport>;

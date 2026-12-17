@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import invoiceModel from "../models/invoice.model.js";
 import paymentModel from "../models/payment.model.js";
+import storeModel from "../models/store.model.js";
 import { getRangeWindow } from "../libs/payment-metrics.js";
 import type { PaymentRange } from "../libs/payment-metrics.js";
 import {
@@ -18,10 +19,13 @@ type GroupAggregate = {
   invoiceIds: Types.ObjectId[];
 };
 
-const groupRows = (rows: GroupAggregate[]): ProfitGroupRow[] =>
+const groupRows = (
+  rows: GroupAggregate[],
+  fallbackLabel = "Walk-in customer",
+): ProfitGroupRow[] =>
   rows.map((row) => ({
     id: row._id.id?.toString() ?? "walk-in",
-    label: row._id.label || "Walk-in customer",
+    label: row._id.label || fallbackLabel,
     units: row.units,
     revenueKobo: row.revenueKobo,
     costedRevenueKobo: row.costedRevenueKobo,
@@ -72,7 +76,8 @@ export const getProfitReportService = async (
     invoiceIds: { $addToSet: "$_id" },
   });
 
-  const [productRows, customerRows, invoiceCount] = await Promise.all([
+  const [productRows, customerRows, storeRowsRaw, stores, invoiceCount] =
+    await Promise.all([
     invoiceModel.aggregate<GroupAggregate>([
       { $match: match },
       { $unwind: "$items" },
@@ -91,14 +96,41 @@ export const getProfitReportService = async (
       { $sort: { costedRevenueKobo: -1 } },
       { $limit: 20 },
     ]),
+    invoiceModel.aggregate<GroupAggregate>([
+      { $match: match },
+      { $unwind: "$items" },
+      { $group: groupStage("$storeId", null) },
+      { $sort: { costedRevenueKobo: -1 } },
+    ]),
+    storeModel
+      .find({ tenantId: tenantObjectId }, { "store.location": 1 })
+      .lean(),
     invoiceModel.countDocuments(match),
   ]);
+
+  const storeNames = new Map(
+    stores.map((store) => [store._id.toString(), store.store.location]),
+  );
+  const storeRows = storeRowsRaw.map((row) => ({
+    ...row,
+    _id: {
+      ...row._id,
+      label: row._id.id
+        ? (storeNames.get(row._id.id.toString()) ?? "Deleted location")
+        : "No location",
+    },
+  }));
 
   return {
     range,
     from: start,
     to: end,
-    ...buildProfitReport(groupRows(productRows), groupRows(customerRows), invoiceCount),
+    ...buildProfitReport(
+      groupRows(productRows),
+      groupRows(customerRows),
+      invoiceCount,
+      groupRows(storeRows, "Location"),
+    ),
   };
 };
 

@@ -252,6 +252,28 @@ export default function Reports() {
           )}
 
           <section
+            aria-labelledby="profit-by-location"
+            className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 shadow-card sm:p-6"
+          >
+            <div>
+              <h2
+                className="font-heading text-title font-bold tracking-tight text-mainBlack"
+                id="profit-by-location"
+              >
+                By location
+              </h2>
+              <p className="mt-0.5 text-caption text-softGray">
+                Which shop or warehouse is making the money.
+              </p>
+            </div>
+            <GroupTable
+              caption="Profit by location"
+              emptyText="No sales in this period yet."
+              groups={report.byStore}
+            />
+          </section>
+
+          <section
             aria-labelledby="profit-by-product"
             className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 shadow-card sm:p-6"
           >
