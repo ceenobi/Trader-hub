@@ -149,6 +149,15 @@ export const listPaymentsService = async (
   const filter: Record<string, unknown> = { tenantId: tenantObjectId };
   if (query.status) filter.status = query.status;
   if (query.provider) filter.provider = query.provider;
+  if (query.storeId) {
+    // Payments belong to an invoice, and the invoice knows where it was
+    // issued, so resolve the store's invoices first.
+    const invoiceIds = await invoiceModel.distinct("_id", {
+      tenantId: tenantObjectId,
+      storeId: new Types.ObjectId(query.storeId),
+    });
+    filter.invoiceId = { $in: invoiceIds };
+  }
   if (query.from || query.to) {
     filter.createdAt = {
       ...(query.from && { $gte: query.from }),

@@ -20,6 +20,7 @@ export type PaymentListParams = {
   search?: string;
   status?: PaymentStatus;
   provider?: PaymentProvider;
+  storeId?: string;
   from?: string;
   to?: string;
   page?: number;
@@ -31,6 +32,7 @@ const buildPaymentsPath = (params: PaymentListParams = {}): string => {
   if (params.search) query.set("search", params.search);
   if (params.status) query.set("status", params.status);
   if (params.provider) query.set("provider", params.provider);
+  if (params.storeId) query.set("storeId", params.storeId);
   if (params.from) query.set("from", params.from);
   if (params.to) query.set("to", params.to);
   if (params.page) query.set("page", String(params.page));
@@ -46,8 +48,10 @@ export const getPaymentsQuery = (params: PaymentListParams = {}) =>
       api.get<PaymentListResponse["body"]>(buildPaymentsPath(params)),
   });
 
-export const usePayments = (params: PaymentListParams = {}) =>
-  useQuery(getPaymentsQuery(params));
+export const usePayments = (
+  params: PaymentListParams = {},
+  options: { enabled?: boolean } = {},
+) => useQuery({ ...getPaymentsQuery(params), enabled: options.enabled });
 
 export const getPaymentRangeSummaryQuery = (range: PaymentRange) =>
   queryOptions({

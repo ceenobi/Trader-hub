@@ -1,17 +1,16 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronRight, Sparkles, TruckElectric } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import EmptyState from "@/components/ui/empty-state";
+import LocationFilter from "@/components/ui/location-filter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProducts } from "@/features/products/api";
+import { useDefaultStoreId } from "@/features/stores/api";
 import { useTransfers, useTransferSuggestions } from "@/features/transfers/api";
-import { api } from "@/lib/api";
 import { TRANSFER_STATUS_CLASSES, TRANSFER_STATUS_LABELS } from "@/lib/status";
 import { formatRelativeTime } from "@/lib/utils";
-import type { StoreListResponse } from "@/types";
 
 const STATUS_FILTERS = [
   "all",
@@ -36,10 +35,7 @@ const isOverdue = (value?: string) =>
 
 export default function Transfers() {
   const productsQuery = useProducts({ limit: 100 });
-  const storesQuery = useQuery({
-    queryKey: ["tenant-stores"],
-    queryFn: () => api.get<StoreListResponse["body"]>("/stores"),
-  });
+  const { storesQuery, defaultStoreId } = useDefaultStoreId();
   const transfersQuery = useTransfers();
   const suggestionsQuery = useTransferSuggestions();
   const suggestions = suggestionsQuery.data?.body ?? [];
@@ -48,6 +44,10 @@ export default function Transfers() {
   const statusFilter: StatusFilter = isStatusFilter(statusParam)
     ? statusParam
     : "all";
+  // "all" is an explicit choice; no param means the main location applies.
+  const storeIdParam = searchParams.get("storeId");
+  const effectiveStoreId =
+    storeIdParam === "all" ? "" : (storeIdParam ?? defaultStoreId);
 
   const products = useMemo(
     () => productsQuery.data?.body.items ?? [],
@@ -60,16 +60,28 @@ export default function Transfers() {
   );
   const visibleTransfers = useMemo(
     () =>
-      statusFilter === "all"
-        ? transfers
-        : transfers.filter((transfer) => transfer.status === statusFilter),
-    [statusFilter, transfers],
+      transfers.filter(
+        (transfer) =>
+          (statusFilter === "all" || transfer.status === statusFilter) &&
+          (!effectiveStoreId ||
+            transfer.fromStoreId === effectiveStoreId ||
+            transfer.toStoreId === effectiveStoreId),
+      ),
+    [effectiveStoreId, statusFilter, transfers],
   );
 
   const locationName = (storeId: string) =>
     stores.find((store) => store._id === storeId)?.store.location ?? "Location";
   const productName = (id: string) =>
     products.find((product) => product._id === id)?.name ?? "Product";
+
+  const setStoreFilter = (storeId: string) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("storeId", storeId || "all");
+      return next;
+    });
+  };
 
   const setStatusFilter = (status: StatusFilter) => {
     setSearchParams(
@@ -200,6 +212,16 @@ export default function Transfers() {
                 </button>
               ))}
             </div>
+          )}
+          {stores.length > 0 && (
+            <LocationFilter
+              hideLabel
+              isError={storesQuery.isError}
+              isPending={storesQuery.isPending}
+              onChange={setStoreFilter}
+              stores={stores}
+              value={effectiveStoreId}
+            />
           )}
         </div>
 

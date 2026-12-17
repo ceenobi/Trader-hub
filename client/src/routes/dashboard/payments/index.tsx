@@ -4,10 +4,12 @@ import { useSearchParams } from "react-router";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
 import EmptyState from "@/components/ui/empty-state";
 import { FormSelect } from "@/components/ui/form-select";
+import LocationFilter from "@/components/ui/location-filter";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
 import StatStrip from "@/components/ui/stat-strip";
 import { usePayments } from "@/features/payments/api";
+import { useDefaultStoreId } from "@/features/stores/api";
 import { PAYMENT_STATUS_CLASSES, PAYMENT_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
 import type { PaymentListItem, PaymentProvider, PaymentStatus } from "@/types";
@@ -85,6 +87,11 @@ export default function Payments() {
   const to = searchParams.get("to") ?? "";
   const page = Math.max(1, Number(searchParams.get("page") ?? 1) || 1);
   const pageSize = Math.max(1, Number(searchParams.get("size") ?? 10) || 10);
+  // "all" is an explicit choice; no param means the main location applies.
+  const storeIdParam = searchParams.get("storeId");
+  const { storesQuery, defaultStoreId } = useDefaultStoreId();
+  const effectiveStoreId =
+    storeIdParam === "all" ? "" : (storeIdParam ?? defaultStoreId);
 
   const [searchInput, setSearchInput] = useState(search);
   const debounceRef = useRef<number | null>(null);
@@ -118,20 +125,28 @@ export default function Payments() {
     [],
   );
 
-  const paymentsQuery = usePayments({
-    search: search || undefined,
-    status: (status as PaymentStatus) || undefined,
-    provider: (provider as PaymentProvider) || undefined,
-    from: from ? dayStart(from) : undefined,
-    to: to ? dayEnd(to) : undefined,
-    page,
-    limit: pageSize,
-  });
+  const paymentsQuery = usePayments(
+    {
+      search: search || undefined,
+      status: (status as PaymentStatus) || undefined,
+      provider: (provider as PaymentProvider) || undefined,
+      storeId: effectiveStoreId || undefined,
+      from: from ? dayStart(from) : undefined,
+      to: to ? dayEnd(to) : undefined,
+      page,
+      limit: pageSize,
+    },
+    // Wait for the store list so the first request already carries the main
+    // location instead of briefly listing every location.
+    { enabled: !storesQuery.isPending },
+  );
 
   const payments = paymentsQuery.data?.body.items ?? [];
   const summary = paymentsQuery.data?.body.summary;
   const pagination = paymentsQuery.data?.body.pagination;
-  const hasFilters = Boolean(search || status || provider || from || to);
+  const hasFilters = Boolean(
+    search || status || provider || storeIdParam || from || to,
+  );
 
   const columns = useMemo<DataTableColumn<PaymentListItem>[]>(
     () => [
@@ -288,6 +303,13 @@ export default function Payments() {
                 </button>
               )}
             </div>
+            <LocationFilter
+              isError={storesQuery.isError}
+              isPending={storesQuery.isPending}
+              onChange={(next) => setParams({ storeId: next || "all" })}
+              stores={storesQuery.data?.body ?? []}
+              value={effectiveStoreId}
+            />
             <FormSelect
               className="h-11 w-full rounded-full border-border-soft bg-card py-5 lg:w-44"
               onValueChange={(value) =>
@@ -346,6 +368,7 @@ export default function Payments() {
                     q: undefined,
                     status: undefined,
                     method: undefined,
+                    storeId: undefined,
                     from: undefined,
                     to: undefined,
                   });

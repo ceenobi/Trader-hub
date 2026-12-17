@@ -681,3 +681,10 @@ See `.agents/memory/index.md` for the format and rules.
   "All locations" set an explicit empty value that is never overridden. The
   list query waits for the store list (`useProducts(params, { enabled })`) so
   the first request already carries the location.
+- **Location filters everywhere:** the products, invoices, payments, and
+  transfers lists share `LocationFilter` (`client/src/components/ui/location-filter.tsx`)
+  and `useDefaultStoreId` (`client/src/features/stores/api.ts`). Each opens on the
+  main location; `"all"` in state/URL is an explicit choice and is never
+  overridden. Invoices and payments filter server-side (`storeId` query param;
+  payments resolve the store's invoice ids first), transfers filter client-side
+  because the whole list is already loaded.
