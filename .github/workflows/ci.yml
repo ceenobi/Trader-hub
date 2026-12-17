@@ -135,3 +135,97 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  e2e:
+    name: Client (e2e smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start MongoDB
+        # Same disposable replica set as the server job: the API signs users up
+        # inside a transaction, which a standalone mongod refuses.
+        run: docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          # One npm cache; the key hashes both lockfiles.
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci --ignore-scripts
+      - name: Build allow-listed native packages
+        working-directory: server
+        run: npm rebuild bcrypt esbuild
+      - name: Test environment
+        working-directory: server
+        run: |
+          cat > .env <<'EOF'
+          NODE_ENV=test
+          MONGO_URI=mongodb://127.0.0.1:27017/ownashop-e2e
+          DB_NAME=ownashop_e2e
+          INVOICE_TOKEN_SECRET=test-invoice-secret
+          BETTER_AUTH_SECRET=test-auth-secret
+          CRON_SECRET=test-cron-secret
+          BREVO_API_KEY=test-brevo-key
+          CLIENT_URL=http://localhost:3900
+          PAYSTACK_SECRET_KEY=sk_test_dummy
+          PAYSTACK_PLAN_MONTHLY=PLN_test_monthly
+          PAYSTACK_PLAN_SIX_MONTHS=PLN_test_six_months
+          PAYSTACK_PLAN_ANNUAL=PLN_test_annual
+          CLOUDINARY_CLOUD_NAME=test-cloud
+          CLOUDINARY_API_KEY=test-cloudinary-key
+          CLOUDINARY_SECRET_KEY=test-cloudinary-secret
+          EOF
+      - name: Initiate the MongoDB replica set
+        working-directory: server
+        run: |
+          node --input-type=module -e "
+            import { MongoClient } from 'mongodb';
+            const client = new MongoClient('mongodb://127.0.0.1:27017/?directConnection=true');
+            await client.connect();
+            const admin = client.db('admin');
+            try {
+              await admin.command({ replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] } });
+            } catch (error) {
+              if (error.codeName !== 'AlreadyInitialized') throw error;
+            }
+            for (let attempt = 0; attempt < 30; attempt += 1) {
+              const hello = await admin.command({ hello: 1 });
+              if (hello.isWritablePrimary) {
+                console.log('replica set is primary');
+                await client.close();
+                process.exit(0);
+              }
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            console.error('replica set did not elect a primary');
+            process.exit(1);
+          "
+      - name: Start the API
+        working-directory: server
+        run: |
+          npm start > api.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3800/health > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat api.log
+          exit 1
+      - name: Seed e2e data
+        working-directory: server
+        run: npx tsx src/scripts/seed-e2e.ts
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci --ignore-scripts
+      - name: Install Playwright browsers
+        working-directory: client
+        run: npx playwright install --with-deps chromium
+      - name: Run e2e smoke
+        working-directory: client
+        run: npx playwright test

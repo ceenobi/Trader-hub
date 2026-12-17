@@ -585,3 +585,18 @@ token rules are in `DESIGN.md`; durable choices in `.agents/memory/decisions.md`
 - [ ] Reviewer pass on the polish diff (no subagent tool available in this
       environment; owner may run the reviewer separately).
 - [ ] Owner review of branch `design/ink-lime-dashboard`; push/merge after sign-off.
+
+# E2E smoke in CI (2026-12-17)
+
+Plan: automate a thin cross-boundary smoke (login, seeded data renders, public
+invoice page) and run it in GitHub Actions against the real API + Mongo.
+
+- [x] `server/src/scripts/seed-e2e.ts`: sign up/sign in a verified owner, seed a
+      trial subscription, store, product, customer, invoice + part payment, and
+      write `client/.e2e-seed.json` for the specs.
+- [x] Extend `client/e2e/smoke.spec.ts` with the seeded authenticated walk and
+      the anonymous public invoice page.
+- [x] Add a `Client (e2e smoke)` job to `.github/workflows/ci.yml` (Mongo replica
+      set, API on 3800, Playwright chromium).
+- [x] Verify locally (5/5 specs pass), clean the seeded tenant, update docs.
+- [ ] Commit and open a PR.

@@ -670,3 +670,8 @@ See `.agents/memory/index.md` for the format and rules.
   peeks), and `tabIndex=0` only while scrollable (ResizeObserver); from `sm` up it is the normal
   grid with configurable columns. Applied to dashboard, customers list/detail, invoices,
   payments, products, and reports.
+- **E2E smoke:** `client/e2e/smoke.spec.ts` covers consent, keyboard login, sign-in, and a seeded
+  business walk (list + anonymous public invoice page). `server/src/scripts/seed-e2e.ts` creates
+  a verified owner with a seeded trial subscription (so gated writes stay open), one store,
+  product, customer, invoice with a part payment, and writes `client/.e2e-seed.json` (gitignored).
+  CI job `Client (e2e smoke)` runs it against a disposable Mongo replica set and the real API.

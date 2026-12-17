@@ -1,6 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
+import { existsSync, readFileSync } from "node:fs";
 
 const CONSENT_KEY = "ownashop:consent";
+
+type Seed = {
+  email: string;
+  password: string;
+  tenantId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerName: string;
+  apiOrigin: string;
+  payPath: string;
+};
+
+/** Written by `server/src/scripts/seed-e2e.ts`; absent on a bare checkout. */
+const seed: Seed | null = (() => {
+  const file = new URL("../.e2e-seed.json", import.meta.url);
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Seed;
+  } catch {
+    return null;
+  }
+})();
 
 const storedConsent = (page: Page) =>
   page.evaluate((key) => {
@@ -56,8 +79,8 @@ test.describe("privacy choices", () => {
 });
 
 test.describe("sign in", () => {
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
+  const email = process.env.E2E_EMAIL ?? seed?.email;
+  const password = process.env.E2E_PASSWORD ?? seed?.password;
 
   test("the login form is reachable by keyboard with visible focus", async ({
     page,
@@ -80,7 +103,7 @@ test.describe("sign in", () => {
   test("logs in and opens the app", async ({ page }) => {
     test.skip(
       !email || !password,
-      "Set E2E_EMAIL and E2E_PASSWORD to run the signed-in check.",
+      "Run server/src/scripts/seed-e2e.ts or set E2E_EMAIL and E2E_PASSWORD.",
     );
     await page.goto("/auth/login");
     await page
@@ -90,5 +113,34 @@ test.describe("sign in", () => {
     await page.getByRole("button", { name: "Log in" }).click();
 
     await expect(page).toHaveURL(/\/(dashboard|onboarding)/);
+  });
+
+  test("the seeded business renders and its invoice link is public", async ({
+    page,
+    browser,
+  }) => {
+    test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
+    const data = seed as Seed;
+
+    await page.goto("/auth/login");
+    await page
+      .getByRole("textbox", { name: "Email or phone number" })
+      .fill(data.email);
+    await page.getByRole("textbox", { name: "Password" }).fill(data.password);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/dashboard/invoices");
+    await expect(page.getByText(data.invoiceNumber).first()).toBeVisible();
+
+    await page.goto("/dashboard/customers");
+    await expect(page.getByText(data.customerName).first()).toBeVisible();
+
+    // The customer-facing invoice page must render without a session.
+    const anonymous = await browser.newContext();
+    const publicPage = await anonymous.newPage();
+    await publicPage.goto(`${data.apiOrigin}${data.payPath}`);
+    await expect(publicPage.getByText(data.invoiceNumber).first()).toBeVisible();
+    await anonymous.close();
   });
 });
