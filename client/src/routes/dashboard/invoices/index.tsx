@@ -12,6 +12,7 @@ import EmptyState from "@/components/ui/empty-state";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import { useInvoices } from "@/features/invoices/api";
 import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
@@ -181,7 +182,7 @@ export default function Invoices() {
         </ButtonLink>
       </header>
 
-      <section aria-label="Invoice summary" className="grid gap-4 sm:grid-cols-3">
+      <StatStrip columns={3} label="Invoice summary">
         <StatBlock
           hint={`${summary?.openInvoices ?? 0} awaiting payment`}
           icon={ReceiptText}
@@ -203,7 +204,7 @@ export default function Invoices() {
           tone="healthy"
           value={formatKobo(summary?.totalCollectedKobo ?? 0)}
         />
-      </section>
+      </StatStrip>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">

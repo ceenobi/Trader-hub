@@ -10,6 +10,7 @@ import EmptyState from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import { useCustomers, useReceivablesAging } from "@/features/customers/api";
 import type { CustomerListParams } from "@/features/customers/api";
 import { formatKobo } from "@/lib/utils";
@@ -359,7 +360,7 @@ export default function Customers() {
         </section>
       )}
 
-      <section aria-label="Customer summary" className="grid gap-4 sm:grid-cols-3">
+      <StatStrip columns={3} label="Customer summary">
         <StatBlock
           hint={`${summary?.openInvoices ?? 0} open ${
             (summary?.openInvoices ?? 0) === 1 ? "invoice" : "invoices"
@@ -403,7 +404,7 @@ export default function Customers() {
             })}
           </div>
         </section>
-      </section>
+      </StatStrip>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">

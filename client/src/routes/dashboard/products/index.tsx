@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import {
   Select,
   SelectContent,
@@ -548,7 +549,11 @@ export default function Products() {
               />
             ) : (
               <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <StatStrip
+                  className="xl:grid-cols-3"
+                  columns={2}
+                  label="Product summary"
+                >
                   <StatBlock
                     hint={
                       stockValue === null
@@ -591,7 +596,7 @@ export default function Products() {
                           : locationsCount
                     }
                   />
-                </div>
+                </StatStrip>
 
                 <section aria-label="Product inventory" className="space-y-4">
                   <div className="flex flex-col gap-3 sm:flex-row">

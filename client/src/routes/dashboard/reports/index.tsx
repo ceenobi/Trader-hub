@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import { useProfitReport } from "@/features/reports/api";
 import { API_BASE_URL } from "@/lib/api";
 import { formatDate, formatKobo } from "@/lib/utils";
@@ -195,7 +196,7 @@ export default function Reports() {
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatStrip className="lg:grid-cols-4" columns={4} label="Profit summary">
             <StatBlock
               hint={`${formatDate(report.from)} – ${formatDate(report.to)}`}
               icon={Wallet}
@@ -240,7 +241,7 @@ export default function Reports() {
               tone="neutral"
               value={(totals?.invoiceCount ?? 0).toLocaleString()}
             />
-          </div>
+          </StatStrip>
 
           {uncostedRevenue > 0 && (
             <p className="rounded-2xl bg-amberLight px-4 py-3 text-sm text-warm-ink">

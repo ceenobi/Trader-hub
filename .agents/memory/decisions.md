@@ -665,3 +665,8 @@ See `.agents/memory/index.md` for the format and rules.
   7.4:1). `StatBlock` gained a `negative` tone for losses. New shared `EmptyState`
   (`client/src/components/ui/empty-state.tsx`) replaces illustration-image empty states; list
   screens use it with a lucide icon, Urbanist title, trader copy, and at most one action.
+- **StatStrip:** `client/src/components/ui/stat-strip.tsx` wraps every KPI row. Below `sm` it is a
+  horizontal snap scroller with edge-to-edge bleed, hidden scrollbar, `min-w-64` tiles (next card
+  peeks), and `tabIndex=0` only while scrollable (ResizeObserver); from `sm` up it is the normal
+  grid with configurable columns. Applied to dashboard, customers list/detail, invoices,
+  payments, products, and reports.

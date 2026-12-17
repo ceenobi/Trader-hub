@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ButtonLink } from "@/components/ui/button-link";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import { useCustomers } from "@/features/customers/api";
 import { useInvoices } from "@/features/invoices/api";
 import { usePaymentRangeSummary, usePayments } from "@/features/payments/api";
@@ -382,7 +383,7 @@ export default function Dashboard() {
       </header>
 
       {hasPayments ? (
-        <section aria-label="Business summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatStrip columns={4} label="Business summary">
           <StatBlock
             action={
               <Link
@@ -480,7 +481,7 @@ export default function Dashboard() {
             tone={lowStock + outOfStock > 0 ? "low" : "neutral"}
             value={`${lowStock + outOfStock}`}
           />
-        </section>
+        </StatStrip>
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
           <section className="relative isolate col-span-full flex flex-col overflow-hidden rounded-2xl border border-ink-950 bg-ink-950 px-6 py-8 text-white shadow-card sm:px-8 sm:py-9 dark:border-chrome-border dark:bg-chrome lg:col-span-2 lg:px-10">

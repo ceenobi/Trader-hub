@@ -6,6 +6,7 @@ import EmptyState from "@/components/ui/empty-state";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import { usePayments } from "@/features/payments/api";
 import { PAYMENT_STATUS_CLASSES, PAYMENT_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
@@ -235,7 +236,7 @@ export default function Payments() {
         />
       ) : (
         <>
-          <section className="grid gap-4 sm:grid-cols-3">
+          <StatStrip columns={3} label="Payment summary">
             <StatBlock
               hint={`${summary?.todayCount ?? 0} ${
                 (summary?.todayCount ?? 0) === 1 ? "payment" : "payments"
@@ -259,7 +260,7 @@ export default function Payments() {
               tone="healthy"
               value={formatKobo(summary?.totalKobo ?? 0)}
             />
-          </section>
+          </StatStrip>
 
           <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
             <div className="relative min-w-0 flex-1">

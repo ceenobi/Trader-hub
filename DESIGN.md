@@ -292,6 +292,23 @@ and `action` (usually a round arrow link to the detail screen).
 - If a KPI needs a sparkline or sub-widget, use the tile's `children` slot
   rather than inventing a second card style.
 
+### StatStrip (KPI row)
+
+`src/components/ui/stat-strip.tsx` wraps a row of `StatBlock`s so it adapts
+instead of stacking:
+
+- Below `sm` the tiles scroll horizontally with snap points; each tile is at
+  least 256px wide (`min-w-64`) so the next card peeks in and advertises the
+  scroll. The row bleeds to the screen edge (`-mx-4 px-4`) inside the standard
+  page padding, hides the scrollbar, and sets `tabIndex=0` only while it can
+  actually scroll, so keyboard users can scroll it but desktop users get no
+  extra tab stop.
+- From `sm` up it is a normal grid: pass `columns` (2, 3, or 4) and override
+  with `className` when a page uses a different breakpoint rhythm.
+- Use it for every summary row of KPI tiles. Do not put long copy or a second
+  interactive card inside a strip; if a row is not glanceable, it is not a
+  strip.
+
 ### Buttons and links
 
 - Always start from the shared shadcn-style primitives: `Button` for actions,

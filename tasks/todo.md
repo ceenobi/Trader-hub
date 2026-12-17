@@ -579,6 +579,9 @@ token rules are in `DESIGN.md`; durable choices in `.agents/memory/decisions.md`
       help/reports/settings typography, marketing/auth logo visibility in dark.
 - [x] Re-verify after polish: lint (0 errors, 2 pre-existing warnings), build,
       Playwright 1280/390/320 light+dark screenshots, no horizontal overflow.
+- [x] `StatStrip` shared KPI row: horizontal snap scroll on mobile (320/390),
+      grid from `sm` up; applied to every `StatBlock` row. Verified scrollable
+      with `tabindex=0` at 320/390 and a plain grid at 768/1280.
 - [ ] Reviewer pass on the polish diff (no subagent tool available in this
       environment; owner may run the reviewer separately).
 - [ ] Owner review of branch `design/ink-lime-dashboard`; push/merge after sign-off.

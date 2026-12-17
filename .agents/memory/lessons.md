@@ -466,3 +466,9 @@ hid for months because every test used a fresh user with no membership.
 - To sign in a seeded QA user, the email OTP lives in the `verification` collection as
   `identifier: email-verification-otp-<email>`, `value: "<otp>:<attempts>"`; POST it to
   `/v1/auth/verify-account?email=...` and keep the `ownashop.session_token` cookie.
+- When verifying cookies in Playwright, never `decodeURIComponent` the session value: the server
+  sends it percent-encoded and the browser echoes it verbatim; decoding breaks the signature.
+- The dashboard redirects to `/onboarding` while `user.isOnboarded` is false. For QA screenshots,
+  set that flag in the `user` collection first.
+- The `tenants` collection is keyed by `_id` (the organization id), not `tenantId`. Tenant cleanup
+  must delete it by `_id`; tenant-scoped collections like `stores`/`products` use `tenantId`.

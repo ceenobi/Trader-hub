@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import Modal from "@/components/ui/modal";
 import StatBlock from "@/components/ui/stat-block";
+import StatStrip from "@/components/ui/stat-strip";
 import CustomerForm from "@/features/customers/customer-form";
 import {
   useCustomer,
@@ -118,7 +119,7 @@ export default function CustomerDetail() {
         </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <StatStrip columns={3} label="Customer overview">
         <StatBlock
           hint={`${customer.openInvoices} open ${
             customer.openInvoices === 1 ? "invoice" : "invoices"
@@ -189,7 +190,7 @@ export default function CustomerDetail() {
             )}
           </div>
         </section>
-      </section>
+      </StatStrip>
 
       {editing && (
         <section className="rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
