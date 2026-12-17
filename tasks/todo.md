@@ -599,4 +599,4 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
 - [x] Add a `Client (e2e smoke)` job to `.github/workflows/ci.yml` (Mongo replica
       set, API on 3800, Playwright chromium).
 - [x] Verify locally (5/5 specs pass), clean the seeded tenant, update docs.
-- [ ] Commit and open a PR.
+- [x] Invoice creation through the form added to the smoke; the offline queue only covers recording payments, so invoice creation stays a UI spec.
