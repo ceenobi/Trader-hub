@@ -9,6 +9,7 @@ const baseStore = async (
   tenantId: Types.ObjectId,
   owner: Types.ObjectId,
   name = "Main Shop",
+  isDefault = true,
 ) => {
   const { default: storeModel } = await import("../models/store.model.js");
   return storeModel.create({
@@ -20,7 +21,7 @@ const baseStore = async (
     store: { shop: "shop", location: name, landmark: "Near market" },
     lowStockThreshold: 10,
     leadTimeDays: 7,
-    isDefault: true,
+    isDefault,
   });
 };
 
@@ -214,7 +215,7 @@ test("service coverage: sales velocity, product/location performance, reports an
       const owner = await fixtures.makeUser();
       const tenant = await fixtures.makeTenant({ owner: owner._id });
       const shop = await baseStore(tenant._id, owner._id, "Shop");
-      const warehouse = await baseStore(tenant._id, owner._id, "Warehouse");
+      const warehouse = await baseStore(tenant._id, owner._id, "Warehouse", false);
       const customer = await fixtures.makeCustomer({
         tenantId: tenant._id,
         createdBy: owner._id,

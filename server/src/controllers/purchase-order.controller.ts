@@ -9,6 +9,7 @@ import {
   createPurchaseOrderService,
   getPurchaseOrderService,
   listPurchaseOrdersService,
+  listRestockSuggestionsService,
   orderPurchaseOrderService,
   receivePurchaseOrderService,
   updatePurchaseOrderService,
@@ -28,6 +29,21 @@ export const listPurchaseOrdersController = tryCatchFn(
       success: true,
       message: "Purchase orders retrieved.",
       body: result,
+    });
+  },
+);
+
+export const listRestockSuggestionsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await listRestockSuggestionsService(tenant.id);
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Restock suggestions retrieved.",
+      body: result.suggestions,
     });
   },
 );

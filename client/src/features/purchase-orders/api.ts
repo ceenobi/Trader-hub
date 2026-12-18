@@ -7,6 +7,7 @@ import type {
   PurchaseOrderListResponse,
   PurchaseOrderStatus,
   ReceivePurchaseOrderRequest,
+  RestockSuggestionListResponse,
   UpdatePurchaseOrderRequest,
 } from "@/types";
 
@@ -42,6 +43,18 @@ export const getPurchaseOrdersQuery = (
 
 export const usePurchaseOrders = (params: PurchaseOrderListParams = {}) =>
   useQuery(getPurchaseOrdersQuery(params));
+
+export const getRestockSuggestionsQuery = () =>
+  queryOptions({
+    queryKey: ["purchase-orders", "suggestions"],
+    queryFn: () =>
+      api.get<RestockSuggestionListResponse["body"]>(
+        "/purchase-orders/suggestions",
+      ),
+  });
+
+export const useRestockSuggestions = () =>
+  useQuery(getRestockSuggestionsQuery());
 
 export const getPurchaseOrderQuery = (purchaseOrderId: string) =>
   queryOptions({

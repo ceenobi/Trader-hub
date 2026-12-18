@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPurchaseOrderShareMessage,
   buildReceiptLines,
   nairaToKobo,
+  purchaseOrderPrefillPath,
   purchaseOrderProgressPercent,
   resolvePurchaseUnitCostKobo,
   summarizePurchaseOrderLines,
 } from "./purchase-order";
-import type { ProductListItem } from "@/types";
+import type { ProductListItem, RestockSuggestion } from "@/types";
 
 const product = {
   _id: "p1",
@@ -91,5 +93,75 @@ describe("purchase order helpers", () => {
       success: false,
       message: "That line is already fully received.",
     });
+  });
+
+  it("builds a WhatsApp order message with lines, total and note", () => {
+    const message = buildPurchaseOrderShareMessage({
+      reference: "PO-0004",
+      store: { _id: "s1", location: "Main", shop: "shop" },
+      items: [
+        {
+          productId: "p1",
+          variantKey: null,
+          name: "Rice",
+          sku: null,
+          quantity: 10,
+          receivedQuantity: 0,
+          remainingQuantity: 10,
+          unitCostKobo: 150_000,
+          lineTotalKobo: 1_500_000,
+          binLocation: null,
+        },
+      ],
+      subtotalKobo: 1_500_000,
+      expectedAt: "2026-12-20T12:00:00.000Z",
+      note: "Deliver before Friday",
+    });
+    expect(message).toContain("Purchase order PO-0004");
+    expect(message).toContain("Deliver to: Main");
+    expect(message).toContain("1. Rice — 10 × ₦1,500 = ₦15,000");
+    expect(message).toContain("Total: ₦15,000");
+    expect(message).toContain("Expected: 20 December 2026");
+    expect(message).toContain("Note: Deliver before Friday");
+  });
+
+  it("builds prefill links from restock suggestions", () => {
+    const suggestion: RestockSuggestion = {
+      productId: "64b000000000000000000001",
+      productName: "Beans",
+      sellingUnit: "bag",
+      storeId: "64b000000000000000000002",
+      location: "Main",
+      quantity: 0,
+      threshold: 10,
+      leadTimeDays: 7,
+      daysOfStockLeft: null,
+      perDay: 0,
+      basis: "no_sales",
+      reason: "out_of_stock",
+      incomingQuantity: 0,
+      suggestedQuantity: 20,
+      unitCostKobo: 50_000,
+      lastSupplier: { supplierId: "64b000000000000000000003", name: "Lagos Wholesale" },
+    };
+    const path = purchaseOrderPrefillPath(suggestion);
+    const url = new URL(path, "https://ownashop.test");
+    expect(url.pathname).toBe("/dashboard/purchase-orders/new");
+    expect(url.searchParams.get("productId")).toBe(suggestion.productId);
+    expect(url.searchParams.get("storeId")).toBe(suggestion.storeId);
+    expect(url.searchParams.get("quantity")).toBe("20");
+    expect(url.searchParams.get("supplierId")).toBe(
+      "64b000000000000000000003",
+    );
+    expect(url.searchParams.get("unitCost")).toBe("500");
+
+    const withoutSupplier = purchaseOrderPrefillPath({
+      ...suggestion,
+      unitCostKobo: 0,
+      lastSupplier: undefined,
+    });
+    const bare = new URL(withoutSupplier, "https://ownashop.test");
+    expect(bare.searchParams.has("supplierId")).toBe(false);
+    expect(bare.searchParams.has("unitCost")).toBe(false);
   });
 });

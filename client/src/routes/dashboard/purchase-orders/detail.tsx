@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardList,
   MapPin,
+  MessageCircle,
   PackageCheck,
   Phone,
   XCircle,
@@ -29,12 +30,15 @@ import {
   usePurchaseOrder,
   useReceivePurchaseOrder,
 } from "@/features/purchase-orders/api";
-import { buildReceiptLines } from "@/lib/purchase-order";
+import {
+  buildPurchaseOrderShareMessage,
+  buildReceiptLines,
+} from "@/lib/purchase-order";
 import {
   PURCHASE_ORDER_STATUS_CLASSES,
   PURCHASE_ORDER_STATUS_LABELS,
 } from "@/lib/status";
-import { formatDate, formatKobo } from "@/lib/utils";
+import { formatDate, formatKobo, toWhatsAppNumber } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
 import type { PurchaseOrderDetail } from "@/types";
 
@@ -143,6 +147,9 @@ export default function PurchaseOrderDetailPage() {
   const canReceive =
     order.status === "ordered" || order.status === "partially_received";
   const canCancel = order.status === "draft" || order.status === "ordered";
+  const canMessageSupplier =
+    order.status !== "received" && order.status !== "cancelled";
+  const whatsappUrl = `https://wa.me/${toWhatsAppNumber(order.supplier.phone)}?text=${encodeURIComponent(buildPurchaseOrderShareMessage(order))}`;
 
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
@@ -250,6 +257,19 @@ export default function PurchaseOrderDetailPage() {
             <p className="mt-0.5 truncate text-micro text-ink-500">
               {order.supplier.email}
             </p>
+          )}
+          {canMessageSupplier && (
+            <Button
+              className="mt-3 h-11 w-full rounded-full px-3 text-caption"
+              nativeButton={false}
+              render={
+                <a href={whatsappUrl} rel="noreferrer" target="_blank" />
+              }
+              variant="outline"
+            >
+              <MessageCircle aria-hidden="true" />
+              Send order on WhatsApp
+            </Button>
           )}
         </section>
       </StatStrip>

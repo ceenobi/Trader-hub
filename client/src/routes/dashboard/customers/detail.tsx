@@ -17,21 +17,13 @@ import {
   INVOICE_STATUS_CLASSES,
   INVOICE_STATUS_LABELS,
 } from "@/lib/status";
-import { formatDate, formatKobo } from "@/lib/utils";
+import { formatDate, formatKobo, toWhatsAppNumber } from "@/lib/utils";
 
 const PROFILE_LABELS = {
   retail: "Retail",
   semiWholesale: "Semi-wholesale",
   bulkImporter: "Bulk importer",
 } as const;
-
-// Nigerian numbers are usually written 0803…; WhatsApp needs the 234 form.
-const toWhatsAppNumber = (phone: string): string => {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("234")) return digits;
-  if (digits.startsWith("0")) return `234${digits.slice(1)}`;
-  return digits;
-};
 
 export default function CustomerDetail() {
   const { customerId = "" } = useParams();

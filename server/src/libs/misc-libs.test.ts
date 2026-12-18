@@ -82,7 +82,7 @@ test("next period end prefers a future scheduled payment and otherwise extends t
 });
 
 test("notification types map to exactly one category and filter unknowns", () => {
-  assert.equal(ALL_NOTIFICATION_TYPES.length, 14);
+  assert.equal(ALL_NOTIFICATION_TYPES.length, 15);
   for (const category of NOTIFICATION_CATEGORIES) {
     for (const type of NOTIFICATION_TYPES[category]) {
       assert.equal(categoryForType(type), category);
@@ -92,6 +92,7 @@ test("notification types map to exactly one category and filter unknowns", () =>
   assert.deepEqual(typesForCategories(["team", "unknown", "stock"]), [
     "member_joined",
     "low_stock",
+    "purchase_order_overdue",
   ]);
   assert.deepEqual(typesForCategories([]), []);
 });

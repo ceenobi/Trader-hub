@@ -25,7 +25,7 @@ From `server/src/app.ts`:
 | `/cron-subscriptions` | `routes/cron.routes.ts` | Subscription expiry sweep; mounted before body parsers and session. |
 | `/cron-uploads` | `routes/upload-cron.routes.ts` | Abandoned-image sweep; mounted before body parsers and session. |
 | `/cron-low-stock` | `routes/lowstock-cron.routes.ts` | Low-stock email alerts: threshold, or velocity run-out within the location's lead time; daily dedupe. |
-| `/cron-notifications` | `routes/notification-cron.routes.ts` | Writes inbox history for overdue invoices, overdue in-transit transfers, and weekly low-stock rows (deduplicated). |
+| `/cron-notifications` | `routes/notification-cron.routes.ts` | Writes inbox history for overdue invoices, overdue in-transit transfers, overdue purchase orders, and weekly low-stock rows (deduplicated). |
 | `/v1/auth` | `routes/auth.routes.ts` | Auth and user endpoints. |
 | `/v1/stores` | `routes/store.routes.ts` | Location list/create/edit/delete (stores are locations). |
 | `/v1/products` | `routes/product.routes.ts` | Paginated list/search (incl. archived), create, update, archive/delete/restore. |
@@ -666,9 +666,15 @@ what was ordered, from whom, and receive the goods into a location.
     `quantity`, optional `unitCostKobo`), optional `expectedAt` and `note`. Each line snapshots
     product name, variant SKU, and unit cost (explicit cost, else the variant override, else the
     product cost); totals are computed on the server. A variant product line without `variantKey`
-    is rejected.
+    uses the product's first variant; an unknown `variantKey` returns `400`.
   - `GET /` lists orders (`search` by reference/supplier, `status`, `supplierId`, pagination) with
     ordered/received unit counts.
+  - `GET /suggestions` returns up to 12 product/location restock suggestions, most urgent first
+    (out of stock, then running out before the location's lead time, then at/below the reorder
+    point). Suggested quantity covers the lead time plus 14 days from recent sales velocity, or
+    twice the low-stock threshold when there is not enough sales history; units still expected on
+    open (`ordered` / `partially_received`) purchase orders for that product and location are
+    subtracted. Each row carries the last supplier and unit cost seen on a non-cancelled order.
   - `GET /:purchaseOrderId` returns the order with each line's `remainingQuantity`, current
     `binLocation` at the delivery location, and `progress` (`ordered`, `received`, `percent`).
   - `PATCH /:purchaseOrderId` (owner/manager/staff) edits a `draft` order only; non-draft orders
@@ -688,8 +694,15 @@ what was ordered, from whom, and receive the goods into a location.
     sidebar has a **Buy** group with Suppliers and Purchase orders. The detail page lets owners
     and managers mark ordered or cancel, and any allowed role receive stock (partial quantities
     default to the remaining amount). Receiving invalidates products and location activity.
-  - Not implemented yet: supplier/product ordering emails or WhatsApp messages, carrier/tracking
-    details, and predictive restock suggestions from purchase-order history.
+  - The purchase orders page shows restock suggestions with a "Create purchase order" link that
+    prefills the new-order form (`productId`, `storeId`, `quantity`, and `supplierId`/`unitCost`
+    when known). Open purchase order detail pages have a "Send order on WhatsApp" link with the
+    line items, total, delivery location, expected date, and note.
+  - `runNotificationCron` (`/cron-notifications`) writes one `purchase_order_overdue` inbox row
+    (stock category, dedupe key `purchase_order_overdue:<id>`) for each `ordered` or
+    `partially_received` purchase order past `expectedAt`.
+  - Not implemented yet: automated supplier emails/SMS, carrier/tracking details, and variant-level
+    restock suggestions.
 
 ## Customer module
 

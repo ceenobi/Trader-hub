@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { ArrowLeft, Info, Plus, Trash2, TriangleAlert } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
 import ActionBtn from "@/components/ui/actionBtn";
@@ -30,6 +30,12 @@ const koboToNairaInput = (kobo: number): string =>
 
 export default function NewPurchaseOrder() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const prefillProductId = searchParams.get("productId") ?? "";
+  const prefillStoreId = searchParams.get("storeId") ?? "";
+  const prefillSupplierId = searchParams.get("supplierId") ?? "";
+  const prefillQuantity = searchParams.get("quantity") ?? "";
+  const prefillUnitCost = searchParams.get("unitCost") ?? "";
   const suppliersQuery = useSuppliers({ status: "active", limit: 100 });
   const { storesQuery, defaultStoreId } = useDefaultStoreId();
   const productsQuery = useProducts({ limit: 100 });
@@ -58,10 +64,15 @@ export default function NewPurchaseOrder() {
     resolver: zodResolver(purchaseOrderFormSchema),
     mode: "onChange",
     defaultValues: {
-      supplierId: "",
-      storeId: "",
+      supplierId: prefillSupplierId,
+      storeId: prefillStoreId,
       items: [
-        { productId: "", variantKey: "", quantity: "1", unitCost: "" },
+        {
+          productId: prefillProductId,
+          variantKey: "",
+          quantity: prefillQuantity || "1",
+          unitCost: prefillUnitCost,
+        },
       ],
       expectedDate: "",
       note: "",

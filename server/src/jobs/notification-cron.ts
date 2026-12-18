@@ -1,6 +1,7 @@
 import logger from "../config/logger.js";
 import invoiceModel from "../models/invoice.model.js";
 import productModel from "../models/product.model.js";
+import purchaseOrderModel from "../models/purchase-order.model.js";
 import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel from "../models/store.model.js";
 import { createNotification } from "../services/notification-feed.service.js";
@@ -10,6 +11,7 @@ import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
 type NotificationCronResult = {
   overdueInvoices: number;
   overdueTransfers: number;
+  overduePurchaseOrders: number;
   lowStockProducts: number;
 };
 
@@ -36,6 +38,7 @@ export const runNotificationCron = async (): Promise<NotificationCronResult> => 
   const result: NotificationCronResult = {
     overdueInvoices: 0,
     overdueTransfers: 0,
+    overduePurchaseOrders: 0,
     lowStockProducts: 0,
   };
   const now = new Date();
@@ -82,6 +85,26 @@ export const runNotificationCron = async (): Promise<NotificationCronResult> => 
         dedupeKey: `transfer_overdue:${transfer._id.toString()}`,
       });
       result.overdueTransfers++;
+    }
+
+    const overduePurchaseOrders = await purchaseOrderModel
+      .find({
+        status: { $in: ["ordered", "partially_received"] },
+        expectedAt: { $lt: now },
+      })
+      .select("_id tenantId reference supplierSnapshot expectedAt")
+      .lean();
+
+    for (const order of overduePurchaseOrders) {
+      await createNotification({
+        tenantId: order.tenantId,
+        type: "purchase_order_overdue",
+        title: `Purchase order ${order.reference} is overdue`,
+        message: `${order.supplierSnapshot.name} · the expected delivery date has passed`,
+        href: `/dashboard/purchase-orders/${order._id.toString()}`,
+        dedupeKey: `purchase_order_overdue:${order._id.toString()}`,
+      });
+      result.overduePurchaseOrders++;
     }
 
     const stores = await storeModel

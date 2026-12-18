@@ -642,4 +642,17 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
       (`purchase-order.integration.test.ts`, incl. HTTP role gates), client unit
       (`purchase-order.test.ts`).
 - [x] Docs: `Guide.md` module + data model + client scope, `.agents/memory/decisions.md`.
+- [x] Merged in PR #81 (`06828dc`).
+
+# Restock suggestions, PO overdue alerts, supplier WhatsApp share (2026-12-18)
+
+- [x] Server: `libs/restock.ts` (reason + suggested quantity from velocity, threshold,
+      lead time, and incoming open POs) + unit tests; `GET /v1/purchase-orders/suggestions`
+      returning product/location restock suggestions with last supplier and cost.
+- [x] Server: `purchase_order_overdue` notification type and `runNotificationCron` sweep for
+      ordered/partially received POs past `expectedAt` (deduped per PO); update tests.
+- [x] Client: restock suggestions card on the purchase orders page with prefilled
+      "Create PO" links; new-PO page accepts prefill query params; WhatsApp order message on PO
+      detail.
+- [x] Verification: server typecheck + targeted/full tests, client lint/test/build; docs.
 - [ ] Open and merge PR.

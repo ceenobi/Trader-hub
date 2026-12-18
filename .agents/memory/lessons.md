@@ -494,3 +494,4 @@ hid for months because every test used a fresh user with no membership.
   did not restart on file changes, so the old strict Zod schema rejected the new param with 400.
   Check the running process uptime (`/health`) before debugging the new code.
 - Integration tests that assert dedupe-key uniqueness must `await Model.init()` before inserting: Mongoose builds indexes asynchronously, so on a fresh CI database two inserts can slip past a unique index that has not finished building (seen in `notification-cron.integration.test.ts`).
+- The partial unique index on `Store` (`{ tenantId: 1 }` where `isDefault: true`) means test fixtures creating two stores for one tenant must set `isDefault: false` on the second; `service-coverage.integration.test.ts`'s `baseStore` previously set it on both and failed whenever the index finished building before the fixture ran.
