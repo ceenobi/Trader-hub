@@ -40,6 +40,7 @@ export const AUDIT_ACTIONS = [
   "purchase_order_ordered",
   "purchase_order_received",
   "purchase_order_cancelled",
+  "purchase_order_returned",
   // Money
   "invoice_issued",
   "invoice_voided",
@@ -114,6 +115,7 @@ export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
     "purchase_order_ordered",
     "purchase_order_received",
     "purchase_order_cancelled",
+    "purchase_order_returned",
   ],
   money: [
     "invoice_issued",

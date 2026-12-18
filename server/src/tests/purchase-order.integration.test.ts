@@ -503,6 +503,308 @@ test("variant purchase order lines receive into their own variant row", async (t
   }
 });
 
+test("supplier returns and partial cancellations adjust stock and remaining quantities", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      {
+        cancelPurchaseOrderService,
+        createPurchaseOrderService,
+        getPurchaseOrderService,
+        listRestockSuggestionsService,
+        receivePurchaseOrderService,
+        returnPurchaseOrderService,
+      },
+      { createSupplierService },
+      { createProductService },
+      { adjustStockService },
+      { default: productModel },
+      { default: StockAdjustment },
+      { default: LocationActivity },
+      { default: AuditLog },
+      { default: authUserModel },
+      { default: memberModel },
+      { default: tenantModel },
+      { default: storeModel },
+    ] = await Promise.all([
+      import("../services/purchase-order.service.js"),
+      import("../services/supplier.service.js"),
+      import("../services/product.service.js"),
+      import("../services/stock-adjustment.service.js"),
+      import("../models/product.model.js"),
+      import("../models/stock-adjustment.model.js"),
+      import("../models/location-activity.model.js"),
+      import("../models/audit-log.model.js"),
+      import("../models/auth-user.model.js"),
+      import("../models/member.model.js"),
+      import("../models/tenant.model.js"),
+      import("../models/store.model.js"),
+    ]);
+
+    const tenantId = new Types.ObjectId();
+    const ownerId = new Types.ObjectId();
+    const tenantIdString = tenantId.toString();
+    const ownerIdString = ownerId.toString();
+
+    await tenantModel.collection.insertOne({
+      _id: tenantId,
+      name: "Return Traders",
+      owner: ownerId,
+      isActive: true,
+    });
+    await memberModel.collection.insertOne({
+      organizationId: tenantId,
+      userId: ownerId,
+      role: "owner",
+      status: "active",
+      createdAt: new Date(),
+    });
+    await authUserModel.collection.insertOne({
+      _id: ownerId,
+      name: "Owner",
+      email: "return-owner@example.com",
+    });
+
+    const store = await storeModel.create({
+      tenantId,
+      owner: ownerId,
+      businessName: "Return Traders",
+      category: ["provision"],
+      address: "4 Return Road",
+      store: { shop: "shop", location: "Main", landmark: "Near" },
+      isDefault: true,
+    });
+
+    const rice = await createProductService(
+      tenantIdString,
+      {
+        name: "Rice",
+        category: "foodstuff",
+        sellingUnit: "bag",
+        prices: { retailPriceKobo: 250_000 },
+        priceBreaks: [],
+        costPriceKobo: 150_000,
+        stockByLocation: [
+          { storeId: store._id.toString(), quantity: 2, binLocation: "R1" },
+        ],
+      },
+      true,
+      ownerIdString,
+    );
+    assert.equal(rice.success, true, JSON.stringify(rice));
+    if (!rice.success) return;
+    const productId = rice.product._id.toString();
+
+    const supplier = await createSupplierService(tenantIdString, ownerIdString, {
+      name: "Return Wholesale",
+      phone: "08077778888",
+    });
+    assert.equal(supplier.success, true);
+    if (!supplier.success) return;
+
+    const created = await createPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      {
+        supplierId: supplier.supplier._id,
+        storeId: store._id.toString(),
+        items: [{ productId, quantity: 10 }],
+        status: "ordered",
+      },
+    );
+    assert.equal(created.success, true, JSON.stringify(created));
+    if (!created.success) return;
+    const orderId = created.purchaseOrder._id;
+
+    const received = await receivePurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { items: [{ index: 0, quantity: 4 }] },
+    );
+    assert.equal(received.success, true, JSON.stringify(received));
+    if (!received.success) return;
+    assert.equal(received.purchaseOrder.items[0]?.receivedQuantity, 4);
+
+    // Partial cancellation reduces what is still expected without moving stock.
+    const partiallyCancelled = await cancelPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { items: [{ index: 0, quantity: 3 }], reason: "Supplier shortfall" },
+    );
+    assert.equal(partiallyCancelled.success, true, JSON.stringify(partiallyCancelled));
+    if (!partiallyCancelled.success) return;
+    assert.equal(partiallyCancelled.purchaseOrder.status, "partially_received");
+    assert.equal(partiallyCancelled.purchaseOrder.items[0]?.cancelledQuantity, 3);
+    assert.equal(partiallyCancelled.purchaseOrder.items[0]?.remainingQuantity, 3);
+    assert.equal(partiallyCancelled.purchaseOrder.cancelledAt, undefined);
+
+    const suggestions = await listRestockSuggestionsService(tenantIdString);
+    assert.equal(suggestions.suggestions[0]?.incomingQuantity, 3);
+
+    const closed = await cancelPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { reason: "Supplier could not supply the rest" },
+    );
+    assert.equal(closed.success, true, JSON.stringify(closed));
+    if (!closed.success) return;
+    assert.equal(closed.purchaseOrder.status, "cancelled");
+    assert.equal(closed.purchaseOrder.items[0]?.cancelledQuantity, 6);
+    assert.equal(closed.purchaseOrder.items[0]?.remainingQuantity, 0);
+    assert.ok(closed.purchaseOrder.cancelledAt);
+    assert.equal(
+      closed.purchaseOrder.cancelReason,
+      "Supplier could not supply the rest",
+    );
+
+    const afterCloseSuggestions =
+      await listRestockSuggestionsService(tenantIdString);
+    assert.equal(afterCloseSuggestions.suggestions[0]?.incomingQuantity, 0);
+
+    const cancelAgain = await cancelPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      {},
+    );
+    assert.equal(cancelAgain.success, false);
+    if (!cancelAgain.success) assert.equal(cancelAgain.status, 409);
+
+    // Returning received units removes stock and keeps the order history.
+    const returned = await returnPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { items: [{ index: 0, quantity: 2 }], reason: "Two bags torn" },
+    );
+    assert.equal(returned.success, true, JSON.stringify(returned));
+    if (!returned.success) return;
+    assert.equal(returned.unitsReturned, 2);
+    assert.equal(returned.purchaseOrder.items[0]?.returnedQuantity, 2);
+    assert.equal(returned.purchaseOrder.items[0]?.returnableQuantity, 2);
+
+    let fresh = await productModel.findById(productId).lean();
+    assert.equal(fresh?.quantityInStock, 4);
+
+    const returnAdjustments = await StockAdjustment.find({
+      tenantId,
+      productId: rice.product._id,
+      reason: "supplier_return",
+    }).lean();
+    assert.equal(returnAdjustments.length, 1);
+    assert.equal(returnAdjustments[0]?.delta, -2);
+    assert.equal(returnAdjustments[0]?.previousQuantity, 6);
+    assert.equal(returnAdjustments[0]?.newQuantity, 4);
+
+    const activity = await LocationActivity.findOne({
+      tenantId,
+      type: "supplier_return",
+    }).lean();
+    assert.ok(activity, "return writes a location activity row");
+    assert.match(activity.message, /Returned 2 units to Return Wholesale/);
+
+    const auditRows = await AuditLog.countDocuments({
+      tenantId,
+      action: "purchase_order_returned",
+    });
+    assert.equal(auditRows, 1);
+
+    const overReturn = await returnPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { items: [{ index: 0, quantity: 3 }] },
+    );
+    assert.equal(overReturn.success, false);
+    if (!overReturn.success) {
+      assert.equal(overReturn.status, 400);
+      assert.match(overReturn.message, /Only 2 left to return/);
+    }
+
+    const returnRest = await returnPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { items: [{ index: 0, quantity: 2 }] },
+    );
+    assert.equal(returnRest.success, true, JSON.stringify(returnRest));
+    if (returnRest.success) {
+      assert.equal(returnRest.purchaseOrder.items[0]?.returnableQuantity, 0);
+    }
+
+    const returnNothing = await returnPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      orderId,
+      { items: [{ index: 0, quantity: 1 }] },
+    );
+    assert.equal(returnNothing.success, false);
+    if (!returnNothing.success) assert.equal(returnNothing.status, 409);
+
+    // Current shelf stock is a hard limit even when the order received more.
+    const second = await createPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      {
+        supplierId: supplier.supplier._id,
+        storeId: store._id.toString(),
+        items: [{ productId, quantity: 5 }],
+        status: "ordered",
+      },
+    );
+    assert.equal(second.success, true);
+    if (!second.success) return;
+    const secondReceived = await receivePurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      second.purchaseOrder._id,
+      { items: [{ index: 0, quantity: 5 }] },
+    );
+    assert.equal(secondReceived.success, true);
+
+    const adjusted = await adjustStockService(
+      tenantIdString,
+      ownerIdString,
+      store._id.toString(),
+      { productId, newQuantity: 1, reason: "correction" },
+    );
+    assert.equal(adjusted.success, true, JSON.stringify(adjusted));
+
+    const stockLimited = await returnPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      second.purchaseOrder._id,
+      { items: [{ index: 0, quantity: 2 }] },
+    );
+    assert.equal(stockLimited.success, false);
+    if (!stockLimited.success) {
+      assert.equal(stockLimited.status, 409);
+      assert.match(stockLimited.message, /Only 1 unit of Rice is in stock/);
+    }
+    fresh = await productModel.findById(productId).lean();
+    assert.equal(fresh?.quantityInStock, 1);
+
+    const stockLimitedOrder = await getPurchaseOrderService(
+      tenantIdString,
+      second.purchaseOrder._id,
+    );
+    assert.equal(stockLimitedOrder.success, true);
+    if (stockLimitedOrder.success) {
+      assert.equal(stockLimitedOrder.purchaseOrder.items[0]?.returnedQuantity, 0);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
 test("purchase order HTTP routes validate input and enforce role gates", async (t) => {
   const db = await connectTestDb();
   if (!db) {
@@ -642,9 +944,99 @@ test("purchase order HTTP routes validate input and enforce role gates", async (
       assert.equal(receive.status, 200, receive.text);
       assert.equal(receive.json.body.purchaseOrder.status, "received");
 
+      const staffReturn = await staff.request(
+        `/v1/purchase-orders/${order._id}/return`,
+        {
+          method: "POST",
+          body: { items: [{ index: 0, quantity: 1 }] },
+        },
+      );
+      assert.equal(staffReturn.status, 403);
+
+      const ownerReturn = await owner.request(
+        `/v1/purchase-orders/${order._id}/return`,
+        {
+          method: "POST",
+          body: {
+            items: [{ index: 0, quantity: 1 }],
+            reason: "One bag damaged",
+          },
+        },
+      );
+      assert.equal(ownerReturn.status, 200, ownerReturn.text);
+      assert.equal(
+        ownerReturn.json.body.purchaseOrder.items[0].returnedQuantity,
+        1,
+      );
+      assert.equal(
+        ownerReturn.json.body.purchaseOrder.items[0].returnableQuantity,
+        1,
+      );
+
       const detail = await owner.request(`/v1/purchase-orders/${order._id}`);
       assert.equal(detail.status, 200);
       assert.equal(detail.json.body.purchaseOrder.progress.percent, 100);
+
+      // Partial cancellation keeps the order open until the remainder goes.
+      const partialOrder = await owner.request("/v1/purchase-orders", {
+        method: "POST",
+        body: {
+          supplierId,
+          storeId: store._id.toString(),
+          items: [{ productId: product.product._id.toString(), quantity: 3 }],
+          status: "ordered",
+        },
+      });
+      assert.equal(partialOrder.status, 201, partialOrder.text);
+      const partialOrderId = partialOrder.json.body.purchaseOrder._id as string;
+      const partialReceive = await staff.request(
+        `/v1/purchase-orders/${partialOrderId}/receive`,
+        { method: "POST", body: { items: [{ index: 0, quantity: 1 }] } },
+      );
+      assert.equal(partialReceive.status, 200, partialReceive.text);
+
+      const partialCancel = await owner.request(
+        `/v1/purchase-orders/${partialOrderId}/cancel`,
+        {
+          method: "POST",
+          body: {
+            items: [{ index: 0, quantity: 1 }],
+            reason: "Supplier shortfall",
+          },
+        },
+      );
+      assert.equal(partialCancel.status, 200, partialCancel.text);
+      assert.equal(
+        partialCancel.json.body.purchaseOrder.status,
+        "partially_received",
+      );
+      assert.equal(
+        partialCancel.json.body.purchaseOrder.items[0].remainingQuantity,
+        1,
+      );
+
+      const closeRemainder = await owner.request(
+        `/v1/purchase-orders/${partialOrderId}/cancel`,
+        {
+          method: "POST",
+          body: { items: [{ index: 0, quantity: 1 }], reason: "Out of stock" },
+        },
+      );
+      assert.equal(closeRemainder.status, 200, closeRemainder.text);
+      assert.equal(
+        closeRemainder.json.body.purchaseOrder.status,
+        "cancelled",
+      );
+
+      const returnClosed = await owner.request(
+        `/v1/purchase-orders/${partialOrderId}/return`,
+        { method: "POST", body: { items: [{ index: 0, quantity: 1 }] } },
+      );
+      assert.equal(returnClosed.status, 200, returnClosed.text);
+      assert.equal(
+        returnClosed.json.body.purchaseOrder.items[0].returnableQuantity,
+        0,
+      );
 
       // Open draft order blocks deactivation; cancel it then deactivate.
       const blocked = await owner.request(`/v1/suppliers/${supplierId}`, {

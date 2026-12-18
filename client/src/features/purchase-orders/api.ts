@@ -2,12 +2,14 @@ import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { queryClient } from "@/lib/utils";
 import type {
+  CancelPurchaseOrderRequest,
   CreatePurchaseOrderRequest,
   PurchaseOrderDetailResponse,
   PurchaseOrderListResponse,
   PurchaseOrderStatus,
   ReceivePurchaseOrderRequest,
   RestockSuggestionListResponse,
+  ReturnPurchaseOrderRequest,
   UpdatePurchaseOrderRequest,
 } from "@/types";
 
@@ -142,7 +144,7 @@ export const cancelPurchaseOrder = ({
   data,
 }: {
   purchaseOrderId: string;
-  data: { reason?: string };
+  data: CancelPurchaseOrderRequest;
 }) =>
   api.post<PurchaseOrderDetailResponse["body"]>(
     `/purchase-orders/${encodeURIComponent(purchaseOrderId)}/cancel`,
@@ -153,4 +155,22 @@ export const useCancelPurchaseOrder = () =>
   useMutation({
     mutationFn: cancelPurchaseOrder,
     onSuccess: invalidatePurchaseOrders,
+  });
+
+export const returnPurchaseOrder = ({
+  purchaseOrderId,
+  data,
+}: {
+  purchaseOrderId: string;
+  data: ReturnPurchaseOrderRequest;
+}) =>
+  api.post<PurchaseOrderDetailResponse["body"]>(
+    `/purchase-orders/${encodeURIComponent(purchaseOrderId)}/return`,
+    data,
+  );
+
+export const useReturnPurchaseOrder = () =>
+  useMutation({
+    mutationFn: returnPurchaseOrder,
+    onSuccess: invalidateAfterReceipt,
   });

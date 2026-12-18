@@ -7,6 +7,7 @@ import {
   PackageCheck,
   SlidersHorizontal,
   Star,
+  Undo2,
   type LucideIcon,
 } from "lucide-react";
 import { useLocationActivity } from "./api";
@@ -23,6 +24,7 @@ const ICONS: Partial<Record<LocationActivityType, LucideIcon>> = {
   transfer_out: ArrowRightLeft,
   transfer_in: ArrowDownToLine,
   receipt: PackageCheck,
+  supplier_return: Undo2,
 };
 
 export default function LocationActivityLog({ storeId }: { storeId: string }) {

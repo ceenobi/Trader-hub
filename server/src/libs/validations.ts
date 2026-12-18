@@ -334,29 +334,42 @@ export const updatePurchaseOrderSchema = z
     message: "Provide at least one field to update.",
   });
 
+const purchaseOrderQuantityLineSchema = z.strictObject({
+  index: z
+    .number({ message: "Invalid order line" })
+    .int()
+    .min(0)
+    .max(MAX_PURCHASE_ORDER_LINES - 1),
+  quantity: z
+    .number({ message: "Enter a quantity" })
+    .int({ message: "Quantity must be a whole number" })
+    .min(1, { message: "Quantity must be at least 1" })
+    .max(MAX_PURCHASE_ORDER_QUANTITY),
+});
+
 export const receivePurchaseOrderSchema = z.strictObject({
   items: z
-    .array(
-      z.strictObject({
-        index: z
-          .number({ message: "Invalid order line" })
-          .int()
-          .min(0)
-          .max(MAX_PURCHASE_ORDER_LINES - 1),
-        quantity: z
-          .number({ message: "Enter a quantity" })
-          .int({ message: "Quantity must be a whole number" })
-          .min(1, { message: "Quantity must be at least 1" })
-          .max(MAX_PURCHASE_ORDER_QUANTITY),
-      }),
-    )
+    .array(purchaseOrderQuantityLineSchema)
     .min(1, { message: "Enter at least one quantity received." })
     .max(MAX_PURCHASE_ORDER_LINES),
   note: z.string().trim().max(280).optional(),
 });
 
+export const returnPurchaseOrderSchema = z.strictObject({
+  items: z
+    .array(purchaseOrderQuantityLineSchema)
+    .min(1, { message: "Enter at least one quantity to return." })
+    .max(MAX_PURCHASE_ORDER_LINES),
+  reason: z.string().trim().max(280).optional(),
+});
+
 export const cancelPurchaseOrderSchema = z.strictObject({
   reason: z.string().trim().max(280).optional(),
+  items: z
+    .array(purchaseOrderQuantityLineSchema)
+    .min(1, { message: "Enter at least one quantity to cancel." })
+    .max(MAX_PURCHASE_ORDER_LINES)
+    .optional(),
 });
 
 export const purchaseOrderIdParamSchema = z.strictObject({

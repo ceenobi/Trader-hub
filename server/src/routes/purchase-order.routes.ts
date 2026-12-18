@@ -7,6 +7,7 @@ import {
   listRestockSuggestionsController,
   orderPurchaseOrderController,
   receivePurchaseOrderController,
+  returnPurchaseOrderController,
   updatePurchaseOrderController,
 } from "../controllers/purchase-order.controller.js";
 import {
@@ -15,6 +16,7 @@ import {
   listPurchaseOrdersQuerySchema,
   purchaseOrderIdParamSchema,
   receivePurchaseOrderSchema,
+  returnPurchaseOrderSchema,
   updatePurchaseOrderSchema,
 } from "../libs/validations.js";
 import {
@@ -102,6 +104,18 @@ router.post(
   validateParams(purchaseOrderIdParamSchema),
   validateFormData(receivePurchaseOrderSchema),
   receivePurchaseOrderController,
+);
+
+router.post(
+  "/:purchaseOrderId/return",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner", "manager"),
+  requireActiveSubscription,
+  validateParams(purchaseOrderIdParamSchema),
+  validateFormData(returnPurchaseOrderSchema),
+  returnPurchaseOrderController,
 );
 
 router.post(

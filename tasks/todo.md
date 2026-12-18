@@ -655,7 +655,7 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
       "Create PO" links; new-PO page accepts prefill query params; WhatsApp order message on PO
       detail.
 - [x] Verification: server typecheck + targeted/full tests, client lint/test/build; docs.
-- [ ] Open and merge PR.
+- [x] Open and merge PR #82.
 
 # Subscription cancellation and renewal management (2026-12-18)
 
@@ -683,4 +683,22 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
 - [x] Client: billing page adds "Update card" (primary when past due) that requests the
       link and redirects to Paystack; past-due copy explains the retry and update path.
 - [x] Help FAQ + Guide + memory docs; server/client tests; lint/test/build.
-- [ ] Open and merge PR.
+- [x] Open and merge PR #84 (`35695a3`).
+
+# Supplier returns and partial cancellation (2026-12-18)
+
+- [x] Server: per-line `returnedQuantity` and `cancelledQuantity` on `PurchaseOrder` items;
+      `POST /v1/purchase-orders/:id/return` (owner/manager) decrements the delivery location's
+      sellable stock, writes a `supplier_return` adjustment, logs `supplier_return` location
+      activity, refreshes summaries and bumps `products` cache; rejects returns above received
+      or current stock.
+- [x] Server: extend `POST /v1/purchase-orders/:id/cancel` with optional per-line `items` so
+      ordered / part-received orders can cancel all or part of the unreceived quantity; closing
+      the order sets `cancelled`, partial cancellation keeps it open with reduced remaining.
+      Receiving and restock suggestions respect cancelled quantities.
+- [x] Client: PO detail adds Return to supplier dialog and partial-cancel quantities; line cards
+      show received/returned/cancelled/remaining; API hooks and helpers updated; Help FAQ.
+- [x] Tests: server unit (`planPurchaseOrderReturn`, `planPurchaseOrderCancellation`, receipt
+      with cancelled qty) + integration + HTTP role gates; client unit helpers.
+- [x] Docs: Guide + decisions memory.
+- [ ] Verification: server typecheck + full serial suite, client lint/test/build; open and merge PR.

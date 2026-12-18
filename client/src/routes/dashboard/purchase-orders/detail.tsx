@@ -10,6 +10,7 @@ import {
   MessageCircle,
   PackageCheck,
   Phone,
+  Undo2,
   XCircle,
 } from "lucide-react";
 import { useParams } from "react-router";
@@ -29,10 +30,13 @@ import {
   useOrderPurchaseOrder,
   usePurchaseOrder,
   useReceivePurchaseOrder,
+  useReturnPurchaseOrder,
 } from "@/features/purchase-orders/api";
 import {
+  buildCancellationLines,
   buildPurchaseOrderShareMessage,
   buildReceiptLines,
+  buildReturnLines,
 } from "@/lib/purchase-order";
 import {
   PURCHASE_ORDER_STATUS_CLASSES,
@@ -74,6 +78,7 @@ export default function PurchaseOrderDetailPage() {
   const orderMutation = useOrderPurchaseOrder();
   const receiveMutation = useReceivePurchaseOrder();
   const cancelMutation = useCancelPurchaseOrder();
+  const returnMutation = useReturnPurchaseOrder();
   const sessionQuery = useQuery(getSessionQuery());
   const role = sessionQuery.data?.tenantRole;
   const canManage = role === "owner" || role === "manager";
@@ -83,7 +88,11 @@ export default function PurchaseOrderDetailPage() {
     {},
   );
   const [receiptNote, setReceiptNote] = useState("");
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnInputs, setReturnInputs] = useState<Record<number, string>>({});
+  const [returnReason, setReturnReason] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelInputs, setCancelInputs] = useState<Record<number, string>>({});
   const [cancelReason, setCancelReason] = useState("");
 
   const order = orderQuery.data?.body.purchaseOrder;
@@ -144,9 +153,106 @@ export default function PurchaseOrderDetailPage() {
     );
   };
 
+  const openReturn = () => {
+    setReturnInputs({});
+    setReturnReason("");
+    setReturnOpen(true);
+  };
+
+  const submitReturn = () => {
+    const result = buildReturnLines(order.items, returnInputs);
+    if (!result.success) {
+      toast.error(result.message);
+      return;
+    }
+    returnMutation.mutate(
+      {
+        purchaseOrderId: order._id,
+        data: {
+          items: result.items,
+          ...(returnReason.trim() && { reason: returnReason.trim() }),
+        },
+      },
+      {
+        onSuccess: (response) => {
+          toast.success(response.message);
+          setReturnOpen(false);
+        },
+        onError: (error) => toast.error(error.message),
+      },
+    );
+  };
+
+  const openCancel = (current: PurchaseOrderDetail) => {
+    setCancelReason("");
+    if (
+      current.status === "ordered" ||
+      current.status === "partially_received"
+    ) {
+      const defaults: Record<number, string> = {};
+      current.items.forEach((item, index) => {
+        if (item.remainingQuantity > 0) {
+          defaults[index] = String(item.remainingQuantity);
+        }
+      });
+      setCancelInputs(defaults);
+    } else {
+      setCancelInputs({});
+    }
+    setCancelOpen(true);
+  };
+
+  const submitCancel = () => {
+    if (order.status === "draft") {
+      cancelMutation.mutate(
+        {
+          purchaseOrderId: order._id,
+          data: cancelReason.trim() ? { reason: cancelReason.trim() } : {},
+        },
+        {
+          onSuccess: (response) => {
+            toast.success(response.message);
+            setCancelOpen(false);
+          },
+          onError: (error) => toast.error(error.message),
+        },
+      );
+      return;
+    }
+    const result = buildCancellationLines(order.items, cancelInputs);
+    if (!result.success) {
+      toast.error(result.message);
+      return;
+    }
+    cancelMutation.mutate(
+      {
+        purchaseOrderId: order._id,
+        data: {
+          items: result.items,
+          ...(cancelReason.trim() && { reason: cancelReason.trim() }),
+        },
+      },
+      {
+        onSuccess: (response) => {
+          toast.success(response.message);
+          setCancelOpen(false);
+        },
+        onError: (error) => toast.error(error.message),
+      },
+    );
+  };
+
   const canReceive =
     order.status === "ordered" || order.status === "partially_received";
-  const canCancel = order.status === "draft" || order.status === "ordered";
+  const canCancel =
+    order.status === "draft" ||
+    order.status === "ordered" ||
+    order.status === "partially_received";
+  const canReturn = order.items.some((item) => item.returnableQuantity > 0);
+  const totalReturned = order.items.reduce(
+    (total, item) => total + item.returnedQuantity,
+    0,
+  );
   const canMessageSupplier =
     order.status !== "received" && order.status !== "cancelled";
   const whatsappUrl = `https://wa.me/${toWhatsAppNumber(order.supplier.phone)}?text=${encodeURIComponent(buildPurchaseOrderShareMessage(order))}`;
@@ -204,18 +310,28 @@ export default function PurchaseOrderDetailPage() {
               Receive stock
             </Button>
           )}
+          {canReturn && canManage && (
+            <Button
+              className="h-11 rounded-full"
+              onClick={openReturn}
+              type="button"
+              variant="outline"
+            >
+              <Undo2 aria-hidden="true" />
+              Return to supplier
+            </Button>
+          )}
           {canCancel && canManage && (
             <Button
               className="h-11 rounded-full text-status-out"
-              onClick={() => {
-                setCancelReason("");
-                setCancelOpen(true);
-              }}
+              onClick={() => openCancel(order)}
               type="button"
               variant="outline"
             >
               <XCircle aria-hidden="true" />
-              Cancel order
+              {order.status === "partially_received"
+                ? "Cancel remaining"
+                : "Cancel order"}
             </Button>
           )}
         </div>
@@ -232,7 +348,9 @@ export default function PurchaseOrderDetailPage() {
           value={formatKobo(order.subtotalKobo)}
         />
         <StatBlock
-          hint={`${order.progress.received} of ${order.progress.ordered} units received`}
+          hint={`${order.progress.received} of ${order.progress.ordered} units received${
+            totalReturned > 0 ? ` · ${totalReturned} returned` : ""
+          }`}
           icon={PackageCheck}
           label="Received"
           tone={order.status === "received" ? "healthy" : "low"}
@@ -319,7 +437,7 @@ export default function PurchaseOrderDetailPage() {
                   {formatKobo(item.lineTotalKobo)}
                 </span>
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border-soft pt-3 text-caption">
+              <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border-soft pt-3 text-caption sm:grid-cols-4">
                 <div>
                   <dt className="text-ink-500">Ordered</dt>
                   <dd className="mt-0.5 font-semibold tabular-nums text-mainBlack">
@@ -333,12 +451,28 @@ export default function PurchaseOrderDetailPage() {
                   </dd>
                 </div>
                 <div>
+                  <dt className="text-ink-500">Returned</dt>
+                  <dd className="mt-0.5 font-semibold tabular-nums text-mainBlack">
+                    {item.returnedQuantity}
+                  </dd>
+                </div>
+                <div>
                   <dt className="text-ink-500">Remaining</dt>
                   <dd className="mt-0.5 font-semibold tabular-nums text-mainBlack">
                     {item.remainingQuantity}
                   </dd>
                 </div>
               </dl>
+              {(item.cancelledQuantity > 0 || item.returnableQuantity > 0) && (
+                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-micro text-ink-500">
+                  {item.cancelledQuantity > 0 && (
+                    <span>{item.cancelledQuantity} cancelled</span>
+                  )}
+                  {item.returnableQuantity > 0 && (
+                    <span>{item.returnableQuantity} available to return</span>
+                  )}
+                </p>
+              )}
               <p className="mt-2 text-micro text-ink-500">
                 {formatKobo(item.unitCostKobo)} per unit
               </p>
@@ -517,12 +651,163 @@ export default function PurchaseOrderDetailPage() {
       </Modal>
 
       <Modal
-        description="No stock has moved on this order. Cancelling closes it and it cannot be reopened."
-        isOpen={cancelOpen}
-        setIsOpen={setCancelOpen}
-        title={`Cancel ${order.reference}?`}
+        description="Stock is removed from the delivery location for the quantities you return. Only received units can be returned."
+        isOpen={returnOpen}
+        setIsOpen={setReturnOpen}
+        title={`Return to supplier on ${order.reference}`}
       >
         <div className="space-y-4">
+          <ul className="space-y-3">
+            {order.items.map((item, index) => {
+              const available = item.returnableQuantity;
+              return (
+                <li
+                  className="rounded-xl border border-border-soft p-3"
+                  key={`return-${item.productId}:${item.variantKey ?? "default"}:${index}`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-mainBlack">
+                      {item.name}
+                    </p>
+                    <p className="text-micro text-ink-500">
+                      {item.receivedQuantity} received ·{" "}
+                      {item.returnedQuantity} already returned · {available}{" "}
+                      available
+                    </p>
+                  </div>
+                  {available > 0 ? (
+                    <div className="mt-2">
+                      <Label
+                        className="mb-1 block text-micro"
+                        htmlFor={`return-qty-${index}`}
+                      >
+                        Quantity to return
+                      </Label>
+                      <Input
+                        className="h-11 rounded-xl border-border-soft"
+                        id={`return-qty-${index}`}
+                        inputMode="numeric"
+                        max={available}
+                        min={0}
+                        onChange={(event) =>
+                          setReturnInputs((current) => ({
+                            ...current,
+                            [index]: event.currentTarget.value,
+                          }))
+                        }
+                        type="number"
+                        value={returnInputs[index] ?? ""}
+                      />
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-micro font-medium text-ink-500">
+                      Nothing available to return
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div>
+            <Label className="mb-1.5 block" htmlFor="return-reason">
+              Reason (optional)
+            </Label>
+            <Textarea
+              className="rounded-xl border-border-soft"
+              id="return-reason"
+              onChange={(event) => setReturnReason(event.currentTarget.value)}
+              placeholder="e.g. Damaged or wrong items"
+              value={returnReason}
+            />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button
+              className="h-11 rounded-full"
+              onClick={() => setReturnOpen(false)}
+              type="button"
+              variant="outline"
+            >
+              Close
+            </Button>
+            <ActionBtn
+              className="h-11 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90"
+              loading={returnMutation.isPending}
+              onClick={submitReturn}
+              text={returnMutation.isPending ? "Returning…" : "Return stock"}
+              type="button"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        description={
+          order.status === "draft"
+            ? "No stock has moved on this order. Cancelling closes it and it cannot be reopened."
+            : "No stock is removed. Received units stay in stock; only the quantities still expected are cancelled. Leave a line at zero to keep it open."
+        }
+        isOpen={cancelOpen}
+        setIsOpen={setCancelOpen}
+        title={
+          order.status === "draft"
+            ? `Cancel ${order.reference}?`
+            : `Cancel remaining on ${order.reference}`
+        }
+      >
+        <div className="space-y-4">
+          {order.status !== "draft" && (
+            <ul className="space-y-3">
+              {order.items.map((item, index) => {
+                const remaining = item.remainingQuantity;
+                return (
+                  <li
+                    className="rounded-xl border border-border-soft p-3"
+                    key={`cancel-${item.productId}:${item.variantKey ?? "default"}:${index}`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-mainBlack">
+                        {item.name}
+                      </p>
+                      <p className="text-micro text-ink-500">
+                        {item.receivedQuantity} received ·{" "}
+                        {item.cancelledQuantity} cancelled · {remaining}{" "}
+                        remaining
+                      </p>
+                    </div>
+                    {remaining > 0 ? (
+                      <div className="mt-2">
+                        <Label
+                          className="mb-1 block text-micro"
+                          htmlFor={`cancel-qty-${index}`}
+                        >
+                          Quantity to cancel
+                        </Label>
+                        <Input
+                          className="h-11 rounded-xl border-border-soft"
+                          id={`cancel-qty-${index}`}
+                          inputMode="numeric"
+                          max={remaining}
+                          min={0}
+                          onChange={(event) =>
+                            setCancelInputs((current) => ({
+                              ...current,
+                              [index]: event.currentTarget.value,
+                            }))
+                          }
+                          type="number"
+                          value={cancelInputs[index] ?? ""}
+                        />
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-micro font-medium text-ink-500">
+                        Nothing left to cancel
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div>
             <Label className="mb-1.5 block" htmlFor="cancel-reason">
               Reason (optional)
@@ -547,26 +832,14 @@ export default function PurchaseOrderDetailPage() {
             <Button
               className="h-11 rounded-full bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
               disabled={cancelMutation.isPending}
-              onClick={() =>
-                cancelMutation.mutate(
-                  {
-                    purchaseOrderId: order._id,
-                    data: cancelReason.trim()
-                      ? { reason: cancelReason.trim() }
-                      : {},
-                  },
-                  {
-                    onSuccess: (response) => {
-                      toast.success(response.message);
-                      setCancelOpen(false);
-                    },
-                    onError: (error) => toast.error(error.message),
-                  },
-                )
-              }
+              onClick={submitCancel}
               type="button"
             >
-              {cancelMutation.isPending ? "Cancelling…" : "Cancel order"}
+              {cancelMutation.isPending
+                ? "Cancelling…"
+                : order.status === "draft"
+                  ? "Cancel order"
+                  : "Cancel quantities"}
             </Button>
           </div>
         </div>

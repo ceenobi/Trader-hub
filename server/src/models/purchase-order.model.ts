@@ -11,6 +11,8 @@ export interface PurchaseOrderItem {
   sku?: string;
   quantity: number;
   receivedQuantity: number;
+  returnedQuantity: number;
+  cancelledQuantity: number;
   unitCostKobo: number;
   lineTotalKobo: number;
 }
@@ -51,6 +53,8 @@ const purchaseOrderItemSchema = new Schema<PurchaseOrderItem>(
     sku: { type: String, trim: true, maxlength: 120 },
     quantity: { type: Number, required: true, min: 1 },
     receivedQuantity: { type: Number, default: 0, min: 0, required: true },
+    returnedQuantity: { type: Number, default: 0, min: 0, required: true },
+    cancelledQuantity: { type: Number, default: 0, min: 0, required: true },
     unitCostKobo: { type: Number, required: true, min: 0 },
     lineTotalKobo: { type: Number, required: true, min: 0 },
   },

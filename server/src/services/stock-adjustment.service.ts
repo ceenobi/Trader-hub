@@ -43,7 +43,12 @@ type StocktakeResult =
     }
   | ServiceError;
 
-const REMOVAL_REASONS: StockAdjustmentReason[] = ["damaged", "lost", "expired"];
+const REMOVAL_REASONS: StockAdjustmentReason[] = [
+  "damaged",
+  "lost",
+  "expired",
+  "supplier_return",
+];
 
 const applyCountedQuantity = (
   product: IProduct,

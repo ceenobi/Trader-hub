@@ -11,7 +11,9 @@ import {
 import {
   computePurchaseOrderTotals,
   formatPurchaseOrderReference,
+  planPurchaseOrderCancellation,
   planPurchaseOrderReceipt,
+  planPurchaseOrderReturn,
   purchaseOrderProgress,
 } from "../libs/purchase-order.js";
 import { velocityWindowStart } from "../libs/sales-velocity.js";
@@ -26,6 +28,7 @@ import type {
   createPurchaseOrderSchema,
   listPurchaseOrdersQuerySchema,
   receivePurchaseOrderSchema,
+  returnPurchaseOrderSchema,
   updatePurchaseOrderSchema,
 } from "../libs/validations.js";
 import productModel from "../models/product.model.js";
@@ -52,6 +55,7 @@ import {
 type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>;
 type ReceivePurchaseOrderInput = z.infer<typeof receivePurchaseOrderSchema>;
+type ReturnPurchaseOrderInput = z.infer<typeof returnPurchaseOrderSchema>;
 type CancelPurchaseOrderInput = z.infer<typeof cancelPurchaseOrderSchema>;
 type ListPurchaseOrdersQuery = z.infer<typeof listPurchaseOrdersQuerySchema>;
 
@@ -78,6 +82,9 @@ export type PurchaseOrderDetailItem = {
   sku: string | null;
   quantity: number;
   receivedQuantity: number;
+  returnedQuantity: number;
+  returnableQuantity: number;
+  cancelledQuantity: number;
   remainingQuantity: number;
   unitCostKobo: number;
   lineTotalKobo: number;
@@ -150,14 +157,23 @@ const serializeDetail = async (
     },
     items: order.items.map((item) => {
       const product = productById.get(item.productId.toString());
+      const receivedQuantity = item.receivedQuantity ?? 0;
+      const returnedQuantity = item.returnedQuantity ?? 0;
+      const cancelledQuantity = item.cancelledQuantity ?? 0;
       return {
         productId: item.productId.toString(),
         variantKey: item.variantKey ?? null,
         name: item.name,
         sku: item.sku ?? null,
         quantity: item.quantity,
-        receivedQuantity: item.receivedQuantity,
-        remainingQuantity: Math.max(0, item.quantity - item.receivedQuantity),
+        receivedQuantity,
+        returnedQuantity,
+        returnableQuantity: Math.max(0, receivedQuantity - returnedQuantity),
+        cancelledQuantity,
+        remainingQuantity: Math.max(
+          0,
+          item.quantity - receivedQuantity - cancelledQuantity,
+        ),
         unitCostKobo: item.unitCostKobo,
         lineTotalKobo: item.lineTotalKobo,
         binLocation: product
@@ -240,6 +256,8 @@ const resolvePurchaseOrderLines = async (
       ...(variant?.sku && { sku: variant.sku }),
       quantity: item.quantity,
       receivedQuantity: 0,
+      returnedQuantity: 0,
+      cancelledQuantity: 0,
       unitCostKobo,
       lineTotalKobo: unitCostKobo * item.quantity,
     });
@@ -720,17 +738,40 @@ export const cancelPurchaseOrderService = async (
   if (!order) {
     return { success: false, status: 404, message: "Purchase order not found." };
   }
-  if (order.status !== "draft" && order.status !== "ordered") {
+  if (order.status === "received" || order.status === "cancelled") {
     return {
       success: false,
       status: 409,
-      message: "Only draft or ordered purchase orders can be cancelled.",
+      message: "Only purchase orders with unreceived items can be cancelled.",
+    };
+  }
+  if (input.items && order.status === "draft") {
+    return {
+      success: false,
+      status: 400,
+      message: "Draft purchase orders are cancelled in full.",
     };
   }
 
-  order.status = "cancelled";
-  order.cancelledAt = new Date();
-  if (input.reason) order.cancelReason = input.reason;
+  const plan = planPurchaseOrderCancellation(order.items, input.items);
+  if (!plan.success) {
+    return { success: false, status: 400, message: plan.message };
+  }
+
+  let cancelledUnits = 0;
+  for (const line of plan.lines) {
+    const item = order.items[line.index];
+    item.cancelledQuantity = (item.cancelledQuantity ?? 0) + line.quantity;
+    cancelledUnits += line.quantity;
+  }
+
+  order.markModified("items");
+  order.status = plan.status;
+  const partial = plan.status !== "cancelled";
+  if (!partial) {
+    order.cancelledAt = new Date();
+    if (input.reason) order.cancelReason = input.reason;
+  }
   await order.save();
 
   await recordAudit({
@@ -739,10 +780,209 @@ export const cancelPurchaseOrderService = async (
     action: "purchase_order_cancelled",
     targetType: "purchase_order",
     targetId: order._id.toString(),
-    summary: `Cancelled ${order.reference}`,
+    summary: partial
+      ? `Cancelled ${cancelledUnits} remaining unit${cancelledUnits === 1 ? "" : "s"} on ${order.reference}`
+      : `Cancelled ${order.reference}`,
+    metadata: {
+      status: order.status,
+      cancelledUnits,
+      partial,
+    },
   });
 
   return { success: true, purchaseOrder: await serializeDetail(order) };
+};
+
+export const returnPurchaseOrderService = async (
+  tenantId: string,
+  userId: string,
+  purchaseOrderId: string,
+  input: ReturnPurchaseOrderInput,
+): Promise<
+  | { success: true; purchaseOrder: PurchaseOrderDetail; unitsReturned: number }
+  | ServiceError
+> => {
+  if (!Types.ObjectId.isValid(purchaseOrderId)) {
+    return { success: false, status: 400, message: "Invalid purchase order." };
+  }
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const order = await purchaseOrderModel.findOne({
+    _id: new Types.ObjectId(purchaseOrderId),
+    tenantId: tenantObjectId,
+  });
+  if (!order) {
+    return { success: false, status: 404, message: "Purchase order not found." };
+  }
+  const hasReturnableStock = order.items.some(
+    (item: PurchaseOrderItem) =>
+      (item.receivedQuantity ?? 0) - (item.returnedQuantity ?? 0) > 0,
+  );
+  if (!hasReturnableStock) {
+    return {
+      success: false,
+      status: 409,
+      message: "Only received stock can be returned to the supplier.",
+    };
+  }
+
+  const plan = planPurchaseOrderReturn(order.items, input.items);
+  if (!plan.success) {
+    return { success: false, status: 400, message: plan.message };
+  }
+
+  const productIds = [
+    ...new Set(
+      plan.lines.map((line) => order.items[line.index].productId.toString()),
+    ),
+  ];
+  const products = await productModel.find({
+    _id: { $in: productIds.map((id) => new Types.ObjectId(id)) },
+    tenantId: tenantObjectId,
+  });
+  if (products.length !== productIds.length) {
+    return {
+      success: false,
+      status: 409,
+      message: "One of the products on this order is no longer available.",
+    };
+  }
+  const productById = new Map(
+    products.map((product) => [product._id.toString(), product]),
+  );
+
+  type PlannedReturn = {
+    line: (typeof plan.lines)[number];
+    item: PurchaseOrderItem;
+    stockVariantKey: string | undefined;
+    previousQuantity: number;
+  };
+  const planned: PlannedReturn[] = [];
+  const runningStock = new Map<string, number>();
+
+  // Validate every line against current shelf stock before moving anything so
+  // a user-entered over-return cannot leave a half-applied return behind.
+  for (const line of plan.lines) {
+    const item = order.items[line.index];
+    const product = productById.get(item.productId.toString());
+    if (!product) {
+      return {
+        success: false,
+        status: 409,
+        message: "One of the products on this order is no longer available.",
+      };
+    }
+    const stockVariantKey = resolveStockVariantKey(product, item.variantKey);
+    const stockKey = `${item.productId.toString()}:${stockVariantKey ?? "default"}`;
+    const previousQuantity =
+      runningStock.get(stockKey) ??
+      readStockQuantity(product, order.storeId, stockVariantKey, "new");
+    if (previousQuantity < line.quantity) {
+      const available = Math.max(0, previousQuantity);
+      return {
+        success: false,
+        status: 409,
+        message: `Only ${available} unit${available === 1 ? "" : "s"} of ${item.name} ${available === 1 ? "is" : "are"} in stock at this location, so ${line.quantity} cannot be returned.`,
+      };
+    }
+    runningStock.set(stockKey, previousQuantity - line.quantity);
+    planned.push({
+      line,
+      item,
+      stockVariantKey,
+      previousQuantity,
+    });
+  }
+
+  const adjustments: Array<Record<string, unknown>> = [];
+  const touchedProducts = new Set<string>();
+  let unitsReturned = 0;
+
+  for (const entry of planned) {
+    const { line, item, stockVariantKey, previousQuantity } = entry;
+    const applied = await applyStockDelta(
+      tenantObjectId,
+      item.productId,
+      stockVariantKey,
+      order.storeId,
+      "new",
+      -line.quantity,
+    );
+    if (!applied) {
+      return {
+        success: false,
+        status: 409,
+        message: `Stock could not be removed for ${item.name}.`,
+      };
+    }
+
+    adjustments.push({
+      tenantId: tenantObjectId,
+      storeId: order.storeId,
+      productId: item.productId,
+      reason: "supplier_return",
+      previousQuantity,
+      newQuantity: previousQuantity - line.quantity,
+      delta: -line.quantity,
+      note: input.reason
+        ? `Returned on ${order.reference}: ${input.reason}`
+        : `Returned on ${order.reference}`,
+      adjustedBy: new Types.ObjectId(userId),
+      ...(stockVariantKey &&
+        stockVariantKey !== "default" && { variantKey: stockVariantKey }),
+    });
+    item.returnedQuantity = (item.returnedQuantity ?? 0) + line.quantity;
+    touchedProducts.add(item.productId.toString());
+    unitsReturned += line.quantity;
+  }
+
+  if (adjustments.length > 0) {
+    await StockAdjustment.insertMany(adjustments);
+  }
+  for (const productId of touchedProducts) {
+    await refreshProductSummary(
+      tenantObjectId,
+      new Types.ObjectId(productId),
+    );
+  }
+
+  order.markModified("items");
+  await order.save();
+
+  await logLocationActivity({
+    tenantId,
+    storeId: order.storeId,
+    actorId: userId,
+    type: "supplier_return",
+    message: `Returned ${unitsReturned} unit${unitsReturned === 1 ? "" : "s"} to ${order.supplierSnapshot.name} from ${order.reference}`,
+    metadata: {
+      purchaseOrderId: order._id.toString(),
+      reference: order.reference,
+      lines: planned.length,
+      units: unitsReturned,
+    },
+  });
+
+  await bumpListGeneration("products");
+
+  await recordAudit({
+    tenantId,
+    actorId: userId,
+    action: "purchase_order_returned",
+    targetType: "purchase_order",
+    targetId: order._id.toString(),
+    summary: `Returned ${unitsReturned} unit${unitsReturned === 1 ? "" : "s"} on ${order.reference} to ${order.supplierSnapshot.name}`,
+    metadata: {
+      status: order.status,
+      lines: planned.length,
+      units: unitsReturned,
+    },
+  });
+
+  return {
+    success: true,
+    purchaseOrder: await serializeDetail(order),
+    unitsReturned,
+  };
 };
 
 /**
@@ -805,7 +1045,10 @@ export const listRestockSuggestionsService = async (
     for (const item of order.items) {
       const productId = item.productId.toString();
       if (open) {
-        const remaining = Math.max(0, item.quantity - item.receivedQuantity);
+        const remaining = Math.max(
+          0,
+          item.quantity - item.receivedQuantity - (item.cancelledQuantity ?? 0),
+        );
         if (remaining > 0) {
           const key = `${productId}:${storeId}`;
           incoming.set(key, (incoming.get(key) ?? 0) + remaining);

@@ -20,6 +20,8 @@ export const STOCK_ADJUSTMENT_REASONS = [
   "stocktake",
   // Goods received against a supplier purchase order.
   "restock",
+  // Received goods sent back to the supplier.
+  "supplier_return",
 ] as const;
 export type StockAdjustmentReason = (typeof STOCK_ADJUSTMENT_REASONS)[number];
 

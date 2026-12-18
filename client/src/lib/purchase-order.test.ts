@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCancellationLines,
   buildPurchaseOrderShareMessage,
   buildReceiptLines,
+  buildReturnLines,
   nairaToKobo,
   purchaseOrderPrefillPath,
   purchaseOrderProgressPercent,
@@ -95,6 +97,81 @@ describe("purchase order helpers", () => {
     });
   });
 
+  it("ignores cancelled quantities when validating receipts", () => {
+    expect(
+      buildReceiptLines(
+        [{ quantity: 5, receivedQuantity: 2, cancelledQuantity: 3 }],
+        { 0: "1" },
+      ),
+    ).toEqual({
+      success: false,
+      message: "That line is already fully received.",
+    });
+    expect(
+      buildReceiptLines(
+        [{ quantity: 5, receivedQuantity: 2, cancelledQuantity: 1 }],
+        { 0: "2" },
+      ),
+    ).toEqual({ success: true, items: [{ index: 0, quantity: 2 }] });
+  });
+
+  it("builds return lines capped by received stock", () => {
+    const lines = [
+      { receivedQuantity: 4, returnedQuantity: 1 },
+      { receivedQuantity: 0, returnedQuantity: 0 },
+    ];
+    expect(buildReturnLines(lines, { 0: "2" })).toEqual({
+      success: true,
+      items: [{ index: 0, quantity: 2 }],
+    });
+    expect(buildReturnLines(lines, {})).toEqual({
+      success: false,
+      message: "Enter at least one quantity to return.",
+    });
+    expect(buildReturnLines(lines, { 0: "4" })).toEqual({
+      success: false,
+      message: "Only 3 left to return on that line.",
+    });
+    expect(buildReturnLines(lines, { 1: "1" })).toEqual({
+      success: false,
+      message: "That line has no received stock left to return.",
+    });
+    expect(buildReturnLines(lines, { 0: "0.5" })).toEqual({
+      success: false,
+      message: "Returned quantities must be whole numbers above zero.",
+    });
+  });
+
+  it("builds cancellation lines capped by unreceived stock", () => {
+    const lines = [
+      { quantity: 10, receivedQuantity: 4, cancelledQuantity: 2 },
+      { quantity: 2, receivedQuantity: 0 },
+    ];
+    expect(buildCancellationLines(lines, { 0: "2", 1: "1" })).toEqual({
+      success: true,
+      items: [
+        { index: 0, quantity: 2 },
+        { index: 1, quantity: 1 },
+      ],
+    });
+    expect(buildCancellationLines(lines, {})).toEqual({
+      success: false,
+      message: "Enter at least one quantity to cancel.",
+    });
+    expect(buildCancellationLines(lines, { 0: "5" })).toEqual({
+      success: false,
+      message: "Only 4 left to cancel on that line.",
+    });
+    expect(buildCancellationLines(lines, { 1: "3" })).toEqual({
+      success: false,
+      message: "Only 2 left to cancel on that line.",
+    });
+    expect(buildCancellationLines(lines, { 0: "0" })).toEqual({
+      success: false,
+      message: "Cancelled quantities must be whole numbers above zero.",
+    });
+  });
+
   it("builds a WhatsApp order message with lines, total and note", () => {
     const message = buildPurchaseOrderShareMessage({
       reference: "PO-0004",
@@ -107,6 +184,9 @@ describe("purchase order helpers", () => {
           sku: null,
           quantity: 10,
           receivedQuantity: 0,
+          returnedQuantity: 0,
+          returnableQuantity: 0,
+          cancelledQuantity: 0,
           remainingQuantity: 10,
           unitCostKobo: 150_000,
           lineTotalKobo: 1_500_000,
