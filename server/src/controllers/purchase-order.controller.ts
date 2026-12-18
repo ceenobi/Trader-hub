@@ -12,6 +12,7 @@ import {
   listRestockSuggestionsService,
   orderPurchaseOrderService,
   receivePurchaseOrderService,
+  returnPurchaseOrderService,
   updatePurchaseOrderService,
 } from "../services/purchase-order.service.js";
 
@@ -187,7 +188,34 @@ export const cancelPurchaseOrderController = tryCatchFn(
     }
     return sendSuccessResponse(res, 200, {
       success: true,
-      message: "Purchase order cancelled.",
+      message:
+        result.purchaseOrder.status === "cancelled"
+          ? "Purchase order cancelled."
+          : "Remaining quantities cancelled.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);
+
+export const returnPurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await returnPurchaseOrderService(
+      tenant.id,
+      userId,
+      req.params.purchaseOrderId as string,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: `Returned ${result.unitsReturned} unit${result.unitsReturned === 1 ? "" : "s"}. Stock updated.`,
       body: { purchaseOrder: result.purchaseOrder },
     });
   },

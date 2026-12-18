@@ -54,7 +54,11 @@ export type ReceiptInputResult =
  * actually arrived.
  */
 export const buildReceiptLines = (
-  orderLines: Array<{ quantity: number; receivedQuantity: number }>,
+  orderLines: Array<{
+    quantity: number;
+    receivedQuantity: number;
+    cancelledQuantity?: number;
+  }>,
   inputs: Record<number, string>,
 ): ReceiptInputResult => {
   const items: Array<{ index: number; quantity: number }> = [];
@@ -69,7 +73,8 @@ export const buildReceiptLines = (
       };
     }
     const line = orderLines[index];
-    const remaining = line.quantity - line.receivedQuantity;
+    const remaining =
+      line.quantity - line.receivedQuantity - (line.cancelledQuantity ?? 0);
     if (remaining <= 0) {
       return {
         success: false,
@@ -86,6 +91,96 @@ export const buildReceiptLines = (
   }
   if (items.length === 0) {
     return { success: false, message: "Enter at least one quantity received." };
+  }
+  return { success: true, items };
+};
+
+/**
+ * Turns per-line return inputs into the payload for a supplier return.
+ * Blank inputs are skipped, matching receipts.
+ */
+export const buildReturnLines = (
+  orderLines: Array<{
+    receivedQuantity: number;
+    returnedQuantity?: number;
+  }>,
+  inputs: Record<number, string>,
+): ReceiptInputResult => {
+  const items: Array<{ index: number; quantity: number }> = [];
+  for (let index = 0; index < orderLines.length; index += 1) {
+    const raw = (inputs[index] ?? "").trim();
+    if (!raw) continue;
+    const quantity = Number(raw);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return {
+        success: false,
+        message: "Returned quantities must be whole numbers above zero.",
+      };
+    }
+    const line = orderLines[index];
+    const available = line.receivedQuantity - (line.returnedQuantity ?? 0);
+    if (available <= 0) {
+      return {
+        success: false,
+        message: "That line has no received stock left to return.",
+      };
+    }
+    if (quantity > available) {
+      return {
+        success: false,
+        message: `Only ${available} left to return on that line.`,
+      };
+    }
+    items.push({ index, quantity });
+  }
+  if (items.length === 0) {
+    return { success: false, message: "Enter at least one quantity to return." };
+  }
+  return { success: true, items };
+};
+
+/**
+ * Turns per-line cancel inputs into the payload for cancelling unreceived
+ * quantities. Blank inputs are skipped so a trader can cancel only some lines.
+ */
+export const buildCancellationLines = (
+  orderLines: Array<{
+    quantity: number;
+    receivedQuantity: number;
+    cancelledQuantity?: number;
+  }>,
+  inputs: Record<number, string>,
+): ReceiptInputResult => {
+  const items: Array<{ index: number; quantity: number }> = [];
+  for (let index = 0; index < orderLines.length; index += 1) {
+    const raw = (inputs[index] ?? "").trim();
+    if (!raw) continue;
+    const quantity = Number(raw);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return {
+        success: false,
+        message: "Cancelled quantities must be whole numbers above zero.",
+      };
+    }
+    const line = orderLines[index];
+    const remaining =
+      line.quantity - line.receivedQuantity - (line.cancelledQuantity ?? 0);
+    if (remaining <= 0) {
+      return {
+        success: false,
+        message: "That line has nothing left to cancel.",
+      };
+    }
+    if (quantity > remaining) {
+      return {
+        success: false,
+        message: `Only ${remaining} left to cancel on that line.`,
+      };
+    }
+    items.push({ index, quantity });
+  }
+  if (items.length === 0) {
+    return { success: false, message: "Enter at least one quantity to cancel." };
   }
   return { success: true, items };
 };

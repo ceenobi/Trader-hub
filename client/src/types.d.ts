@@ -626,7 +626,8 @@ export type StockAdjustmentReason =
   | "expired"
   | "correction"
   | "stocktake"
-  | "restock";
+  | "restock"
+  | "supplier_return";
 
 export type AdjustStockRequest = {
   productId: string;
@@ -665,7 +666,8 @@ export type LocationActivityType =
   | "location_update"
   | "transfer_out"
   | "transfer_in"
-  | "receipt";
+  | "receipt"
+  | "supplier_return";
 
 export type LocationActivity = {
   _id: string;
@@ -808,6 +810,9 @@ export type PurchaseOrderDetailItem = {
   sku: string | null;
   quantity: number;
   receivedQuantity: number;
+  returnedQuantity: number;
+  returnableQuantity: number;
+  cancelledQuantity: number;
   remainingQuantity: number;
   unitCostKobo: number;
   lineTotalKobo: number;
@@ -868,6 +873,16 @@ export type UpdatePurchaseOrderRequest = Partial<CreatePurchaseOrderRequest>;
 export type ReceivePurchaseOrderRequest = {
   items: Array<{ index: number; quantity: number }>;
   note?: string;
+};
+
+export type ReturnPurchaseOrderRequest = {
+  items: Array<{ index: number; quantity: number }>;
+  reason?: string;
+};
+
+export type CancelPurchaseOrderRequest = {
+  reason?: string;
+  items?: Array<{ index: number; quantity: number }>;
 };
 
 export type RestockReason =

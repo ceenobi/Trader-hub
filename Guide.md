@@ -675,25 +675,42 @@ what was ordered, from whom, and receive the goods into a location.
     twice the low-stock threshold when there is not enough sales history; units still expected on
     open (`ordered` / `partially_received`) purchase orders for that product and location are
     subtracted. Each row carries the last supplier and unit cost seen on a non-cancelled order.
-  - `GET /:purchaseOrderId` returns the order with each line's `remainingQuantity`, current
-    `binLocation` at the delivery location, and `progress` (`ordered`, `received`, `percent`).
+  - `GET /:purchaseOrderId` returns the order with each line's `receivedQuantity`,
+    `returnedQuantity`, `returnableQuantity`, `cancelledQuantity`, and `remainingQuantity`
+    (`quantity - received - cancelled`), current `binLocation` at the delivery location, and
+    `progress` (`ordered`, `received`, `percent`).
   - `PATCH /:purchaseOrderId` (owner/manager/staff) edits a `draft` order only; non-draft orders
     return `409`.
   - `POST /:purchaseOrderId/order` (owner/manager) marks a draft as ordered.
   - `POST /:purchaseOrderId/receive` (owner/manager/staff) records received quantities as
     `{ items: [{ index, quantity }], note? }`, where `index` is the order line index. It allows
-    partial receipts, rejects over-receiving or fully received lines, adds the units to the
-    delivery location's `new` stock row (variant rows for variant products), writes a
-    `StockAdjustment` with reason `restock`, logs a location activity of type `receipt`, rebuilds
-    product summaries, and bumps the `products` cache generation. Status becomes
+    partial receipts, rejects over-receiving, cancelled quantities, or fully received lines, adds
+    the units to the delivery location's `new` stock row (variant rows for variant products),
+    writes a `StockAdjustment` with reason `restock`, logs a location activity of type `receipt`,
+    rebuilds product summaries, and bumps the `products` cache generation. Status becomes
     `partially_received` or `received`.
-  - `POST /:purchaseOrderId/cancel` (owner/manager) cancels a `draft` or `ordered` order with an
-    optional `reason`; orders with received stock cannot be cancelled.
+  - `POST /:purchaseOrderId/return` (owner/manager) returns received units to the supplier as
+    `{ items: [{ index, quantity }], reason? }`. Returns are capped by received-but-not-yet-returned
+    units and by current sellable stock at the delivery location (checked across all lines before
+    anything moves, so a return is all-or-nothing). It decrements the delivery location's `new`
+    stock (variant rows for variant products), writes a `StockAdjustment` with reason
+    `supplier_return`, logs a `supplier_return` location activity, rebuilds product summaries,
+    bumps the `products` cache generation, and records `purchase_order_returned` in the audit log.
+    The order status is unchanged (received stock can still be returned after cancellation).
+  - `POST /:purchaseOrderId/cancel` (owner/manager) accepts an optional `reason` and optional
+    `items: [{ index, quantity }]`. Without `items` it cancels every remaining (unreceived) unit
+    and closes the order as `cancelled`; with `items` it cancels only those quantities, keeping
+    the order `ordered`/`partially_received` while anything is still expected and moving to
+    `cancelled` once nothing remains. Drafts are cancelled in full (passing `items` returns
+    `400`). Received stock is never touched; fully received orders return `409`.
   - Client pages: `/dashboard/suppliers`, `/dashboard/purchase-orders`,
     `/dashboard/purchase-orders/new`, and `/dashboard/purchase-orders/:purchaseOrderId`. The
     sidebar has a **Buy** group with Suppliers and Purchase orders. The detail page lets owners
-    and managers mark ordered or cancel, and any allowed role receive stock (partial quantities
-    default to the remaining amount). Receiving invalidates products and location activity.
+    and managers mark ordered, cancel the remaining quantities (defaulting to the full remainder),
+    and return received stock to the supplier, and any allowed role receive stock (partial
+    quantities default to the remaining amount). Each line shows ordered, received, returned, and
+    remaining units plus cancelled/returnable counts. Receiving and returning invalidate products
+    and location activity.
   - The purchase orders page shows restock suggestions with a "Create purchase order" link that
     prefills the new-order form (`productId`, `storeId`, `quantity`, and `supplierId`/`unitCost`
     when known). Open purchase order detail pages have a "Send order on WhatsApp" link with the
@@ -1186,7 +1203,7 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `Product` | tenantId, legacy storeId (indexed), name, category, sellingUnit, profile `prices` (integer kobo), global `priceBreaks`, `stockByLocation[]` (`condition: new|damaged`, optional `binLocation` shelf/bin code), `reorderPoints[]` (`storeId`, `value`), legacy unitPriceKobo/quantityInStock summaries plus damagedQuantity, currency (`NGN`), images[] (`{ url, publicId, position, srcSet?, thumbnailUrl? }`, max 5), variantAxes[], variants[]. |
 | `Customer` | tenantId, name, phone, email?, notes?, priceProfile (`retail`/`semiWholesale`/`bulkImporter`), creditLimitKobo?, creditBalanceKobo, isActive (soft delete), createdBy. |
 | `Supplier` | tenantId, name, phone, email?, address?, notes?, isActive (soft deactivate), createdBy; duplicate active phone per tenant returns 409. |
-| `PurchaseOrder` | tenantId, reference (unique per tenant, `PO-0001`), supplierId + supplierSnapshot `{ name, phone, email? }`, storeId, status (`draft`/`ordered`/`partially_received`/`received`/`cancelled`), items[] (`productId`, `variantKey?`, `name`, `sku?`, `quantity`, `receivedQuantity`, `unitCostKobo`, `lineTotalKobo`), subtotalKobo, note?, expectedAt?, orderedAt?, receivedAt?, cancelledAt?, cancelReason?, createdBy. |
+| `PurchaseOrder` | tenantId, reference (unique per tenant, `PO-0001`), supplierId + supplierSnapshot `{ name, phone, email? }`, storeId, status (`draft`/`ordered`/`partially_received`/`received`/`cancelled`), items[] (`productId`, `variantKey?`, `name`, `sku?`, `quantity`, `receivedQuantity`, `returnedQuantity`, `cancelledQuantity`, `unitCostKobo`, `lineTotalKobo`), subtotalKobo, note?, expectedAt?, orderedAt?, receivedAt?, cancelledAt?, cancelReason?, createdBy. |
 | `Invoice` | tenantId, customerId?, customerSnapshot, storeId, number (tenant sequence), tokenHash + tokenVersion (links are derived, only the hash is stored), items[] with catalogue and agreed prices, subtotal/carriedBalance/discount/total/amountPaid/balance kobo, status (`draft`/`sent`/`partial`/`paid`/`void`), stockAppliedAt, dueDate?, note?, priceOverriddenBy?, createdBy, sentAt/paidAt, events[] (`sent`/`payment`/`paid`/`void`/`link_rotated` with message, amount, actor, date). |
 | `Payment` | tenantId, invoiceId, customerId?, provider (`paystack`/`cash`/`manual`), reference (unique), amountKobo, status (`pending`/`succeeded`/`failed`), channel, paidAt?, recordedBy?. |
 | `Notification` | tenantId, type, audience (`all`/`owner`), title, message?, href?, dedupeKey? (partial unique), readBy[], dismissedBy[], createdAt; 90-day retention. |

@@ -734,6 +734,19 @@ See `.agents/memory/index.md` for the format and rules.
   `disableSubscription`) before changing local state; provider failure returns `502` with no
   local change. Checkout is only offered in the UI when the server accepts it (none, expired,
   or trialing); mid-period plan changes and self-service card updates remain deferred.
+- **Supplier returns and partial cancellation:** PO lines carry `returnedQuantity` and
+  `cancelledQuantity` (default 0). `POST /v1/purchase-orders/:id/return` (owner/manager) is
+  line-index based, capped by received-but-not-returned units and by current sellable stock at the
+  delivery location (validated across all lines before any write), decrements `new` stock
+  (variant-aware), writes `StockAdjustment` reason `supplier_return`, logs location activity type
+  `supplier_return`, refreshes product summaries, bumps `products` cache, and audits
+  `purchase_order_returned`; order status is unchanged. `POST /:id/cancel` now accepts optional
+  `items`: omitted cancels all remaining (unreceived) quantity and closes the order; provided
+  cancels only those quantities, keeping `ordered`/`partially_received` until nothing remains.
+  Drafts cancel in full only; fully received orders still return 409. Receiving, remaining
+  quantities, and restock suggestions subtract cancelled quantities. Client detail page adds a
+  Return to supplier dialog, a partial "Cancel remaining" dialog (defaults to full remainder), and
+  line cards showing ordered/received/returned/remaining plus cancelled/returnable counts.
 - **Purchase orders (deferred):** automated supplier messaging (email/SMS), carrier/tracking, and
   variant-level restock suggestions are not implemented.
 - **Past-due card update link:** `GET /v1/subscriptions/current` exposes `canUpdateCard`

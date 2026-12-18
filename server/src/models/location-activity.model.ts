@@ -11,6 +11,7 @@ export const LOCATION_ACTIVITY_TYPES = [
   "transfer_out",
   "transfer_in",
   "receipt",
+  "supplier_return",
 ] as const;
 export type LocationActivityType = (typeof LOCATION_ACTIVITY_TYPES)[number];
 

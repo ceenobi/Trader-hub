@@ -174,6 +174,12 @@ const topics: HelpTopic[] = [
         answer:
           "Stock leaves a location once, when an invoice is issued, not when the customer pays. Voiding the invoice puts it back.",
       },
+      {
+        question: "What if I return goods to a supplier or the supplier cannot fill the rest of an order?",
+        answer:
+          "On a purchase order, Return to supplier takes received units out of stock at the delivery location and records the reason. Cancel remaining cancels only what has not arrived yet, leaving received stock alone; cancel the whole remainder to close the order.",
+        links: [{ label: "Open purchase orders", to: "/dashboard/purchase-orders" }],
+      },
     ],
   },
   {
