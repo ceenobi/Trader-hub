@@ -37,7 +37,7 @@ From `server/src/app.ts`:
 | `/pay` | `routes/public-invoice.routes.ts` | Public no-login invoice page and checkout start. |
 | `/workflows` | `workflows/routes.ts` | Upstash Workflow endpoints (QStash). Returns `503` when not configured. |
 | `/v1/upload` | `routes/upload.routes.ts` | Cloudinary upload/delete; session, verified email, and tenant required. |
-| `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status. |
+| `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel and resume renewal. |
 | `/v1/tenant` | `routes/tenant.routes.ts` | Business summary, members, and invitations. |
 | `/v1/invites` | `routes/invite.routes.ts` | Public invitation lookup and acceptance. |
 | `/webhooks/paystack` | controller directly | Raw body is captured for signature verification. |
@@ -913,10 +913,12 @@ Upgrading later through checkout activates the paid subscription while keeping t
 dates as history. Abandoning a checkout started during a trial does not cancel the trial.
 
 `GET /v1/subscriptions/current` returns
-`{ status, planId?, trialStartedAt?, trialEndsAt?, currentPeriodEnd?, willRenew }` for the
-tenant, where `status` can be `none`, `pending`, `trialing`, `active`, `past_due`,
+`{ status, planId?, trialStartedAt?, trialEndsAt?, currentPeriodEnd?, willRenew, cancelledAt? }`
+for the tenant, where `status` can be `none`, `pending`, `trialing`, `active`, `past_due`,
 `non_renewing`, or `expired`. A trial past its end date is lazily marked `expired` on read.
-Expiry is currently a **soft prompt only** — writes are not blocked.
+Expiry is currently a **soft prompt only** — writes are not blocked. `cancelledAt` is set when the
+owner cancels a trial or paid renewal (or Paystack reports the subscription disabled) and cleared
+when a payment activates a plan or a renewal is resumed.
 
 ### GET `/v1/subscriptions/payments`
 
@@ -928,7 +930,19 @@ Returns up to 50 subscription payments for the business (plan, reference, amount
 
 **Middleware:** session → verified email → tenant → owner
 
-Stops the renewal. For a paid Paystack subscription it disables the provider subscription first; if the provider call fails nothing changes locally and it returns `502`, so a cancel is never promised while Paystack could still charge. On success `willRenew` becomes false and the status becomes `non_renewing` (or `expired` if the paid period already ended). Access continues until `currentPeriodEnd`. Trials only stop their reminder workflow and run to their end date. No refund is issued. Choosing a plan again is how a business resumes.
+Stops the renewal. For a paid Paystack subscription it disables the provider subscription first; if the provider call fails nothing changes locally and it returns `502`, so a cancel is never promised while Paystack could still charge. On success `willRenew` becomes false, `cancelledAt` is set, and the status becomes `non_renewing` (or `expired` if the paid period already ended). Access continues until `currentPeriodEnd`. Trials stop their reminder workflow, record `cancelledAt`, and run to their end date; trial reminder/closure logic also skips subscriptions with `cancelledAt`. Cancelling twice is an idempotent success. No refund is issued. A paid cancellation can be undone with `/resume` before the period ends; after it ends, choosing a plan is how a business continues.
+
+### POST `/v1/subscriptions/resume`
+
+**Middleware:** session → verified email → tenant → owner
+
+Undoes a paid cancellation while `currentPeriodEnd` is still in the future. It re-enables the
+provider subscription through Paystack (`enableSubscription`, which reads the subscription's
+email token the same way `disableSubscription` does) before changing local state. If Paystack
+fails nothing changes locally and it returns `502`. On success the status returns to `active`,
+`willRenew` becomes true, `cancelledAt` is cleared, and the response is `{ accessUntil }`. It
+returns `400` for trials, already-active subscriptions, and ended periods (an ended period is
+marked `expired`), and `404` when there is no subscription.
 
 ### POST `/v1/subscriptions/checkout`
 
@@ -999,7 +1013,7 @@ Handled events:
 | `invoice.update` (status `success`/`paid`) | `payment.succeeded` | Same as above, using the nested transaction data. |
 | `subscription.create` | `subscription.created` | Attach provider subscription/customer codes and possibly extend the paid period. |
 | `invoice.payment_failed` | `subscription.payment_failed` | Mark an active/past-due subscription `past_due`. |
-| `subscription.not_renew` | `subscription.non_renewing` | Set `willRenew = false`; keep `non_renewing` while the paid period remains, else `expired`. |
+| `subscription.not_renew` | `subscription.non_renewing` | Set `willRenew = false` and `cancelledAt`; keep `non_renewing` while the paid period remains, else `expired`. |
 | `subscription.disable` | `subscription.disabled` | Same as non-renewing. |
 
 Payment activation:
@@ -1157,7 +1171,7 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `Payment` | tenantId, invoiceId, customerId?, provider (`paystack`/`cash`/`manual`), reference (unique), amountKobo, status (`pending`/`succeeded`/`failed`), channel, paidAt?, recordedBy?. |
 | `Notification` | tenantId, type, audience (`all`/`owner`), title, message?, href?, dedupeKey? (partial unique), readBy[], dismissedBy[], createdAt; 90-day retention. |
 | `NotificationPreference` | userId (unique), mutedCategories[]; collection `notification_preferences`. |
-| `Subscription` | unique tenant, provider, planId, status (`pending`/`trialing`/`active`/`past_due`/`non_renewing`/`expired`), provider codes, currentPeriodEnd, trialStartedAt/trialEndsAt, willRenew, lastPaymentReference. |
+| `Subscription` | unique tenant, provider, planId, status (`pending`/`trialing`/`active`/`past_due`/`non_renewing`/`expired`), provider codes, currentPeriodEnd, trialStartedAt/trialEndsAt, willRenew, cancelledAt, lastPaymentReference. |
 | `SubscriptionPayment` | tenant, optional user (payer), planId, provider, unique reference, amount, currency, status, authorizationUrl, initializationAttemptAt/verificationAttemptAt, paidAt, periodEnd; one pending payment per tenant. |
 | `EmailQueue` | to, subject, html, priority, status, retryCount/maxRetries, error fields, nextRetryAt, timestamps; stored in the `email_queue` collection. |
 | `StockAdjustment` | tenantId, storeId, productId, variantKey?, reason (`damaged`/`lost`/`expired`/`correction`/`stocktake`/`restock`), previousQuantity, newQuantity, delta, note?, adjustedBy, createdAt; stored in `stock_adjustments`. |
@@ -1305,7 +1319,11 @@ Onboarding:
    then links to `/dashboard` or `/`.
 7. The dashboard shows a soft subscription banner: trialing → trial end date and "Choose a
    plan"; expired/past due → "Manage plan"; none/pending → "Start your free trial" prompt.
-   It does not block feature writes.
+   It does not block feature writes. Settings → Billing shows plan status, cancel/resume
+   controls for owners (trials say "Cancel trial" and cancelled trials show a "Trial cancelled"
+   state), and a refund-terms link. Checkout is only offered for no plan, expired plans, or a
+   trial; mid-period plan changes are not supported, so active subscribers are told to cancel
+   renewal and choose a new plan after the period ends.
 
 Team management:
 
@@ -1369,5 +1387,6 @@ These are current implementation facts, not planned features:
 - Automated WhatsApp/SMS messages (the client opens a pre-filled WhatsApp message; receipts are
   emailed when the customer has an email).
 - Offline sale capture and later synchronization.
-- Subscription cancellation/management UI and paid-access enforcement outside product/transfer
-  writes.
+- Paid-access enforcement outside product/transfer writes.
+- Mid-period plan changes (owners cancel renewal and choose a new plan after the current period
+  ends) and self-service card updates on past-due subscriptions.

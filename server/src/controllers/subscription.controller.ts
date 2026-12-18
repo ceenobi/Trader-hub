@@ -17,6 +17,7 @@ import {
   processProviderPaymentEvent,
   startTenantTrial,
   cancelTenantSubscriptionService,
+  resumeTenantSubscriptionService,
   listSubscriptionPaymentsService,
   SubscriptionServiceError,
 } from "../services/subscription.service.js";
@@ -206,6 +207,25 @@ export const cancelSubscriptionController = tryCatchFn(
     }
 
     const result = await cancelTenantSubscriptionService(tenant.id);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: { accessUntil: result.accessUntil },
+    });
+  },
+);
+
+export const resumeSubscriptionController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await resumeTenantSubscriptionService(tenant.id);
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }

@@ -656,3 +656,16 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
       detail.
 - [x] Verification: server typecheck + targeted/full tests, client lint/test/build; docs.
 - [ ] Open and merge PR.
+
+# Subscription cancellation and renewal management (2026-12-18)
+
+- [x] Server: `cancelledAt` on `Subscription` (set on trial/paid cancel and provider
+      non-renewing webhooks, cleared on successful payment or new trial; returned by
+      `GET /v1/subscriptions/current`); trial reminder/closure logic skips cancelled trials.
+- [x] Server: `POST /v1/subscriptions/resume` (owner) re-enables the Paystack subscription
+      via `enableSubscription` and restores `active` / `willRenew: true`; `502` with no local
+      change when Paystack fails. Integration + workflow-logic tests.
+- [x] Client: billing page distinguishes cancelled trials, uses accurate trial vs paid
+      cancel copy (refund terms link), adds "Resume renewal" for `non_renewing`, and only
+      offers plan checkout when the server allows it (none/expired/trialing).
+- [ ] Verification: full server suite, client lint/tests/build, PR.

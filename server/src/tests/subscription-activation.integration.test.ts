@@ -340,3 +340,231 @@ test("a subscription event for another tenant never touches this tenant's rows",
     await db.close();
   }
 });
+
+test("subscription cancellation stops renewal, records cancellation, and can be resumed", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      {
+        getTenantSubscription,
+        cancelTenantSubscriptionService,
+        resumeTenantSubscriptionService,
+      },
+      { paystackProvider },
+      { default: subscriptionModel },
+      fixtures,
+    ] = await Promise.all([
+      import("../services/subscription.service.js"),
+      import("../services/paystack.provider.js"),
+      import("../models/subscription.model.js"),
+      import("./fixtures.js"),
+    ]);
+
+    const owner = await fixtures.makeUser();
+    const tenant = await fixtures.makeTenant({ owner: owner._id });
+    const periodEnd = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    await subscriptionModel.create({
+      tenant: tenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "active",
+      providerSubscriptionCode: "SUB-CANCEL-1",
+      currentPeriodEnd: periodEnd,
+      willRenew: true,
+    });
+
+    const originalDisable = paystackProvider.disableSubscription;
+    const originalEnable = paystackProvider.enableSubscription;
+    const calls: string[] = [];
+    try {
+      // A provider failure must leave the local subscription untouched.
+      paystackProvider.disableSubscription = async (code) => {
+        calls.push(`disable:${code}`);
+        throw new Error("paystack unavailable");
+      };
+      const failedCancel = await cancelTenantSubscriptionService(
+        tenant._id.toString(),
+      );
+      assert.equal(failedCancel.success, false);
+      if (!failedCancel.success) assert.equal(failedCancel.status, 502);
+      let row = await subscriptionModel
+        .findOne({ tenant: tenant._id })
+        .lean();
+      assert.equal(row?.status, "active");
+      assert.equal(row?.willRenew, true);
+      assert.equal(row?.cancelledAt, undefined);
+
+      paystackProvider.disableSubscription = async (code) => {
+        calls.push(`disable:${code}`);
+      };
+      const cancelled = await cancelTenantSubscriptionService(
+        tenant._id.toString(),
+      );
+      assert.equal(cancelled.success, true);
+      if (cancelled.success) {
+        assert.equal(cancelled.accessUntil?.toISOString(), periodEnd.toISOString());
+      }
+      row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+      assert.equal(row?.status, "non_renewing");
+      assert.equal(row?.willRenew, false);
+      assert.ok(row?.cancelledAt);
+      const current = await getTenantSubscription(tenant._id.toString());
+      assert.ok(current.cancelledAt);
+
+      // Cancelling twice is a no-op and makes no extra provider call.
+      const alreadyCancelled = await cancelTenantSubscriptionService(
+        tenant._id.toString(),
+      );
+      assert.equal(alreadyCancelled.success, true);
+      if (alreadyCancelled.success) {
+        assert.equal(alreadyCancelled.message, "Renewal is already stopped.");
+      }
+      assert.deepEqual(calls, [
+        "disable:SUB-CANCEL-1",
+        "disable:SUB-CANCEL-1",
+      ]);
+
+      // Resume is refused when Paystack cannot re-enable the subscription.
+      paystackProvider.enableSubscription = async () => {
+        throw new Error("paystack unavailable");
+      };
+      const failedResume = await resumeTenantSubscriptionService(
+        tenant._id.toString(),
+      );
+      assert.equal(failedResume.success, false);
+      if (!failedResume.success) assert.equal(failedResume.status, 502);
+      row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+      assert.equal(row?.status, "non_renewing");
+      assert.equal(row?.willRenew, false);
+
+      paystackProvider.enableSubscription = async (code) => {
+        calls.push(`enable:${code}`);
+      };
+      const resumed = await resumeTenantSubscriptionService(
+        tenant._id.toString(),
+      );
+      assert.equal(resumed.success, true);
+      row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+      assert.equal(row?.status, "active");
+      assert.equal(row?.willRenew, true);
+      assert.equal(row?.cancelledAt, undefined);
+      assert.equal(calls.at(-1), "enable:SUB-CANCEL-1");
+
+      const resumeActive = await resumeTenantSubscriptionService(
+        tenant._id.toString(),
+      );
+      assert.equal(resumeActive.success, false);
+      if (!resumeActive.success) assert.equal(resumeActive.status, 400);
+    } finally {
+      paystackProvider.disableSubscription = originalDisable;
+      paystackProvider.enableSubscription = originalEnable;
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+test("cancelling a trial records cancelledAt, and paying afterwards clears it", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      {
+        getTenantSubscription,
+        cancelTenantSubscriptionService,
+        resumeTenantSubscriptionService,
+        processProviderPaymentEvent,
+      },
+      { paystackProvider },
+      { default: subscriptionModel },
+      { default: subscriptionPaymentModel },
+      fixtures,
+    ] = await Promise.all([
+      import("../services/subscription.service.js"),
+      import("../services/paystack.provider.js"),
+      import("../models/subscription.model.js"),
+      import("../models/subscription-payment.model.js"),
+      import("./fixtures.js"),
+    ]);
+
+    const owner = await fixtures.makeUser();
+    const tenant = await fixtures.makeTenant({ owner: owner._id });
+    const trialEndsAt = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
+    await subscriptionModel.create({
+      tenant: tenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "trialing",
+      trialStartedAt: new Date(),
+      trialEndsAt,
+      willRenew: false,
+    });
+
+    const cancelled = await cancelTenantSubscriptionService(
+      tenant._id.toString(),
+    );
+    assert.equal(cancelled.success, true);
+    if (cancelled.success) {
+      assert.equal(cancelled.accessUntil?.toISOString(), trialEndsAt.toISOString());
+    }
+    let row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+    assert.equal(row?.status, "trialing");
+    assert.ok(row?.cancelledAt);
+    assert.ok((await getTenantSubscription(tenant._id.toString())).cancelledAt);
+
+    const again = await cancelTenantSubscriptionService(tenant._id.toString());
+    assert.equal(again.success, true);
+    if (again.success) {
+      assert.match(again.message, /already stopped/i);
+    }
+
+    const resume = await resumeTenantSubscriptionService(
+      tenant._id.toString(),
+    );
+    assert.equal(resume.success, false);
+    if (!resume.success) {
+      assert.equal(resume.status, 400);
+      assert.match(resume.message, /free trials/i);
+    }
+
+    // Paying for a plan during the cancelled trial restores an active renewal.
+    const reference = `SUB-${new Types.ObjectId().toString()}`;
+    await subscriptionPaymentModel.create({
+      tenant: tenant._id,
+      user: owner._id,
+      planId: "monthly",
+      provider: "paystack",
+      reference,
+      amount: 500_000,
+      currency: "NGN",
+      status: "pending",
+    });
+    await processProviderPaymentEvent(
+      {
+        type: "payment.succeeded",
+        reference,
+        amount: 500_000,
+        currency: "NGN",
+        paidAt: new Date(),
+        subscriptionCode: "SUB-TRIAL-PAY-1",
+        customerEmail: owner.email,
+      },
+      paystackProvider,
+    );
+    row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+    assert.equal(row?.status, "active");
+    assert.equal(row?.willRenew, true);
+    assert.equal(row?.cancelledAt, undefined);
+  } finally {
+    await db.close();
+  }
+});

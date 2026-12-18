@@ -1168,6 +1168,25 @@ test("HTTP flows: tenant, inventory, sales, payments, reports and subscriptions"
         assert.equal(cancelTrial.status, 200);
         assert.ok(cancelTrial.json.body.accessUntil);
 
+        const currentAfterCancel = await owner.request(
+          "/v1/subscriptions/current",
+        );
+        assert.equal(currentAfterCancel.status, 200);
+        assert.equal(currentAfterCancel.json.body.status, "trialing");
+        assert.ok(currentAfterCancel.json.body.cancelledAt);
+
+        const cancelTrialAgain = await owner.request(
+          "/v1/subscriptions/cancel",
+          { method: "POST" },
+        );
+        assert.equal(cancelTrialAgain.status, 200);
+        assert.match(cancelTrialAgain.json.message, /already stopped/i);
+
+        const resumeTrial = await owner.request("/v1/subscriptions/resume", {
+          method: "POST",
+        });
+        assert.equal(resumeTrial.status, 400);
+
         const checkoutMissing = await owner.request(
           `/v1/subscriptions/checkout/${new Types.ObjectId().toString()}`,
         );

@@ -5,6 +5,7 @@ import type {
   BillingPlanId,
   CancelSubscriptionResponse,
   CurrentSubscriptionResponse,
+  ResumeSubscriptionResponse,
   SubscriptionCheckoutResponse,
   SubscriptionPaymentsResponse,
   SubscriptionPlansResponse,
@@ -30,6 +31,15 @@ export const getSubscriptionPaymentsQuery = () =>
 export const useSubscriptionPayments = () =>
   useQuery(getSubscriptionPaymentsQuery());
 
+const invalidateBilling = () => {
+  void queryClient.invalidateQueries({ queryKey: ["subscription-current"] });
+  void queryClient.invalidateQueries({
+    queryKey: ["subscription-payments"],
+  });
+  void queryClient.invalidateQueries({ queryKey: ["session"] });
+  void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+};
+
 export const cancelSubscription = () =>
   api.post<CancelSubscriptionResponse["body"]>("/subscriptions/cancel", {});
 
@@ -37,12 +47,18 @@ export const useCancelSubscription = () =>
   useMutation({
     mutationFn: cancelSubscription,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["subscription-current"] });
-      void queryClient.invalidateQueries({
-        queryKey: ["subscription-payments"],
-      });
-      void queryClient.invalidateQueries({ queryKey: ["session"] });
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      invalidateBilling();
+    },
+  });
+
+export const resumeSubscription = () =>
+  api.post<ResumeSubscriptionResponse["body"]>("/subscriptions/resume", {});
+
+export const useResumeSubscription = () =>
+  useMutation({
+    mutationFn: resumeSubscription,
+    onSuccess: () => {
+      invalidateBilling();
     },
   });
 

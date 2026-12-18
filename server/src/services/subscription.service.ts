@@ -61,6 +61,7 @@ export type TenantSubscriptionResult = {
   trialEndsAt?: Date;
   currentPeriodEnd?: Date;
   willRenew: boolean;
+  cancelledAt?: Date;
 };
 
 export type StartTrialResult = {
@@ -173,6 +174,7 @@ export const getTenantSubscription = async (
     trialEndsAt: subscription.trialEndsAt,
     currentPeriodEnd: subscription.currentPeriodEnd,
     willRenew: subscription.willRenew,
+    ...(subscription.cancelledAt && { cancelledAt: subscription.cancelledAt }),
   };
 };
 
@@ -269,6 +271,7 @@ export const startTenantTrial = async (
     providerCustomerCode: 1,
     currentPeriodEnd: 1,
     lastPaymentReference: 1,
+    cancelledAt: 1,
   };
 
   if (existingSubscription) {
@@ -807,7 +810,11 @@ const activateFromSuccessfulPayment = async (
             providerCustomerCode: event.customerCode,
           }),
         },
-        $unset: { trialWorkflowRunId: 1, dunningWorkflowRunId: 1 },
+        $unset: {
+          trialWorkflowRunId: 1,
+          dunningWorkflowRunId: 1,
+          cancelledAt: 1,
+        },
         $max: { currentPeriodEnd: periodEnd },
       },
       {
@@ -999,6 +1006,7 @@ export const processProviderPaymentEvent = async (
         subscription.currentPeriodEnd > new Date();
       subscription.willRenew = false;
       subscription.status = remainsPaid ? "non_renewing" : "expired";
+      subscription.cancelledAt = subscription.cancelledAt ?? new Date();
       await subscription.save();
       return;
     }
@@ -1175,8 +1183,16 @@ export const cancelTenantSubscriptionService = async (
   }
 
   if (subscription.status === "trialing") {
+    if (subscription.cancelledAt) {
+      return {
+        success: true,
+        message: "Trial reminders are already stopped.",
+        accessUntil: subscription.trialEndsAt ?? null,
+      };
+    }
     await cancelWorkflow(subscription.trialWorkflowRunId);
     subscription.willRenew = false;
+    subscription.cancelledAt = new Date();
     await subscription.save();
     return {
       success: true,
@@ -1222,6 +1238,7 @@ export const cancelTenantSubscriptionService = async (
     subscription.currentPeriodEnd > new Date()
       ? "non_renewing"
       : "expired";
+  subscription.cancelledAt = subscription.cancelledAt ?? new Date();
   await subscription.save();
 
   logger.info({ tenantId }, "Subscription renewal cancelled");
@@ -1229,6 +1246,88 @@ export const cancelTenantSubscriptionService = async (
     success: true,
     message:
       "Renewal stopped. You keep access until the end of the paid period.",
+    accessUntil: subscription.currentPeriodEnd ?? null,
+  };
+};
+
+/**
+ * Undoes a paid cancellation while the current period is still running.
+ * Paystack is re-enabled first; if that fails nothing local changes, so we
+ * never show a renewed plan while the provider would not charge it.
+ */
+export const resumeTenantSubscriptionService = async (
+  tenantId: string,
+): Promise<
+  | { success: true; message: string; accessUntil: Date | null }
+  | { success: false; status: number; message: string }
+> => {
+  const subscription = await subscriptionModel.findOne({
+    tenant: new Types.ObjectId(tenantId),
+  });
+  if (!subscription) {
+    return { success: false, status: 404, message: "No subscription found." };
+  }
+  if (subscription.status === "trialing") {
+    return {
+      success: false,
+      status: 400,
+      message:
+        "Free trials do not renew automatically. Choose a plan to continue after your trial ends.",
+    };
+  }
+  if (subscription.status !== "non_renewing") {
+    return {
+      success: false,
+      status: 400,
+      message:
+        subscription.status === "expired"
+          ? "Your paid period has ended. Choose a plan to continue."
+          : "Your renewal is already active.",
+    };
+  }
+  if (
+    !subscription.currentPeriodEnd ||
+    subscription.currentPeriodEnd <= new Date()
+  ) {
+    subscription.status = "expired";
+    subscription.willRenew = false;
+    await subscription.save();
+    return {
+      success: false,
+      status: 400,
+      message: "Your paid period has ended. Choose a plan to continue.",
+    };
+  }
+
+  if (subscription.providerSubscriptionCode) {
+    try {
+      await paystackProvider.enableSubscription(
+        subscription.providerSubscriptionCode,
+      );
+    } catch (error) {
+      logger.error(
+        { err: error, tenantId },
+        "Paystack subscription could not be re-enabled",
+      );
+      return {
+        success: false,
+        status: 502,
+        message:
+          "The payment provider could not resume the renewal. Please try again or contact support.",
+      };
+    }
+  }
+
+  subscription.willRenew = true;
+  subscription.status = "active";
+  subscription.cancelledAt = undefined;
+  await subscription.save();
+
+  logger.info({ tenantId }, "Subscription renewal resumed");
+  return {
+    success: true,
+    message:
+      "Renewal resumed. Your plan will continue to renew at the end of the period.",
     accessUntil: subscription.currentPeriodEnd ?? null,
   };
 };

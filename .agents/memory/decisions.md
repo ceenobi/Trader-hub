@@ -725,5 +725,14 @@ See `.agents/memory/index.md` for the format and rules.
   suggestion card whose "Create purchase order" link prefills the new-order form. PO detail pages
   add a WhatsApp share link (message built by `buildPurchaseOrderShareMessage`). `runNotificationCron`
   emits `purchase_order_overdue` once per open order past `expectedAt` (stock category).
+- **Subscription cancellation and resume:** `Subscription.cancelledAt` records trial and paid
+  cancellations (set by cancel and provider non-renewing/disabled webhooks, cleared on payment
+  or resume) so the billing page can tell a cancelled trial apart from a running one. Cancelling
+  a trial is idempotent; `trialReminderDue`/`trialEnded` skip cancelled trials. Paid cancellation
+  can be undone before the period ends via `POST /v1/subscriptions/resume`, which re-enables the
+  Paystack subscription (`enableSubscription`, sharing the email-token lookup with
+  `disableSubscription`) before changing local state; provider failure returns `502` with no
+  local change. Checkout is only offered in the UI when the server accepts it (none, expired,
+  or trialing); mid-period plan changes and self-service card updates remain deferred.
 - **Purchase orders (deferred):** automated supplier messaging (email/SMS), carrier/tracking, and
   variant-level restock suggestions are not implemented.

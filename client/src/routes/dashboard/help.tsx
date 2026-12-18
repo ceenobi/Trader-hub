@@ -191,7 +191,12 @@ const topics: HelpTopic[] = [
       {
         question: "What happens when I cancel?",
         answer:
-          "Cancelling stops the renewal but keeps your access until the end of the period you already paid for. There is no automatic refund.",
+          "Cancelling stops the renewal but keeps your access until the end of the period you already paid for. There is no automatic refund; the refund terms list the cases we cover. Before the period ends, the owner can resume renewal from Billing.",
+      },
+      {
+        question: "Can I cancel my free trial?",
+        answer:
+          "Yes. The owner can stop trial reminders from Settings → Billing. Your trial still runs to its end date, you are not charged automatically, and you can choose a plan at any time.",
       },
       {
         question: "Who can manage billing?",
