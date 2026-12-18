@@ -10,6 +10,7 @@ export const LOCATION_ACTIVITY_TYPES = [
   "location_update",
   "transfer_out",
   "transfer_in",
+  "receipt",
 ] as const;
 export type LocationActivityType = (typeof LOCATION_ACTIVITY_TYPES)[number];
 

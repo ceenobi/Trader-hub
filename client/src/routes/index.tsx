@@ -16,6 +16,7 @@ import {
   loadPayment,
   loadProduct,
   loadProductForm,
+  loadPurchaseOrder,
   loadTransfer,
 } from "./loaders";
 
@@ -335,6 +336,67 @@ const routes: RouteObject[] = [
             lazy: async () => {
               const { default: Component } =
                 await import("./dashboard/invoices/detail");
+              return { Component: Component };
+            },
+          },
+          {
+            path: "suppliers",
+            handle: {
+              seo: {
+                title: "Suppliers",
+                description:
+                  "Manage the wholesalers and distributors you buy stock from.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/suppliers");
+              return { Component: Component };
+            },
+          },
+          {
+            path: "purchase-orders",
+            handle: {
+              seo: {
+                title: "Purchase orders",
+                description:
+                  "Order stock from suppliers and receive it into a location.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/purchase-orders");
+              return { Component: Component };
+            },
+          },
+          {
+            path: "purchase-orders/new",
+            handle: {
+              seo: {
+                title: "New purchase order",
+                description:
+                  "Create a supplier purchase order and choose where the stock will be delivered.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/purchase-orders/new");
+              return { Component: Component };
+            },
+          },
+          {
+            path: "purchase-orders/:purchaseOrderId",
+            loader: loadPurchaseOrder,
+            handle: {
+              seo: {
+                title: "Purchase order",
+                description:
+                  "View a purchase order, mark it ordered, and receive stock as it arrives.",
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./dashboard/purchase-orders/detail");
               return { Component: Component };
             },
           },

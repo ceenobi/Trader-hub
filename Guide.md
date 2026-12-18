@@ -639,6 +639,58 @@ derived items feed badges.
 - Client page: `/dashboard/transfers`. The detail page's "Move stock" button and the sidebar link
   route there.
 
+## Supplier and purchase order module
+
+Suppliers are the wholesalers and distributors a trader buys stock from; purchase orders record
+what was ordered, from whom, and receive the goods into a location.
+
+- `Supplier` (`/v1/suppliers`): all routes require a session, verified email, and a tenant.
+  - `GET /` lists suppliers with `search` (name, phone, email), `status`
+    (`all`/`active`/`inactive`), `page`, `limit`. Each row includes `openOrderCount` and
+    `lastOrderAt` aggregated from the tenant's open purchase orders.
+  - `POST /` (owner/manager/staff, active subscription) adds a supplier: `name` and `phone`
+    required; `email`, `address`, `notes` optional. A duplicate active phone number in the
+    tenant returns `409`.
+  - `GET /:supplierId` returns the supplier plus its latest purchase orders.
+  - `PATCH /:supplierId` (owner/manager/staff, active subscription) updates the same fields and
+    accepts `isActive` to reactivate or deactivate.
+  - `DELETE /:supplierId` (owner/manager, active subscription) soft-deactivates the supplier.
+    It returns `409` while the supplier has any open purchase order (`draft`, `ordered`,
+    `partially_received`), so outstanding orders are not orphaned.
+- `PurchaseOrder` (`/v1/purchase-orders`): reads require a session, verified email, and a tenant;
+  writes also require an active subscription.
+  - Statuses: `draft` → `ordered` → `partially_received` → `received`, or `cancelled`.
+    References are zero-padded per tenant (`PO-0001`) via `tenant.purchaseOrderSequence`.
+  - `POST /` (owner/manager/staff) creates a draft or ordered order (`status: "draft"|"ordered"`):
+    `supplierId`, `storeId` (delivery location), `items` (`productId`, optional `variantKey`,
+    `quantity`, optional `unitCostKobo`), optional `expectedAt` and `note`. Each line snapshots
+    product name, variant SKU, and unit cost (explicit cost, else the variant override, else the
+    product cost); totals are computed on the server. A variant product line without `variantKey`
+    is rejected.
+  - `GET /` lists orders (`search` by reference/supplier, `status`, `supplierId`, pagination) with
+    ordered/received unit counts.
+  - `GET /:purchaseOrderId` returns the order with each line's `remainingQuantity`, current
+    `binLocation` at the delivery location, and `progress` (`ordered`, `received`, `percent`).
+  - `PATCH /:purchaseOrderId` (owner/manager/staff) edits a `draft` order only; non-draft orders
+    return `409`.
+  - `POST /:purchaseOrderId/order` (owner/manager) marks a draft as ordered.
+  - `POST /:purchaseOrderId/receive` (owner/manager/staff) records received quantities as
+    `{ items: [{ index, quantity }], note? }`, where `index` is the order line index. It allows
+    partial receipts, rejects over-receiving or fully received lines, adds the units to the
+    delivery location's `new` stock row (variant rows for variant products), writes a
+    `StockAdjustment` with reason `restock`, logs a location activity of type `receipt`, rebuilds
+    product summaries, and bumps the `products` cache generation. Status becomes
+    `partially_received` or `received`.
+  - `POST /:purchaseOrderId/cancel` (owner/manager) cancels a `draft` or `ordered` order with an
+    optional `reason`; orders with received stock cannot be cancelled.
+  - Client pages: `/dashboard/suppliers`, `/dashboard/purchase-orders`,
+    `/dashboard/purchase-orders/new`, and `/dashboard/purchase-orders/:purchaseOrderId`. The
+    sidebar has a **Buy** group with Suppliers and Purchase orders. The detail page lets owners
+    and managers mark ordered or cancel, and any allowed role receive stock (partial quantities
+    default to the remaining amount). Receiving invalidates products and location activity.
+  - Not implemented yet: supplier/product ordering emails or WhatsApp messages, carrier/tracking
+    details, and predictive restock suggestions from purchase-order history.
+
 ## Customer module
 
 Mounted at `/v1/customers`. All routes require a session, verified email, and a tenant; writes
@@ -1082,10 +1134,12 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `organization` (Better Auth) | name, slug, logo?; `_id` equals the Tenant id. |
 | `member` (Better Auth) | organizationId, userId, role (`owner`/`manager`/`staff`), status (`active`/`removed`), removedAt?. |
 | `invitation` (Better Auth) | organizationId, email, role, status, expiresAt, inviterId, `tokenHash` (our field for the emailed link). |
-| `Tenant` | name, unique owner (User ref), isActive, payoutAccount, invoice/transfer sequences. |
+| `Tenant` | name, unique owner (User ref), isActive, payoutAccount, invoice/transfer/purchaseOrder sequences. |
 | `Store` | tenantId, owner (indexed, non-unique), businessName, category[], address, store `{ shop, location, landmark }`, lowStockThreshold (default 10), leadTimeDays (default 7), isDefault (one per tenant via a partial unique index), logo `{ url, publicId }`, archivedAt. |
 | `Product` | tenantId, legacy storeId (indexed), name, category, sellingUnit, profile `prices` (integer kobo), global `priceBreaks`, `stockByLocation[]` (`condition: new|damaged`, optional `binLocation` shelf/bin code), `reorderPoints[]` (`storeId`, `value`), legacy unitPriceKobo/quantityInStock summaries plus damagedQuantity, currency (`NGN`), images[] (`{ url, publicId, position, srcSet?, thumbnailUrl? }`, max 5), variantAxes[], variants[]. |
 | `Customer` | tenantId, name, phone, email?, notes?, priceProfile (`retail`/`semiWholesale`/`bulkImporter`), creditLimitKobo?, creditBalanceKobo, isActive (soft delete), createdBy. |
+| `Supplier` | tenantId, name, phone, email?, address?, notes?, isActive (soft deactivate), createdBy; duplicate active phone per tenant returns 409. |
+| `PurchaseOrder` | tenantId, reference (unique per tenant, `PO-0001`), supplierId + supplierSnapshot `{ name, phone, email? }`, storeId, status (`draft`/`ordered`/`partially_received`/`received`/`cancelled`), items[] (`productId`, `variantKey?`, `name`, `sku?`, `quantity`, `receivedQuantity`, `unitCostKobo`, `lineTotalKobo`), subtotalKobo, note?, expectedAt?, orderedAt?, receivedAt?, cancelledAt?, cancelReason?, createdBy. |
 | `Invoice` | tenantId, customerId?, customerSnapshot, storeId, number (tenant sequence), tokenHash + tokenVersion (links are derived, only the hash is stored), items[] with catalogue and agreed prices, subtotal/carriedBalance/discount/total/amountPaid/balance kobo, status (`draft`/`sent`/`partial`/`paid`/`void`), stockAppliedAt, dueDate?, note?, priceOverriddenBy?, createdBy, sentAt/paidAt, events[] (`sent`/`payment`/`paid`/`void`/`link_rotated` with message, amount, actor, date). |
 | `Payment` | tenantId, invoiceId, customerId?, provider (`paystack`/`cash`/`manual`), reference (unique), amountKobo, status (`pending`/`succeeded`/`failed`), channel, paidAt?, recordedBy?. |
 | `Notification` | tenantId, type, audience (`all`/`owner`), title, message?, href?, dedupeKey? (partial unique), readBy[], dismissedBy[], createdAt; 90-day retention. |
@@ -1093,8 +1147,8 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `Subscription` | unique tenant, provider, planId, status (`pending`/`trialing`/`active`/`past_due`/`non_renewing`/`expired`), provider codes, currentPeriodEnd, trialStartedAt/trialEndsAt, willRenew, lastPaymentReference. |
 | `SubscriptionPayment` | tenant, optional user (payer), planId, provider, unique reference, amount, currency, status, authorizationUrl, initializationAttemptAt/verificationAttemptAt, paidAt, periodEnd; one pending payment per tenant. |
 | `EmailQueue` | to, subject, html, priority, status, retryCount/maxRetries, error fields, nextRetryAt, timestamps; stored in the `email_queue` collection. |
-| `StockAdjustment` | tenantId, storeId, productId, variantKey?, reason (`damaged`/`lost`/`expired`/`correction`/`stocktake`), previousQuantity, newQuantity, delta, note?, adjustedBy, createdAt; stored in `stock_adjustments`. |
-| `LocationActivity` | tenantId, storeId, actorId?, type, message, metadata?, createdAt; stored in `location_activities` and capped by a 30-item read. |
+| `StockAdjustment` | tenantId, storeId, productId, variantKey?, reason (`damaged`/`lost`/`expired`/`correction`/`stocktake`/`restock`), previousQuantity, newQuantity, delta, note?, adjustedBy, createdAt; stored in `stock_adjustments`. |
+| `LocationActivity` | tenantId, storeId, actorId?, type (`adjustment`/`transfer_out`/`transfer_in`/`receipt`), message, metadata?, createdAt; stored in `location_activities` and capped by a 30-item read. |
 
 ## Sessions, rate limits, and configuration
 
@@ -1195,8 +1249,8 @@ Routing performance:
   `query` chunks (`client/vite.config.ts`) so an app deploy doesn't invalidate them for returning
   visitors.
 - Sidebar links use `prefetch="intent"`; the mobile drawer uses `prefetch="viewport"`.
-- Detail routes (product, product form, invoice, payment, customer, transfer, location) declare
-  loaders in `client/src/routes/loaders.ts` that `ensureQueryData` their page query. A static
+- Detail routes (product, product form, invoice, payment, customer, transfer, location, purchase
+  order) declare loaders in `client/src/routes/loaders.ts` that `ensureQueryData` their page query. A static
   loader runs in parallel with the lazy chunk download, so the page waits `max(chunk, request)`
   instead of both in sequence. Failures are swallowed so each page keeps its own error state.
 - List routes deliberately have no loaders: a skeleton renders immediately instead of the

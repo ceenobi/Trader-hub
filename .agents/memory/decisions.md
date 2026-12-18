@@ -704,3 +704,17 @@ See `.agents/memory/index.md` for the format and rules.
   with per-document localStorage persistence (`ownashop:pick-list:<scope>`), name/SKU/shelf
   filtering, and exact-SKU scan-to-tick (variant SKU only; products have no SKU field).
   Shown on invoice detail (hidden when void) and on requested transfer detail.
+- **Suppliers & purchase orders:** `Supplier` is a separate tenant-scoped model (not a customer).
+  Purchase orders are `draft` → `ordered` → `partially_received` → `received` or `cancelled`,
+  numbered `PO-0001` via `tenant.purchaseOrderSequence`, and snapshot product name/SKU/unit cost
+  and supplier contact at creation. Editing is draft-only; cancelling is draft/ordered only.
+  Receiving is line-index based and accepts partial quantities; each receipt adds stock at the
+  delivery location (`new` condition, variant rows for variant products), writes a
+  `StockAdjustment` with reason `restock`, logs a `receipt` location activity, and bumps the
+  `products` cache. Stock math and summary refresh live in `server/src/libs/stock-levels.ts`
+  shared with stock transfers. Open purchase orders block supplier deactivation. Writes require
+  an active subscription; supplier delete and PO order/cancel are owner/manager, supplier
+  create/update and PO create/edit/receive include staff. Client has a **Buy** sidebar group
+  with `/dashboard/suppliers`, `/dashboard/purchase-orders`, `/new`, and `/:purchaseOrderId`.
+- **Purchase orders (deferred):** supplier messaging, carrier/tracking, and predictive restock
+  suggestions from PO history are not implemented.

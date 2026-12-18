@@ -1,0 +1,178 @@
+import type { Request, Response } from "express";
+import tryCatchFn from "../libs/tryCatchFn.js";
+import {
+  sendErrorResponse,
+  sendSuccessResponse,
+} from "../libs/response-handlers.js";
+import {
+  cancelPurchaseOrderService,
+  createPurchaseOrderService,
+  getPurchaseOrderService,
+  listPurchaseOrdersService,
+  orderPurchaseOrderService,
+  receivePurchaseOrderService,
+  updatePurchaseOrderService,
+} from "../services/purchase-order.service.js";
+
+export const listPurchaseOrdersController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await listPurchaseOrdersService(
+      tenant.id,
+      req.query as unknown as Parameters<typeof listPurchaseOrdersService>[1],
+    );
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Purchase orders retrieved.",
+      body: result,
+    });
+  },
+);
+
+export const getPurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await getPurchaseOrderService(
+      tenant.id,
+      req.params.purchaseOrderId as string,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Purchase order retrieved.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);
+
+export const createPurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await createPurchaseOrderService(
+      tenant.id,
+      userId,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 201, {
+      success: true,
+      message:
+        result.purchaseOrder.status === "ordered"
+          ? "Purchase order created and marked as ordered."
+          : "Purchase order saved as a draft.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);
+
+export const updatePurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await updatePurchaseOrderService(
+      tenant.id,
+      userId,
+      req.params.purchaseOrderId as string,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Purchase order updated.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);
+
+export const orderPurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await orderPurchaseOrderService(
+      tenant.id,
+      userId,
+      req.params.purchaseOrderId as string,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Purchase order marked as ordered.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);
+
+export const receivePurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await receivePurchaseOrderService(
+      tenant.id,
+      userId,
+      req.params.purchaseOrderId as string,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message:
+        result.purchaseOrder.status === "received"
+          ? "All items received. Stock updated."
+          : "Receipt recorded. Stock updated.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);
+
+export const cancelPurchaseOrderController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    const userId = req.session.userId;
+    if (!tenant || !userId) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await cancelPurchaseOrderService(
+      tenant.id,
+      userId,
+      req.params.purchaseOrderId as string,
+      req.body,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Purchase order cancelled.",
+      body: { purchaseOrder: result.purchaseOrder },
+    });
+  },
+);

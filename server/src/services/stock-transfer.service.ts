@@ -32,6 +32,10 @@ import { velocityWindowStart, planRebalance } from "../libs/sales-velocity.js";
 import { estimateProductLocations, getSoldIndex } from "./sales-velocity.service.js";
 import { findStockBinLocation } from "../libs/pick-list.js";
 import {
+  applyStockDelta,
+  refreshProductSummary,
+} from "../libs/stock-levels.js";
+import {
   DEFAULT_LEAD_TIME_DAYS,
   DEFAULT_LOW_STOCK_THRESHOLD,
 } from "../types/store.js";
@@ -106,188 +110,6 @@ export type TransferDetail = {
 export type TransferDetailResult =
   | { success: true; transfer: TransferDetail }
   | { success: false; status: number; message: string };
-
-const stockRowMatch = (
-  storeId: Types.ObjectId,
-  condition: ProductStockCondition,
-) =>
-  condition === "new"
-    ? // Rows created before the condition field existed are sellable stock.
-      { storeId, $or: [{ condition: "new" }, { condition: { $exists: false } }] }
-    : { storeId, condition };
-
-/**
- * Applies a stock delta and reports whether the row actually changed.
- * `$inc` with a non-matching array filter is a successful no-op in MongoDB,
- * so the result must be checked with `modifiedCount` instead of relying on
- * the returned document.
- */
-const adjustStock = async (
-  tenantId: Types.ObjectId,
-  productId: Types.ObjectId,
-  variantKey: string | undefined,
-  storeId: Types.ObjectId,
-  condition: ProductStockCondition,
-  delta: number,
-): Promise<boolean> => {
-  if (delta === 0) return true;
-
-  // Legacy rows have no condition and implicitly hold sellable stock.
-  if (condition === "new") {
-    if (variantKey) {
-      await productModel.updateOne(
-        { _id: productId, tenantId },
-        {
-          $set: {
-            "variants.$[variant].stockByLocation.$[stock].condition": "new",
-          },
-        },
-        {
-          arrayFilters: [
-            { "variant.key": variantKey },
-            { "stock.condition": { $exists: false } },
-          ],
-        },
-      );
-    } else {
-      await productModel.updateOne(
-        { _id: productId, tenantId },
-        { $set: { "stockByLocation.$[stock].condition": "new" } },
-        { arrayFilters: [{ "stock.condition": { $exists: false } }] },
-      );
-    }
-  }
-
-  // Credits may land on a location/condition row that does not exist yet.
-  if (delta > 0) {
-    const match = stockRowMatch(storeId, condition);
-    if (variantKey) {
-      await productModel.updateOne(
-        {
-          _id: productId,
-          tenantId,
-          variants: {
-            $elemMatch: {
-              key: variantKey,
-              stockByLocation: { $not: { $elemMatch: match } },
-            },
-          },
-        },
-        {
-          $push: {
-            "variants.$[variant].stockByLocation": {
-              storeId,
-              condition,
-              quantity: 0,
-            },
-          },
-        },
-        { arrayFilters: [{ "variant.key": variantKey }] },
-      );
-    } else {
-      await productModel.updateOne(
-        {
-          _id: productId,
-          tenantId,
-          stockByLocation: { $not: { $elemMatch: match } },
-        },
-        { $push: { stockByLocation: { storeId, condition, quantity: 0 } } },
-      );
-    }
-  }
-
-  // The quantity guard lives in the document query: Mongoose can drop
-  // operator conditions from arrayFilters, and an array filter that matches
-  // nothing still counts as an update because Mongoose stamps updatedAt.
-  const result = variantKey
-    ? await productModel.updateOne(
-        {
-          _id: productId,
-          tenantId,
-          ...(delta < 0 && {
-            variants: {
-              $elemMatch: {
-                key: variantKey,
-                stockByLocation: {
-                  $elemMatch: {
-                    storeId,
-                    condition,
-                    quantity: { $gte: Math.abs(delta) },
-                  },
-                },
-              },
-            },
-          }),
-        },
-        {
-          $inc: {
-            "variants.$[variant].stockByLocation.$[stock].quantity": delta,
-          },
-        },
-        {
-          arrayFilters: [
-            { "variant.key": variantKey },
-            { "stock.storeId": storeId, "stock.condition": condition },
-          ],
-          timestamps: false,
-        },
-      )
-    : await productModel.updateOne(
-        {
-          _id: productId,
-          tenantId,
-          ...(delta < 0 && {
-            stockByLocation: {
-              $elemMatch: {
-                storeId,
-                condition,
-                quantity: { $gte: Math.abs(delta) },
-              },
-            },
-          }),
-        },
-        { $inc: { "stockByLocation.$[stock].quantity": delta } },
-        {
-          arrayFilters: [
-            { "stock.storeId": storeId, "stock.condition": condition },
-          ],
-          timestamps: false,
-        },
-      );
-  return result.modifiedCount > 0;
-};
-const refreshProductSummary = async (
-  tenantId: Types.ObjectId,
-  productId: Types.ObjectId,
-) => {
-  type StockRow = { quantity: number; condition?: ProductStockCondition };
-  const product = (await productModel
-    .findOne({ _id: productId, tenantId })
-    .lean()) as unknown as {
-    stockByLocation?: StockRow[];
-    variants?: Array<{ stockByLocation?: StockRow[] }>;
-  } | null;
-  if (!product) return;
-
-  const rows = [
-    ...(product.stockByLocation ?? []),
-    ...(product.variants ?? []).flatMap((variant) => variant.stockByLocation ?? []),
-  ];
-  const sum = (condition: ProductStockCondition) =>
-    rows
-      .filter((row) => (row.condition ?? "new") === condition)
-      .reduce((total, row) => total + row.quantity, 0);
-
-  await productModel.updateOne(
-    { _id: productId, tenantId },
-    {
-      $set: {
-        quantityInStock: sum("new"),
-        damagedQuantity: sum("damaged"),
-      },
-    },
-  );
-};
 
 const nextTransferReference = async (tenantId: Types.ObjectId) => {
   const tenant = await tenantModel
@@ -576,7 +398,7 @@ export const dispatchTransferService = async (
   }
 
   const tenantObjectId = new Types.ObjectId(tenantId);
-  const updated = await adjustStock(
+  const updated = await applyStockDelta(
     tenantObjectId,
     transfer.productId,
     transfer.variantKey,
@@ -663,7 +485,7 @@ export const receiveTransferService = async (
 
   const tenantObjectId = new Types.ObjectId(tenantId);
   if (receipt.receivedQuantity > 0) {
-    const credited = await adjustStock(
+    const credited = await applyStockDelta(
       tenantObjectId,
       transfer.productId,
       transfer.variantKey,
@@ -680,7 +502,7 @@ export const receiveTransferService = async (
     }
   }
   if (receipt.damagedQuantity > 0) {
-    const credited = await adjustStock(
+    const credited = await applyStockDelta(
       tenantObjectId,
       transfer.productId,
       transfer.variantKey,

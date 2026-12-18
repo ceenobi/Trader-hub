@@ -2,6 +2,7 @@ import type {
   InvoiceStatus,
   PaymentStatus,
   ProductStockStatus,
+  PurchaseOrderStatus,
   StockTransferCarrier,
   StockTransferEventType,
   StockTransferStatus,
@@ -97,4 +98,26 @@ export const PAYMENT_STATUS_CLASSES: Record<PaymentStatus, string> = {
   pending: "bg-status-low-bg text-status-low",
   failed: "bg-status-out-bg text-status-out",
   reversed: "bg-status-out-bg text-status-out",
+};
+
+export const PURCHASE_ORDER_STATUS_LABELS: Record<
+  PurchaseOrderStatus,
+  string
+> = {
+  draft: "Draft",
+  ordered: "Ordered",
+  partially_received: "Part received",
+  received: "Received",
+  cancelled: "Cancelled",
+};
+
+export const PURCHASE_ORDER_STATUS_CLASSES: Record<
+  PurchaseOrderStatus,
+  string
+> = {
+  draft: "bg-surface-subtle text-softGray",
+  ordered: "bg-status-low-bg text-status-low",
+  partially_received: "bg-surface-warm text-warm-ink",
+  received: "bg-status-healthy-bg text-status-healthy",
+  cancelled: "bg-surface-subtle text-softGray",
 };
