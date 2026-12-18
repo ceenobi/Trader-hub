@@ -697,3 +697,10 @@ See `.agents/memory/index.md` for the format and rules.
   returned on collapsed listed stock (first matching row), shown on product detail (flat
   products as a chip, variants in the variant card) and as a "Shelf / bin" column on the
   location view. Partial product updates preserve existing bin codes.
+- **Pick lists:** invoice detail returns a `pickList` derived on read from product/variant
+  stock rows at the invoice's location (duplicate product/variant lines merged, items with a
+  shelf code sorted by shelf then name). Transfer detail returns `fromBinLocation` from the
+  source location's stock row. The client `PickList` component renders a check-off checklist
+  with per-document localStorage persistence (`ownashop:pick-list:<scope>`), name/SKU/shelf
+  filtering, and exact-SKU scan-to-tick (variant SKU only; products have no SKU field).
+  Shown on invoice detail (hidden when void) and on requested transfer detail.

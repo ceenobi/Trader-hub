@@ -33,6 +33,7 @@ import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import { logLocationActivity } from "./location-activity.service.js";
 import { recordAudit } from "./audit.service.js";
+import { buildInvoicePickList } from "../libs/pick-list.js";
 import { deriveProductSummaries } from "./product.service.js";
 import { EmailService } from "./email.service.js";
 import { bumpListGeneration } from "../libs/cache.js";
@@ -706,6 +707,7 @@ export const getInvoiceService = async (
       success: true;
       invoice: ReturnType<typeof serializeInvoice>;
       payments: Array<Record<string, unknown>>;
+      pickList: ReturnType<typeof buildInvoicePickList>;
       token: string;
       payUrl: string;
     }
@@ -715,19 +717,35 @@ export const getInvoiceService = async (
     return { success: false, status: 400, message: "Invalid invoice." };
   }
 
+  const tenantObjectId = new Types.ObjectId(tenantId);
   const invoice = await invoiceModel.findOne({
     _id: new Types.ObjectId(invoiceId),
-    tenantId: new Types.ObjectId(tenantId),
+    tenantId: tenantObjectId,
   });
   if (!invoice) {
     return { success: false, status: 404, message: "Invoice not found." };
   }
 
-  const payments = await paymentModel
-    .find({ invoiceId: invoice._id })
-    .sort({ createdAt: -1 })
-    .limit(30)
-    .lean();
+  const productIdSet = new Set<string>();
+  for (const item of invoice.items as InvoiceItem[]) {
+    productIdSet.add(item.productId.toString());
+  }
+  const productIds = [...productIdSet].map((id) => new Types.ObjectId(id));
+  const [payments, products, store] = await Promise.all([
+    paymentModel
+      .find({ invoiceId: invoice._id })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean(),
+    productModel
+      .find({ _id: { $in: productIds }, tenantId: tenantObjectId })
+      .select("stockByLocation variants")
+      .lean(),
+    storeModel
+      .findOne({ _id: invoice.storeId, tenantId: tenantObjectId })
+      .select("store.location store.shop")
+      .lean(),
+  ]);
   const token = createInvoiceToken(
     invoice._id.toString(),
     invoice.tokenVersion,
@@ -746,6 +764,11 @@ export const getInvoiceService = async (
       paidAt: payment.paidAt ?? null,
       createdAt: payment.createdAt,
     })),
+    pickList: buildInvoicePickList(
+      invoice,
+      products,
+      store ? { location: store.store.location, shop: store.store.shop } : null,
+    ),
     token,
     payUrl: invoicePayUrl(token),
   };

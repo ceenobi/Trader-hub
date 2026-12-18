@@ -384,6 +384,7 @@ export type StockTransferDetail = {
   sellingUnit: string;
   fromStore: { _id: string; location: string; shop: string };
   toStore: { _id: string; location: string; shop: string };
+  fromBinLocation?: string;
   quantity: number;
   condition: ProductStockCondition;
   status: StockTransferStatus;
@@ -809,9 +810,27 @@ export type InvoicePayment = {
   createdAt: string;
 };
 
+export type PickListItem = {
+  key: string;
+  productId: string;
+  variantKey: string | null;
+  name: string;
+  sku: string | null;
+  quantity: number;
+  binLocation: string | null;
+};
+
+export type InvoicePickList = {
+  storeId: string;
+  location: string;
+  shop: string;
+  items: PickListItem[];
+};
+
 export type InvoiceDetailResponse = ApiSuccessResponse<{
   invoice: InvoiceSummary;
   payments: InvoicePayment[];
+  pickList: InvoicePickList;
   token: string;
   payUrl: string;
 }>;
