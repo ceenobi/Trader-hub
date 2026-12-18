@@ -469,6 +469,162 @@ test("subscription cancellation stops renewal, records cancellation, and can be 
   }
 });
 
+test("card update link is only offered for active or past-due plans and surfaces provider failures", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      {
+        getTenantSubscription,
+        createSubscriptionCardLinkService,
+      },
+      { paystackProvider },
+      { default: subscriptionModel },
+      fixtures,
+    ] = await Promise.all([
+      import("../services/subscription.service.js"),
+      import("../services/paystack.provider.js"),
+      import("../models/subscription.model.js"),
+      import("./fixtures.js"),
+    ]);
+
+    const owner = await fixtures.makeUser();
+    const tenant = await fixtures.makeTenant({ owner: owner._id });
+    const periodEnd = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    await subscriptionModel.create({
+      tenant: tenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "active",
+      providerSubscriptionCode: "SUB-CARD-1",
+      currentPeriodEnd: periodEnd,
+      willRenew: true,
+    });
+
+    const originalManageLink = paystackProvider.getSubscriptionManageLink;
+    const calls: string[] = [];
+    try {
+      paystackProvider.getSubscriptionManageLink = async (code) => {
+        calls.push(code);
+        return "https://paystack.com/manage/subscriptions/SUB-CARD-1";
+      };
+
+      const current = await getTenantSubscription(tenant._id.toString());
+      assert.equal(current.canUpdateCard, true);
+      const linked = await createSubscriptionCardLinkService(
+        tenant._id.toString(),
+      );
+      assert.equal(linked.success, true);
+      if (linked.success) {
+        assert.equal(
+          linked.url,
+          "https://paystack.com/manage/subscriptions/SUB-CARD-1",
+        );
+      }
+      assert.deepEqual(calls, ["SUB-CARD-1"]);
+
+      // Past due keeps the card-update path open so the owner can recover.
+      await subscriptionModel.updateOne(
+        { tenant: tenant._id },
+        { $set: { status: "past_due" } },
+      );
+      const pastDue = await getTenantSubscription(tenant._id.toString());
+      assert.equal(pastDue.status, "past_due");
+      assert.equal(pastDue.canUpdateCard, true);
+      assert.equal(
+        (await createSubscriptionCardLinkService(tenant._id.toString()))
+          .success,
+        true,
+      );
+
+      paystackProvider.getSubscriptionManageLink = async () => {
+        throw new Error("paystack unavailable");
+      };
+      const failed = await createSubscriptionCardLinkService(
+        tenant._id.toString(),
+      );
+      assert.equal(failed.success, false);
+      if (!failed.success) assert.equal(failed.status, 502);
+
+      paystackProvider.getSubscriptionManageLink = async (code) => {
+        calls.push(code);
+        return "https://paystack.com/manage/subscriptions/SUB-CARD-1";
+      };
+
+      // Cancelled renewals must resume first; the manage link is not offered.
+      await subscriptionModel.updateOne(
+        { tenant: tenant._id },
+        { $set: { status: "non_renewing", willRenew: false } },
+      );
+      assert.equal(
+        (await getTenantSubscription(tenant._id.toString())).canUpdateCard,
+        false,
+      );
+      const nonRenewing = await createSubscriptionCardLinkService(
+        tenant._id.toString(),
+      );
+      assert.equal(nonRenewing.success, false);
+      if (!nonRenewing.success) {
+        assert.equal(nonRenewing.status, 400);
+        assert.match(nonRenewing.message, /resume renewal/i);
+      }
+
+      // A plan whose period already ended is lazily expired and refused.
+      await subscriptionModel.updateOne(
+        { tenant: tenant._id },
+        {
+          $set: {
+            status: "active",
+            willRenew: true,
+            currentPeriodEnd: new Date(Date.now() - 60_000),
+          },
+        },
+      );
+      const ended = await createSubscriptionCardLinkService(
+        tenant._id.toString(),
+      );
+      assert.equal(ended.success, false);
+      if (!ended.success) assert.equal(ended.status, 400);
+      const row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+      assert.equal(row?.status, "expired");
+      assert.equal(
+        (await getTenantSubscription(tenant._id.toString())).canUpdateCard,
+        false,
+      );
+    } finally {
+      paystackProvider.getSubscriptionManageLink = originalManageLink;
+    }
+
+    // A trial has no saved card, so there is nothing to update.
+    const trialOwner = await fixtures.makeUser();
+    const trialTenant = await fixtures.makeTenant({ owner: trialOwner._id });
+    await subscriptionModel.create({
+      tenant: trialTenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "trialing",
+      trialStartedAt: new Date(),
+      trialEndsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+      willRenew: false,
+    });
+    const trialCurrent = await getTenantSubscription(
+      trialTenant._id.toString(),
+    );
+    assert.equal(trialCurrent.canUpdateCard, false);
+    const trialLink = await createSubscriptionCardLinkService(
+      trialTenant._id.toString(),
+    );
+    assert.equal(trialLink.success, false);
+    if (!trialLink.success) assert.equal(trialLink.status, 400);
+  } finally {
+    await db.close();
+  }
+});
+
 test("cancelling a trial records cancelledAt, and paying afterwards clears it", async (t) => {
   const db = await connectTestDb();
   if (!db) {

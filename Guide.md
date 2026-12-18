@@ -37,7 +37,7 @@ From `server/src/app.ts`:
 | `/pay` | `routes/public-invoice.routes.ts` | Public no-login invoice page and checkout start. |
 | `/workflows` | `workflows/routes.ts` | Upstash Workflow endpoints (QStash). Returns `503` when not configured. |
 | `/v1/upload` | `routes/upload.routes.ts` | Cloudinary upload/delete; session, verified email, and tenant required. |
-| `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel and resume renewal. |
+| `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel, resume renewal, and card-update link. |
 | `/v1/tenant` | `routes/tenant.routes.ts` | Business summary, members, and invitations. |
 | `/v1/invites` | `routes/invite.routes.ts` | Public invitation lookup and acceptance. |
 | `/webhooks/paystack` | controller directly | Raw body is captured for signature verification. |
@@ -833,6 +833,8 @@ Mounted at `/workflows` (`workflows/routes.ts`), served with `@upstash/workflow/
 - Runs are singletons named per entity (`trial-<tenantId>`, `dunning-<subscriptionId>`,
   `invoice-reminder-<invoiceId>`). The returned run ids are stored on `Subscription`/`Invoice`, so a
   successful payment cancels the matching run.
+- Trial-ending, trial-ended, and dunning emails link the owner to
+  `/dashboard/settings/billing` (onboarded owners are redirected away from `/onboarding`).
 - Every step re-reads the database, so a payment or a manual change always wins over a queued
   email. A step that finds nothing to do returns `skipped`.
 - The routes are only usable when configured; otherwise `/workflows` responds `503` and triggers
@@ -913,12 +915,16 @@ Upgrading later through checkout activates the paid subscription while keeping t
 dates as history. Abandoning a checkout started during a trial does not cancel the trial.
 
 `GET /v1/subscriptions/current` returns
-`{ status, planId?, trialStartedAt?, trialEndsAt?, currentPeriodEnd?, willRenew, cancelledAt? }`
+`{ status, planId?, trialStartedAt?, trialEndsAt?, currentPeriodEnd?, willRenew, cancelledAt?, canUpdateCard }`
 for the tenant, where `status` can be `none`, `pending`, `trialing`, `active`, `past_due`,
-`non_renewing`, or `expired`. A trial past its end date is lazily marked `expired` on read.
-Expiry is currently a **soft prompt only** — writes are not blocked. `cancelledAt` is set when the
-owner cancels a trial or paid renewal (or Paystack reports the subscription disabled) and cleared
-when a payment activates a plan or a renewal is resumed.
+`non_renewing`, or `expired`. A trial past its end date is lazily marked `expired` on read, and
+so is a paid period past `currentPeriodEnd`. Subscription-gated writes (products, stores,
+customers, invoices, payment recording, transfers, suppliers, purchase orders) return `403`
+through `requireActiveSubscription` when the plan is `expired` or `none`; reads stay open so
+expired tenants can view their data. `cancelledAt` is set when the owner cancels a trial or paid
+renewal (or Paystack reports the subscription disabled) and cleared when a payment activates a
+plan or a renewal is resumed. `canUpdateCard` is true only for `active`/`past_due` plans that
+have a Paystack subscription code.
 
 ### GET `/v1/subscriptions/payments`
 
@@ -943,6 +949,20 @@ fails nothing changes locally and it returns `502`. On success the status return
 `willRenew` becomes true, `cancelledAt` is cleared, and the response is `{ accessUntil }`. It
 returns `400` for trials, already-active subscriptions, and ended periods (an ended period is
 marked `expired`), and `404` when there is no subscription.
+
+### POST `/v1/subscriptions/card-link`
+
+**Middleware:** session → verified email → tenant → owner
+
+Generates a fresh hosted Paystack subscription management link (`GET
+/subscription/:code/manage/link`, returned as `{ url }`) so the owner can update the card on an
+`active` or `past_due` plan. Paystack's page lets the customer update their card or cancel the
+subscription; a cancel there arrives through the existing `subscription.disable` webhook. The link
+is generated on demand because it carries a short-lived token, and only `https:` links are
+accepted. A plan whose paid period already ended is lazily marked `expired` and returns `400`;
+trials (no saved card), `non_renewing` plans (resume renewal first), and plans without a
+provider subscription code also return `400`. If Paystack fails nothing changes locally and it
+returns `502`.
 
 ### POST `/v1/subscriptions/checkout`
 
@@ -1321,9 +1341,11 @@ Onboarding:
    plan"; expired/past due → "Manage plan"; none/pending → "Start your free trial" prompt.
    It does not block feature writes. Settings → Billing shows plan status, cancel/resume
    controls for owners (trials say "Cancel trial" and cancelled trials show a "Trial cancelled"
-   state), and a refund-terms link. Checkout is only offered for no plan, expired plans, or a
-   trial; mid-period plan changes are not supported, so active subscribers are told to cancel
-   renewal and choose a new plan after the period ends.
+   state), and a refund-terms link. Active and past-due plans with a Paystack subscription show
+   "Update card", which requests `/v1/subscriptions/card-link` and sends the owner to Paystack's
+   hosted page (primary action when past due). Checkout is only offered for no plan, expired
+   plans, or a trial; mid-period plan changes are not supported, so active subscribers are told
+   to cancel renewal and choose a new plan after the period ends.
 
 Team management:
 
@@ -1362,9 +1384,10 @@ they must be run on staging and cannot be automated from the local environment.
 
 These are current implementation facts, not planned features:
 
-1. **Subscription is enforced on product/transfer writes, not on store writes.** Product and
-   transfer create/update/archive/transition routes require an active subscription; reads remain
-   open so expired tenants can view their data. Store creation is not yet gated.
+1. **Subscription writes are gated, reads stay open.** Product, store, customer, invoice,
+   payment-recording, transfer, supplier, and purchase-order writes require a live subscription
+   via `requireActiveSubscription`; reads remain open so expired tenants can view their data.
+   Payment refunds stay allowed so a lapsed trader can still correct the ledger.
 2. **No automatic trial conversion (intentional).** The free trial stores no card and makes no
    Paystack call. Conversion depends on the in-app prompt; automatic charging would need a
    Paystack authorization flow and `start_date` scheduling.
@@ -1387,6 +1410,5 @@ These are current implementation facts, not planned features:
 - Automated WhatsApp/SMS messages (the client opens a pre-filled WhatsApp message; receipts are
   emailed when the customer has an email).
 - Offline sale capture and later synchronization.
-- Paid-access enforcement outside product/transfer writes.
 - Mid-period plan changes (owners cancel renewal and choose a new plan after the current period
-  ends) and self-service card updates on past-due subscriptions.
+  ends).

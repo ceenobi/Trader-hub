@@ -18,6 +18,7 @@ import {
   startTenantTrial,
   cancelTenantSubscriptionService,
   resumeTenantSubscriptionService,
+  createSubscriptionCardLinkService,
   listSubscriptionPaymentsService,
   SubscriptionServiceError,
 } from "../services/subscription.service.js";
@@ -233,6 +234,25 @@ export const resumeSubscriptionController = tryCatchFn(
       success: true,
       message: result.message,
       body: { accessUntil: result.accessUntil },
+    });
+  },
+);
+
+export const createCardLinkController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await createSubscriptionCardLinkService(tenant.id);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Card update link created.",
+      body: { url: result.url },
     });
   },
 );

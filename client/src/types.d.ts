@@ -542,6 +542,10 @@ export type ResumeSubscriptionResponse = ApiSuccessResponse<{
   accessUntil: string | null;
 }>;
 
+export type SubscriptionCardLinkResponse = ApiSuccessResponse<{
+  url: string;
+}>;
+
 export type SubscriptionStatus =
   | "none"
   | "pending"
@@ -559,6 +563,7 @@ export type CurrentSubscription = {
   currentPeriodEnd?: string;
   willRenew: boolean;
   cancelledAt?: string;
+  canUpdateCard?: boolean;
 };
 
 export type CurrentSubscriptionResponse =

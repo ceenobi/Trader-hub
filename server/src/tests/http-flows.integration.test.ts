@@ -1187,6 +1187,12 @@ test("HTTP flows: tenant, inventory, sales, payments, reports and subscriptions"
         });
         assert.equal(resumeTrial.status, 400);
 
+        const cardLinkTrial = await owner.request(
+          "/v1/subscriptions/card-link",
+          { method: "POST" },
+        );
+        assert.equal(cardLinkTrial.status, 400);
+
         const checkoutMissing = await owner.request(
           `/v1/subscriptions/checkout/${new Types.ObjectId().toString()}`,
         );
@@ -1224,6 +1230,11 @@ test("HTTP flows: tenant, inventory, sales, payments, reports and subscriptions"
 
         const staffAudit = await staff.request("/v1/audit");
         assert.equal(staffAudit.status, 403);
+
+        const staffBilling = await staff.request("/v1/subscriptions/card-link", {
+          method: "POST",
+        });
+        assert.equal(staffBilling.status, 403);
 
         const staffProfit = await staff.request("/v1/reports/profit");
         assert.equal(staffProfit.status, 403);

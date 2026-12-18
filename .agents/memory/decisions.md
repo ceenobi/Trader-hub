@@ -736,3 +736,12 @@ See `.agents/memory/index.md` for the format and rules.
   or trialing); mid-period plan changes and self-service card updates remain deferred.
 - **Purchase orders (deferred):** automated supplier messaging (email/SMS), carrier/tracking, and
   variant-level restock suggestions are not implemented.
+- **Past-due card update link:** `GET /v1/subscriptions/current` exposes `canUpdateCard`
+  (`active`/`past_due` with a Paystack subscription code), and owner-only
+  `POST /v1/subscriptions/card-link` returns Paystack's hosted management link
+  (`getSubscriptionManageLink` → `GET /subscription/:code/manage/link`, https-only). Provider
+  failure returns `502`; ended periods are lazily expired and refused; `non_renewing` must resume
+  first. The billing page shows "Update card" (primary when past due) and redirects to Paystack.
+  Trial-ending, trial-ended, and dunning emails now link to `/dashboard/settings/billing` instead
+  of `/onboarding?step=4`, which onboarded owners were redirected away from. Mid-period plan
+  changes remain deferred.
