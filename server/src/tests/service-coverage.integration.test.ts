@@ -567,6 +567,7 @@ test("service coverage: sales velocity, product/location performance, reports an
       });
 
       const { default: notificationModel } = await import("../models/notification.model.js");
+      await notificationModel.init();
       assert.equal(await notificationModel.countDocuments({ tenantId: tenant._id }), 4);
 
       const ownerInbox = await notificationFeed.listNotificationInboxService({
