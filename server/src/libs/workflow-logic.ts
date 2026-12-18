@@ -7,6 +7,7 @@ export const INVOICE_REMINDER_DAYS = [3, 7] as const;
 type SubscriptionLike = {
   status: string;
   trialEndsAt?: Date | null;
+  cancelledAt?: Date | null;
 };
 
 type InvoiceLike = {
@@ -22,7 +23,11 @@ export const trialReminderDue = (
   subscription: SubscriptionLike,
   now: Date,
 ): boolean => {
-  if (subscription.status !== "trialing" || !subscription.trialEndsAt) {
+  if (
+    subscription.status !== "trialing" ||
+    !subscription.trialEndsAt ||
+    subscription.cancelledAt
+  ) {
     return false;
   }
   const remaining = subscription.trialEndsAt.getTime() - now.getTime();
@@ -34,6 +39,7 @@ export const trialEnded = (
   now: Date,
 ): boolean =>
   subscription.status === "trialing" &&
+  !subscription.cancelledAt &&
   Boolean(subscription.trialEndsAt) &&
   subscription.trialEndsAt!.getTime() <= now.getTime();
 

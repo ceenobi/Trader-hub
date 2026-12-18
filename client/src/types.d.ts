@@ -538,6 +538,10 @@ export type CancelSubscriptionResponse = ApiSuccessResponse<{
   accessUntil: string | null;
 }>;
 
+export type ResumeSubscriptionResponse = ApiSuccessResponse<{
+  accessUntil: string | null;
+}>;
+
 export type SubscriptionStatus =
   | "none"
   | "pending"
@@ -554,6 +558,7 @@ export type CurrentSubscription = {
   trialEndsAt?: string;
   currentPeriodEnd?: string;
   willRenew: boolean;
+  cancelledAt?: string;
 };
 
 export type CurrentSubscriptionResponse =

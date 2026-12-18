@@ -18,6 +18,13 @@ test("trial reminder is due only within the last two days of an active trial", (
   assert.equal(trialReminderDue({ status: "trialing", trialEndsAt: inOneDay }, now), true);
   assert.equal(trialReminderDue({ status: "active", trialEndsAt: inOneDay }, now), false);
   assert.equal(trialReminderDue({ status: "trialing" }, now), false);
+  assert.equal(
+    trialReminderDue(
+      { status: "trialing", trialEndsAt: inOneDay, cancelledAt: now },
+      now,
+    ),
+    false,
+  );
 });
 
 test("trial ended is true only after the end date while still trialing", () => {
@@ -25,6 +32,17 @@ test("trial ended is true only after the end date while still trialing", () => {
   assert.equal(trialEnded({ status: "trialing", trialEndsAt: new Date(now.getTime() - 1) }, now), true);
   assert.equal(trialEnded({ status: "trialing", trialEndsAt: new Date(now.getTime() + DAY) }, now), false);
   assert.equal(trialEnded({ status: "active", trialEndsAt: new Date(now.getTime() - 1) }, now), false);
+  assert.equal(
+    trialEnded(
+      {
+        status: "trialing",
+        trialEndsAt: new Date(now.getTime() - 1),
+        cancelledAt: now,
+      },
+      now,
+    ),
+    false,
+  );
 });
 
 test("dunning continues only while past due", () => {

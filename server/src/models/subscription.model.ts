@@ -17,6 +17,7 @@ export interface ISubscription extends mongoose.Document {
   trialStartedAt?: Date;
   trialEndsAt?: Date;
   willRenew: boolean;
+  cancelledAt?: Date;
   lastPaymentReference?: string;
   trialWorkflowRunId?: string;
   dunningWorkflowRunId?: string;
@@ -57,6 +58,7 @@ const SubscriptionSchema = new Schema<ISubscription>(
       type: Boolean,
       default: true,
     },
+    cancelledAt: Date,
     lastPaymentReference: String,
     trialWorkflowRunId: String,
     dunningWorkflowRunId: String,

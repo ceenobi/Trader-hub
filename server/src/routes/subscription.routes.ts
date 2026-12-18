@@ -7,6 +7,7 @@ import {
   startTrialController,
   listSubscriptionPaymentsController,
   cancelSubscriptionController,
+  resumeSubscriptionController,
 } from "../controllers/subscription.controller.js";
 import { subscriptionCheckoutSchema } from "../libs/validations.js";
 import {
@@ -44,6 +45,15 @@ router.post(
   requireTenant,
   requireTenantRole("owner"),
   cancelSubscriptionController,
+);
+
+router.post(
+  "/resume",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner"),
+  resumeSubscriptionController,
 );
 
 router.post(

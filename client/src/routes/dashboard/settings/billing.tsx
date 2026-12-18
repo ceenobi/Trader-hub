@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ReceiptText } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import Modal from "@/components/ui/modal";
@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   useCancelSubscription,
   useCurrentSubscription,
+  useResumeSubscription,
   useStartSubscriptionCheckout,
   useSubscriptionPayments,
   useSubscriptionPlans,
@@ -55,6 +56,7 @@ export default function BillingSettings() {
   const plansQuery = useSubscriptionPlans();
   const sessionQuery = useQuery(getSessionQuery());
   const cancelSubscription = useCancelSubscription();
+  const resumeSubscription = useResumeSubscription();
   const startCheckout = useStartSubscriptionCheckout();
   const [searchParams] = useSearchParams();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -69,16 +71,24 @@ export default function BillingSettings() {
   const checkoutReference = searchParams.get("reference");
   const effectiveSelectedPlan =
     selectedPlan ?? subscription?.planId ?? plans[0]?.id ?? null;
+  const isTrial = status === "trialing";
+  const trialCancelled = isTrial && Boolean(subscription?.cancelledAt);
+  // Checkout is only accepted for no plan, an expired plan, or during a trial.
+  const canChoosePlan =
+    isOwner && (status === "none" || status === "expired" || isTrial);
   const canCancel =
     isOwner &&
-    status !== "none" &&
-    status !== "pending" &&
-    status !== "expired" &&
-    status !== "non_renewing";
-  const accessUntil =
-    status === "trialing"
-      ? subscription?.trialEndsAt
-      : subscription?.currentPeriodEnd;
+    ((isTrial && !trialCancelled) ||
+      status === "active" ||
+      status === "past_due");
+  const canResume = isOwner && status === "non_renewing";
+  const statusLabel = trialCancelled ? "Trial cancelled" : STATUS_LABELS[status];
+  const statusClass = trialCancelled
+    ? STATUS_CLASSES.non_renewing
+    : STATUS_CLASSES[status];
+  const accessUntil = isTrial
+    ? subscription?.trialEndsAt
+    : subscription?.currentPeriodEnd;
 
   return (
     <div className="space-y-6">
@@ -91,9 +101,9 @@ export default function BillingSettings() {
             </p>
           </div>
           <span
-            className={`w-fit rounded-full px-2.5 py-1 text-micro font-medium ${STATUS_CLASSES[status]}`}
+            className={`w-fit rounded-full px-2.5 py-1 text-micro font-medium ${statusClass}`}
           >
-            {STATUS_LABELS[status]}
+            {statusLabel}
           </span>
         </div>
 
@@ -142,18 +152,28 @@ export default function BillingSettings() {
           </dl>
         )}
 
+        {trialCancelled && (
+          <p className="rounded-xl bg-surface-warm px-3 py-2 text-body text-warm-ink">
+            Your trial is cancelled. You keep access
+            {accessUntil ? ` until ${formatDate(accessUntil)}` : " until the trial ends"}{" "}
+            and you will not be charged automatically. Choose a plan if you
+            want to keep using Ownashop after that.
+          </p>
+        )}
+
         {status === "non_renewing" && (
           <p className="rounded-xl bg-surface-warm px-3 py-2 text-body text-warm-ink">
             Your plan will not renew.
             {accessUntil ? ` You keep access until ${formatDate(accessUntil)}.` : ""}{" "}
-            Choose a plan again to continue after that.
+            You can resume renewal before then, or choose a plan again after it
+            ends.
           </p>
         )}
 
         {status === "past_due" && (
           <p className="rounded-xl bg-status-low-bg px-3 py-2 text-body text-status-low">
-            A renewal payment failed. Update your payment details by choosing a
-            plan, or your access may end.
+            A renewal payment failed. We will email you reminders. If the
+            renewal is not paid, your access will end after the current period.
           </p>
         )}
 
@@ -165,15 +185,29 @@ export default function BillingSettings() {
         )}
 
         <div className="flex flex-wrap gap-2">
-          {isOwner && (
+          {canChoosePlan && (
             <Button
               className="h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => setChangePlanOpen(true)}
               type="button"
             >
-              {status === "none" || status === "expired"
-                ? "Choose a plan"
-                : "Change plan"}
+              {isTrial ? "Upgrade to a paid plan" : "Choose a plan"}
+            </Button>
+          )}
+          {canResume && (
+            <Button
+              className="h-11 rounded-full text-status-healthy"
+              disabled={resumeSubscription.isPending}
+              onClick={() =>
+                resumeSubscription.mutate(undefined, {
+                  onSuccess: (response) => toast.success(response.message),
+                  onError: (error) => toast.error(error.message),
+                })
+              }
+              type="button"
+              variant="outline"
+            >
+              {resumeSubscription.isPending ? "Resuming…" : "Resume renewal"}
             </Button>
           )}
           {canCancel && (
@@ -183,10 +217,17 @@ export default function BillingSettings() {
               type="button"
               variant="outline"
             >
-              Cancel subscription
+              {isTrial ? "Cancel trial" : "Cancel subscription"}
             </Button>
           )}
         </div>
+
+        {isOwner && status === "active" && subscription?.currentPeriodEnd && (
+          <p className="text-micro text-softGray">
+            Want a different plan? Cancel renewal, then choose a new plan after{" "}
+            {formatDate(subscription.currentPeriodEnd)}.
+          </p>
+        )}
       </section>
 
       <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
@@ -358,10 +399,14 @@ export default function BillingSettings() {
       </Modal>
 
       <Modal
-        description="Renewal stops now. You keep access until the end of the period you already paid for, and nothing is refunded. You can choose a plan again later."
+        description={
+          isTrial
+            ? "Trial reminders stop and your trial runs until its end date. You will not be charged automatically."
+            : "Renewal stops now. You keep access until the end of the period you already paid for. Cancelling does not automatically refund the current period."
+        }
         isOpen={confirmCancel}
         setIsOpen={setConfirmCancel}
-        title="Cancel your subscription?"
+        title={isTrial ? "Cancel your trial?" : "Cancel your subscription?"}
       >
         <div className="space-y-4 pt-4">
           <p className="flex items-start gap-2 rounded-xl bg-surface-subtle px-3 py-2 text-body text-softGray">
@@ -373,13 +418,26 @@ export default function BillingSettings() {
               ? `You will keep access until ${formatDate(accessUntil)}.`
               : "You will keep access until the end of the current period."}
           </p>
+          {!isTrial && (
+            <p className="text-body text-softGray">
+              Some cases qualify for a refund under our{" "}
+              <Link
+                className="font-medium text-mainBlack underline underline-offset-2"
+                onClick={() => setConfirmCancel(false)}
+                to="/terms"
+              >
+                refund terms
+              </Link>
+              .
+            </p>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               onClick={() => setConfirmCancel(false)}
               type="button"
               variant="outline"
             >
-              Keep subscription
+              {isTrial ? "Keep trial" : "Keep subscription"}
             </Button>
             <Button
               className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
@@ -397,7 +455,9 @@ export default function BillingSettings() {
             >
               {cancelSubscription.isPending
                 ? "Cancelling…"
-                : "Cancel subscription"}
+                : isTrial
+                  ? "Cancel trial"
+                  : "Cancel subscription"}
             </Button>
           </div>
         </div>

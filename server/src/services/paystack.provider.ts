@@ -285,21 +285,24 @@ class PaystackProvider implements PaymentProvider {
   }
 
   /**
-   * Stops a Paystack subscription from renewing. Paystack requires the
-   * subscription's email token, so it is read from the subscription first.
+   * Reads the subscription's email token, which Paystack requires to enable
+   * or disable a subscription.
    */
-  async disableSubscription(subscriptionCode: string): Promise<void> {
+  private async getSubscriptionEmailToken(
+    subscriptionCode: string,
+  ): Promise<{ secret: string; emailToken: string }> {
     const secret = env.PAYSTACK_SECRET_KEY;
     if (!secret) {
       throw new Error("Paystack is not configured.");
     }
-    const headers = { Authorization: `Bearer ${secret}` };
-
     const details = await axios.get<
       PaystackResponse<Record<string, unknown>>
     >(
       `${this.baseUrl}/subscription/${encodeURIComponent(subscriptionCode)}`,
-      { headers, timeout: this.requestTimeoutMs },
+      {
+        headers: { Authorization: `Bearer ${secret}` },
+        timeout: this.requestTimeoutMs,
+      },
     );
     const emailToken = getString(details.data.data, "email_token");
     if (!details.data.status || !emailToken) {
@@ -308,22 +311,46 @@ class PaystackProvider implements PaymentProvider {
           "Paystack did not return the subscription email token.",
       );
     }
+    return { secret, emailToken };
+  }
 
+  private async setSubscriptionEnabled(
+    subscriptionCode: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const { secret, emailToken } = await this.getSubscriptionEmailToken(
+      subscriptionCode,
+    );
+    const action = enabled ? "enable" : "disable";
     const response = await axios.post<
       PaystackResponse<Record<string, unknown>>
     >(
-      `${this.baseUrl}/subscription/disable`,
+      `${this.baseUrl}/subscription/${action}`,
       { code: subscriptionCode, token: emailToken },
       {
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "Content-Type": "application/json",
+        },
         timeout: this.requestTimeoutMs,
       },
     );
     if (!response.data.status) {
       throw new Error(
-        response.data.message || "Paystack could not disable the subscription.",
+        response.data.message ||
+          `Paystack could not ${action} the subscription.`,
       );
     }
+  }
+
+  /** Stops a Paystack subscription from renewing. */
+  async disableSubscription(subscriptionCode: string): Promise<void> {
+    await this.setSubscriptionEnabled(subscriptionCode, false);
+  }
+
+  /** Resumes a disabled Paystack subscription so it renews again. */
+  async enableSubscription(subscriptionCode: string): Promise<void> {
+    await this.setSubscriptionEnabled(subscriptionCode, true);
   }
 
   /** Nigerian banks for the payout-account picker. */
