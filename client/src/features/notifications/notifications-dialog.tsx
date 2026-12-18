@@ -51,7 +51,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   payments: "Payments and billing",
   transfers: "Stock transfers",
   team: "Team changes",
-  stock: "Low stock",
+  stock: "Stock alerts",
   invoices: "Overdue invoices",
 };
 

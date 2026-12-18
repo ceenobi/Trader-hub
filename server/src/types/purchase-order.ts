@@ -20,3 +20,29 @@ export type SupplierStatusFilter = (typeof SUPPLIER_STATUS_FILTERS)[number];
 
 export const MAX_PURCHASE_ORDER_LINES = 100;
 export const MAX_PURCHASE_ORDER_QUANTITY = 1_000_000;
+
+export type RestockReason =
+  | "out_of_stock"
+  | "below_threshold"
+  | "run_out_before_lead_time";
+
+/** One location that needs stock, with a suggested order quantity. */
+export type RestockSuggestion = {
+  productId: string;
+  productName: string;
+  sellingUnit: string;
+  storeId: string;
+  location: string;
+  quantity: number;
+  threshold: number;
+  leadTimeDays: number;
+  daysOfStockLeft: number | null;
+  perDay: number;
+  basis: "velocity" | "no_sales" | "too_few_sales";
+  reason: RestockReason;
+  /** Units still expected from open (ordered / part-received) purchase orders. */
+  incomingQuantity: number;
+  suggestedQuantity: number;
+  unitCostKobo: number;
+  lastSupplier?: { supplierId: string; name: string };
+};

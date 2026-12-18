@@ -860,6 +860,34 @@ export type ReceivePurchaseOrderRequest = {
   note?: string;
 };
 
+export type RestockReason =
+  | "out_of_stock"
+  | "below_threshold"
+  | "run_out_before_lead_time";
+
+export type RestockSuggestion = {
+  productId: string;
+  productName: string;
+  sellingUnit: string;
+  storeId: string;
+  location: string;
+  quantity: number;
+  threshold: number;
+  leadTimeDays: number;
+  daysOfStockLeft: number | null;
+  perDay: number;
+  basis: "velocity" | "no_sales" | "too_few_sales";
+  reason: RestockReason;
+  incomingQuantity: number;
+  suggestedQuantity: number;
+  unitCostKobo: number;
+  lastSupplier?: { supplierId: string; name: string };
+};
+
+export type RestockSuggestionListResponse = ApiSuccessResponse<
+  RestockSuggestion[]
+>;
+
 export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "void";
 
 export type InvoiceLine = {

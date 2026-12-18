@@ -54,6 +54,14 @@ export const formatKobo = (kobo: number) =>
     maximumFractionDigits: 2,
   }).format(kobo / 100);
 
+/** Nigerian numbers are usually written 0803…; WhatsApp needs the 234 form. */
+export const toWhatsAppNumber = (phone: string): string => {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("234")) return digits;
+  if (digits.startsWith("0")) return `234${digits.slice(1)}`;
+  return digits;
+};
+
 export const formatDate = (value?: string | Date) => {
   if (!value) return "Not available";
   const date = value instanceof Date ? value : new Date(value);

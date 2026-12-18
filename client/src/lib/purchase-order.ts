@@ -1,4 +1,9 @@
-import type { ProductListItem } from "@/types";
+import { formatDate, formatKobo } from "@/lib/utils";
+import type {
+  ProductListItem,
+  PurchaseOrderDetail,
+  RestockSuggestion,
+} from "@/types";
 
 /**
  * Client-side helpers for supplier purchase orders. Pure functions so the
@@ -83,4 +88,50 @@ export const buildReceiptLines = (
     return { success: false, message: "Enter at least one quantity received." };
   }
   return { success: true, items };
+};
+
+/** Plain-text order the trader can send a supplier over WhatsApp. */
+export const buildPurchaseOrderShareMessage = (
+  order: Pick<
+    PurchaseOrderDetail,
+    "reference" | "items" | "subtotalKobo" | "store" | "expectedAt" | "note"
+  >,
+): string => {
+  const lines = order.items.map(
+    (item, index) =>
+      `${index + 1}. ${item.name} — ${item.quantity} × ${formatKobo(item.unitCostKobo)} = ${formatKobo(item.lineTotalKobo)}`,
+  );
+  const parts = [
+    `Purchase order ${order.reference}`,
+    `Deliver to: ${order.store.location}`,
+    "",
+    ...lines,
+    "",
+    `Total: ${formatKobo(order.subtotalKobo)}`,
+  ];
+  if (order.expectedAt) {
+    parts.push(`Expected: ${formatDate(order.expectedAt)}`);
+  }
+  if (order.note?.trim()) {
+    parts.push("", `Note: ${order.note.trim()}`);
+  }
+  return parts.join("\n");
+};
+
+/** Link to the new purchase order form prefilled from a restock suggestion. */
+export const purchaseOrderPrefillPath = (
+  suggestion: RestockSuggestion,
+): string => {
+  const params = new URLSearchParams({
+    productId: suggestion.productId,
+    storeId: suggestion.storeId,
+    quantity: String(suggestion.suggestedQuantity),
+  });
+  if (suggestion.lastSupplier?.supplierId) {
+    params.set("supplierId", suggestion.lastSupplier.supplierId);
+  }
+  if (suggestion.unitCostKobo > 0) {
+    params.set("unitCost", String(suggestion.unitCostKobo / 100));
+  }
+  return `/dashboard/purchase-orders/new?${params.toString()}`;
 };

@@ -3,11 +3,18 @@ import type { z } from "zod";
 import { bumpListGeneration } from "../libs/cache.js";
 import { findStockBinLocation } from "../libs/pick-list.js";
 import {
+  RESTOCK_SUGGESTION_LIMIT,
+  describeRestockNeed,
+  planRestockQuantity,
+  restockUrgencyRank,
+} from "../libs/restock.js";
+import {
   computePurchaseOrderTotals,
   formatPurchaseOrderReference,
   planPurchaseOrderReceipt,
   purchaseOrderProgress,
 } from "../libs/purchase-order.js";
+import { velocityWindowStart } from "../libs/sales-velocity.js";
 import {
   applyStockDelta,
   readStockQuantity,
@@ -30,8 +37,17 @@ import StockAdjustment from "../models/stock-adjustment.model.js";
 import storeModel from "../models/store.model.js";
 import supplierModel from "../models/supplier.model.js";
 import tenantModel from "../models/tenant.model.js";
+import {
+  DEFAULT_LEAD_TIME_DAYS,
+  DEFAULT_LOW_STOCK_THRESHOLD,
+} from "../types/store.js";
+import type { RestockSuggestion } from "../types/purchase-order.js";
 import { recordAudit } from "./audit.service.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import {
+  estimateProductLocations,
+  getSoldIndex,
+} from "./sales-velocity.service.js";
 
 type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>;
@@ -727,4 +743,162 @@ export const cancelPurchaseOrderService = async (
   });
 
   return { success: true, purchaseOrder: await serializeDetail(order) };
+};
+
+/**
+ * Restock hints per product and location: locations that are out, at or
+ * under their threshold, or likely to run out before a delivery arrives.
+ * Suggested quantities come from recent sales velocity (when there is
+ * enough history) and subtract units already on open purchase orders.
+ */
+export const listRestockSuggestionsService = async (
+  tenantId: string,
+): Promise<{ success: true; suggestions: RestockSuggestion[] }> => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const [stores, products, soldIndex, orders] = await Promise.all([
+    storeModel
+      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .select("_id store.location lowStockThreshold leadTimeDays")
+      .lean(),
+    productModel
+      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .select(
+        "_id name sellingUnit stockByLocation reorderPoints createdAt costPriceKobo variants.costPriceKobo",
+      )
+      .lean(),
+    getSoldIndex({ since: velocityWindowStart(), tenantId: tenantObjectId }),
+    purchaseOrderModel
+      .find({
+        tenantId: tenantObjectId,
+        status: { $in: ["ordered", "partially_received", "received"] },
+      })
+      .sort({ createdAt: -1 })
+      .select("status storeId items supplierId supplierSnapshot createdAt")
+      .lean(),
+  ]);
+
+  const locations = new Map(
+    stores.map((store) => [store._id.toString(), store]),
+  );
+  const thresholds = new Map(
+    stores.map((store) => [
+      store._id.toString(),
+      store.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD,
+    ]),
+  );
+  const leadTimes = new Map(
+    stores.map((store) => [
+      store._id.toString(),
+      store.leadTimeDays ?? DEFAULT_LEAD_TIME_DAYS,
+    ]),
+  );
+
+  const incoming = new Map<string, number>();
+  const lastSupplier = new Map<
+    string,
+    { supplierId: string; name: string; unitCostKobo?: number }
+  >();
+  for (const order of orders) {
+    const storeId = order.storeId.toString();
+    const open =
+      order.status === "ordered" || order.status === "partially_received";
+    for (const item of order.items) {
+      const productId = item.productId.toString();
+      if (open) {
+        const remaining = Math.max(0, item.quantity - item.receivedQuantity);
+        if (remaining > 0) {
+          const key = `${productId}:${storeId}`;
+          incoming.set(key, (incoming.get(key) ?? 0) + remaining);
+        }
+      }
+      if (!lastSupplier.has(productId)) {
+        lastSupplier.set(productId, {
+          supplierId: order.supplierId.toString(),
+          name: order.supplierSnapshot?.name ?? "Supplier",
+          unitCostKobo: item.unitCostKobo,
+        });
+      }
+    }
+  }
+
+  const suggestions: RestockSuggestion[] = [];
+  for (const product of products) {
+    const productId = product._id.toString();
+    const reorderPoints = new Map(
+      (
+        product as unknown as {
+          reorderPoints?: Array<{ storeId: { toString(): string }; value: number }>;
+        }
+      ).reorderPoints?.map((point) => [point.storeId.toString(), point.value]) ??
+        [],
+    );
+    const productThresholds = new Map([...thresholds, ...reorderPoints]);
+    const previous = lastSupplier.get(productId);
+    const firstVariant = (
+      product as unknown as {
+        variants?: Array<{ costPriceKobo?: number }>;
+      }
+    ).variants?.[0];
+    const fallbackCost =
+      product.costPriceKobo ?? firstVariant?.costPriceKobo ?? 0;
+
+    for (const entry of estimateProductLocations({
+      product,
+      soldIndex,
+      thresholds: productThresholds,
+      leadTimes,
+    })) {
+      const store = locations.get(entry.storeId);
+      if (!store) continue;
+      const reason = describeRestockNeed(entry);
+      if (!reason) continue;
+      const incomingQuantity =
+        incoming.get(`${productId}:${entry.storeId}`) ?? 0;
+      const suggestedQuantity = planRestockQuantity({
+        quantity: entry.quantity,
+        threshold: entry.threshold,
+        leadTimeDays: entry.leadTimeDays,
+        estimate: entry.estimate,
+        incomingQuantity,
+      });
+      if (suggestedQuantity < 1) continue;
+
+      suggestions.push({
+        productId,
+        productName: product.name,
+        sellingUnit: product.sellingUnit ?? "unit",
+        storeId: entry.storeId,
+        location: store.store?.location ?? "Location",
+        quantity: entry.quantity,
+        threshold: entry.threshold,
+        leadTimeDays: entry.leadTimeDays,
+        daysOfStockLeft: entry.estimate.daysOfStockLeft,
+        perDay: entry.estimate.perDay,
+        basis: entry.estimate.basis,
+        reason,
+        incomingQuantity,
+        suggestedQuantity,
+        unitCostKobo: previous?.unitCostKobo ?? fallbackCost,
+        ...(previous && {
+          lastSupplier: {
+            supplierId: previous.supplierId,
+            name: previous.name,
+          },
+        }),
+      });
+    }
+  }
+
+  suggestions.sort(
+    (a, b) =>
+      restockUrgencyRank(a.reason) - restockUrgencyRank(b.reason) ||
+      (a.daysOfStockLeft ?? Number.POSITIVE_INFINITY) -
+        (b.daysOfStockLeft ?? Number.POSITIVE_INFINITY) ||
+      b.suggestedQuantity - a.suggestedQuantity,
+  );
+
+  return {
+    success: true,
+    suggestions: suggestions.slice(0, RESTOCK_SUGGESTION_LIMIT),
+  };
 };

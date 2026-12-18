@@ -4,6 +4,7 @@ import {
   createPurchaseOrderController,
   getPurchaseOrderController,
   listPurchaseOrdersController,
+  listRestockSuggestionsController,
   orderPurchaseOrderController,
   receivePurchaseOrderController,
   updatePurchaseOrderController,
@@ -49,6 +50,14 @@ router.post(
   requireActiveSubscription,
   validateFormData(createPurchaseOrderSchema),
   createPurchaseOrderController,
+);
+
+router.get(
+  "/suggestions",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  listRestockSuggestionsController,
 );
 
 router.get(

@@ -673,3 +673,174 @@ test("purchase order HTTP routes validate input and enforce role gates", async (
     await db.close();
   }
 });
+
+/**
+ * Restock suggestions list locations that are out or low, suggest a quantity
+ * above open purchase orders, and remember the supplier and cost from the
+ * last order for that product.
+ */
+test("restock suggestions account for open purchase orders and last supplier", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      { createSupplierService },
+      {
+        createPurchaseOrderService,
+        listRestockSuggestionsService,
+        orderPurchaseOrderService,
+      },
+      { createProductService },
+      { default: authUserModel },
+      { default: memberModel },
+      { default: tenantModel },
+      { default: storeModel },
+    ] = await Promise.all([
+      import("../services/supplier.service.js"),
+      import("../services/purchase-order.service.js"),
+      import("../services/product.service.js"),
+      import("../models/auth-user.model.js"),
+      import("../models/member.model.js"),
+      import("../models/tenant.model.js"),
+      import("../models/store.model.js"),
+    ]);
+
+    const tenantId = new Types.ObjectId();
+    const ownerId = new Types.ObjectId();
+    const tenantIdString = tenantId.toString();
+    const ownerIdString = ownerId.toString();
+
+    await tenantModel.collection.insertOne({
+      _id: tenantId,
+      name: "Restock Suggestions",
+      owner: ownerId,
+      isActive: true,
+    });
+    await memberModel.collection.insertOne({
+      organizationId: tenantId,
+      userId: ownerId,
+      role: "owner",
+      status: "active",
+      createdAt: new Date(),
+    });
+    await authUserModel.collection.insertOne({
+      _id: ownerId,
+      name: "Owner",
+      email: "restock-suggestions@example.com",
+    });
+
+    const store = await storeModel.create({
+      tenantId,
+      owner: ownerId,
+      businessName: "Restock Suggestions",
+      category: ["provision"],
+      address: "1 Test Road",
+      store: { shop: "shop", location: "Main", landmark: "Near" },
+      isDefault: true,
+      lowStockThreshold: 10,
+      leadTimeDays: 7,
+    });
+
+    const low = await createProductService(
+      tenantIdString,
+      {
+        name: "Beans",
+        category: "foodstuff",
+        sellingUnit: "bag",
+        prices: { retailPriceKobo: 90_000 },
+        priceBreaks: [],
+        costPriceKobo: 50_000,
+        stockByLocation: [{ storeId: store._id.toString(), quantity: 0 }],
+      },
+      true,
+      ownerIdString,
+    );
+    assert.equal(low.success, true, JSON.stringify(low));
+    if (!low.success) return;
+
+    const healthy = await createProductService(
+      tenantIdString,
+      {
+        name: "Garri",
+        category: "foodstuff",
+        sellingUnit: "bag",
+        prices: { retailPriceKobo: 30_000 },
+        priceBreaks: [],
+        costPriceKobo: 20_000,
+        stockByLocation: [{ storeId: store._id.toString(), quantity: 100 }],
+      },
+      true,
+      ownerIdString,
+    );
+    assert.equal(healthy.success, true, JSON.stringify(healthy));
+    if (!healthy.success) return;
+
+    const supplier = await createSupplierService(tenantIdString, ownerIdString, {
+      name: "Lagos Wholesale",
+      phone: "08011112222",
+    });
+    assert.equal(supplier.success, true);
+    if (!supplier.success) return;
+
+    const created = await createPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      {
+        supplierId: supplier.supplier._id,
+        storeId: store._id.toString(),
+        items: [{ productId: low.product._id.toString(), quantity: 10 }],
+        status: "ordered",
+      },
+    );
+    assert.equal(created.success, true, JSON.stringify(created));
+    if (!created.success) return;
+
+    const suggestions = await listRestockSuggestionsService(tenantIdString);
+    assert.equal(suggestions.suggestions.length, 1);
+    const suggestion = suggestions.suggestions[0]!;
+    assert.equal(suggestion.productId, low.product._id.toString());
+    assert.equal(suggestion.reason, "out_of_stock");
+    assert.equal(suggestion.quantity, 0);
+    assert.equal(suggestion.incomingQuantity, 10);
+    // Fallback target is twice the threshold (20); 10 already on the way.
+    assert.equal(suggestion.suggestedQuantity, 10);
+    assert.equal(suggestion.unitCostKobo, 50_000);
+    assert.deepEqual(suggestion.lastSupplier, {
+      supplierId: supplier.supplier._id,
+      name: "Lagos Wholesale",
+    });
+
+    // A draft order has not been placed, so it does not count as incoming.
+    const draft = await createPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      {
+        supplierId: supplier.supplier._id,
+        storeId: store._id.toString(),
+        items: [{ productId: low.product._id.toString(), quantity: 5 }],
+        status: "draft",
+      },
+    );
+    assert.equal(draft.success, true);
+    if (!draft.success) return;
+    const afterDraft = await listRestockSuggestionsService(tenantIdString);
+    assert.equal(afterDraft.suggestions[0]?.incomingQuantity, 10);
+
+    // Once ordered, the extra 5 units reduce the suggested quantity.
+    const orderedDraft = await orderPurchaseOrderService(
+      tenantIdString,
+      ownerIdString,
+      draft.purchaseOrder._id,
+    );
+    assert.equal(orderedDraft.success, true);
+    const afterOrder = await listRestockSuggestionsService(tenantIdString);
+    assert.equal(afterOrder.suggestions[0]?.incomingQuantity, 15);
+    assert.equal(afterOrder.suggestions[0]?.suggestedQuantity, 5);
+  } finally {
+    await db.close();
+  }
+});

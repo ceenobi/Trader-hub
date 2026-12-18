@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ClipboardList,
+  PackagePlus,
   Plus,
   Search,
   X,
@@ -14,14 +15,22 @@ import DataTable, {
 import EmptyState from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePurchaseOrders } from "@/features/purchase-orders/api";
+import {
+  usePurchaseOrders,
+  useRestockSuggestions,
+} from "@/features/purchase-orders/api";
 import { useSupplier } from "@/features/suppliers/api";
+import { purchaseOrderPrefillPath } from "@/lib/purchase-order";
 import {
   PURCHASE_ORDER_STATUS_CLASSES,
   PURCHASE_ORDER_STATUS_LABELS,
 } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
-import type { PurchaseOrderListItem, PurchaseOrderStatus } from "@/types";
+import type {
+  PurchaseOrderListItem,
+  PurchaseOrderStatus,
+  RestockReason,
+} from "@/types";
 
 const STATUS_FILTERS: Array<{
   value: "all" | PurchaseOrderStatus;
@@ -34,6 +43,12 @@ const STATUS_FILTERS: Array<{
   { value: "received", label: "Received" },
   { value: "cancelled", label: "Cancelled" },
 ];
+
+const RESTOCK_REASON_LABELS: Record<RestockReason, string> = {
+  out_of_stock: "Out of stock",
+  below_threshold: "Low stock",
+  run_out_before_lead_time: "Running out soon",
+};
 
 const isStatusFilter = (
   value: string | null,
@@ -169,6 +184,8 @@ export default function PurchaseOrders() {
     limit: pageSize,
   });
   const supplierQuery = useSupplier(supplierId);
+  const suggestionsQuery = useRestockSuggestions();
+  const suggestions = suggestionsQuery.data?.body ?? [];
   const orders = ordersQuery.data?.body.orders ?? [];
   const pagination = ordersQuery.data?.body.pagination;
 
@@ -302,6 +319,77 @@ export default function PurchaseOrders() {
           New purchase order
         </ButtonLink>
       </header>
+
+      {suggestions.length > 0 && (
+        <section
+          aria-labelledby="restock-title"
+          className="space-y-3 rounded-2xl border border-status-low/25 bg-amberLight p-4 sm:p-5"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-status-low">
+              <PackagePlus aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-semibold text-mainBlack" id="restock-title">
+                Restock suggestions
+              </h2>
+              <p className="mt-1 text-body leading-6 text-ink-500">
+                Locations that are out, low, or likely to run out before a
+                delivery arrives. Suggested quantities subtract stock already
+                on open purchase orders.
+              </p>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {suggestions.map((suggestion) => (
+              <li
+                className="rounded-2xl bg-card p-3 sm:p-4"
+                key={`${suggestion.productId}:${suggestion.storeId}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-sm font-semibold text-mainBlack">
+                    {suggestion.productName}
+                  </p>
+                  <span className="shrink-0 rounded-full bg-status-low-bg px-2 py-0.5 text-micro font-medium text-status-low">
+                    {RESTOCK_REASON_LABELS[suggestion.reason]}
+                  </span>
+                </div>
+                <p className="mt-1 text-caption leading-5 text-ink-500">
+                  Order{" "}
+                  <span className="font-semibold text-mainBlack">
+                    {suggestion.suggestedQuantity} {suggestion.sellingUnit}
+                    {suggestion.suggestedQuantity === 1 ? "" : "s"}
+                  </span>{" "}
+                  for {suggestion.location} ({suggestion.quantity} in stock
+                  {suggestion.basis === "velocity" &&
+                  suggestion.daysOfStockLeft !== null
+                    ? `, about ${suggestion.daysOfStockLeft} day${
+                        suggestion.daysOfStockLeft === 1 ? "" : "s"
+                      } left at ${suggestion.perDay.toFixed(1)} ${
+                        suggestion.sellingUnit
+                      }/day`
+                    : `, restock takes ${suggestion.leadTimeDays} day${
+                        suggestion.leadTimeDays === 1 ? "" : "s"
+                      }`}
+                  ).
+                  {suggestion.incomingQuantity > 0 &&
+                    ` ${suggestion.incomingQuantity} already on order.`}
+                  {suggestion.lastSupplier &&
+                    ` Last supplier: ${suggestion.lastSupplier.name}.`}
+                </p>
+                <ButtonLink
+                  className="mt-2 h-11 rounded-full px-3"
+                  to={purchaseOrderPrefillPath(suggestion)}
+                  variant="outline"
+                >
+                  Create purchase order
+                  <Plus aria-hidden="true" />
+                </ButtonLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">

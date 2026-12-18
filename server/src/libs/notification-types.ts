@@ -26,7 +26,7 @@ export const NOTIFICATION_TYPES: Record<NotificationCategory, string[]> = {
     "transfer_overdue",
   ],
   team: ["member_joined"],
-  stock: ["low_stock"],
+  stock: ["low_stock", "purchase_order_overdue"],
   invoices: ["invoice_overdue"],
 };
 

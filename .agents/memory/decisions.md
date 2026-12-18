@@ -716,5 +716,14 @@ See `.agents/memory/index.md` for the format and rules.
   an active subscription; supplier delete and PO order/cancel are owner/manager, supplier
   create/update and PO create/edit/receive include staff. Client has a **Buy** sidebar group
   with `/dashboard/suppliers`, `/dashboard/purchase-orders`, `/new`, and `/:purchaseOrderId`.
-- **Purchase orders (deferred):** supplier messaging, carrier/tracking, and predictive restock
-  suggestions from PO history are not implemented.
+- **Restock suggestions, PO overdue alerts, supplier WhatsApp share:** `GET
+  /v1/purchase-orders/suggestions` combines sales velocity (`estimateProductLocations`), location
+  thresholds/lead times, and open purchase-order remaining quantities. `server/src/libs/restock.ts`
+  holds the pure reason/quantity/urgency rules (cover = lead time + 14 days; fallback target =
+  twice the threshold; open orders subtract from the suggestion). Restock suggestions are
+  statistical estimates from recent sales, not AI/ML. The client purchase-orders page renders a
+  suggestion card whose "Create purchase order" link prefills the new-order form. PO detail pages
+  add a WhatsApp share link (message built by `buildPurchaseOrderShareMessage`). `runNotificationCron`
+  emits `purchase_order_overdue` once per open order past `expectedAt` (stock category).
+- **Purchase orders (deferred):** automated supplier messaging (email/SMS), carrier/tracking, and
+  variant-level restock suggestions are not implemented.
