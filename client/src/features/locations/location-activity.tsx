@@ -4,6 +4,7 @@ import {
   ArrowDownToLine,
   ArrowRightLeft,
   ClipboardCheck,
+  PackageCheck,
   SlidersHorizontal,
   Star,
   type LucideIcon,
@@ -21,6 +22,7 @@ const ICONS: Partial<Record<LocationActivityType, LucideIcon>> = {
   threshold: SlidersHorizontal,
   transfer_out: ArrowRightLeft,
   transfer_in: ArrowDownToLine,
+  receipt: PackageCheck,
 };
 
 export default function LocationActivityLog({ storeId }: { storeId: string }) {

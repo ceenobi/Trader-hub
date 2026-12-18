@@ -22,6 +22,7 @@ describe("navigation and support constants", () => {
       "home",
       "sell",
       "stock",
+      "buy",
       "money",
       "support",
     ]);

@@ -2,6 +2,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { getCustomerQuery } from "@/features/customers/api";
 import { getInvoiceQuery } from "@/features/invoices/api";
 import { getPaymentQuery } from "@/features/payments/api";
+import { getPurchaseOrderQuery } from "@/features/purchase-orders/api";
 import {
   getProductQuery,
   getProductsForStoreQuery,
@@ -69,6 +70,13 @@ export const loadCustomer = ({ params }: LoaderFunctionArgs) =>
 export const loadTransfer = ({ params }: LoaderFunctionArgs) =>
   prefetch(() =>
     queryClient.ensureQueryData(getTransferQuery(param(params, "transferId"))),
+  );
+
+export const loadPurchaseOrder = ({ params }: LoaderFunctionArgs) =>
+  prefetch(() =>
+    queryClient.ensureQueryData(
+      getPurchaseOrderQuery(param(params, "purchaseOrderId")),
+    ),
   );
 
 /** The location page blocks on all three of these before it can render. */

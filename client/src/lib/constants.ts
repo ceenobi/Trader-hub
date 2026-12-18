@@ -1,8 +1,10 @@
 import type { StoreCategory, TenantRole } from "@/types";
 import {
   Box,
+  Building2,
   ChartColumn,
   CircleHelp,
+  ClipboardList,
   CreditCard,
   LayoutGridCircles,
   MapPin,
@@ -73,6 +75,22 @@ export const sideBarLinks: SidebarLinkGroup[] = [
         name: "Transfers",
         href: "/dashboard/transfers",
         icon: Van,
+      },
+    ],
+  },
+  {
+    id: "buy",
+    title: "Buy",
+    children: [
+      {
+        name: "Suppliers",
+        href: "/dashboard/suppliers",
+        icon: Building2,
+      },
+      {
+        name: "Purchase orders",
+        href: "/dashboard/purchase-orders",
+        icon: ClipboardList,
       },
     ],
   },

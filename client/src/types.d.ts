@@ -615,7 +615,8 @@ export type StockAdjustmentReason =
   | "lost"
   | "expired"
   | "correction"
-  | "stocktake";
+  | "stocktake"
+  | "restock";
 
 export type AdjustStockRequest = {
   productId: string;
@@ -653,7 +654,8 @@ export type LocationActivityType =
   | "threshold"
   | "location_update"
   | "transfer_out"
-  | "transfer_in";
+  | "transfer_in"
+  | "receipt";
 
 export type LocationActivity = {
   _id: string;
@@ -726,6 +728,137 @@ export type CustomerDetailResponse = ApiSuccessResponse<{
   customer: CustomerSummary;
   invoices: InvoiceCustomerRef[];
 }>;
+
+export type SupplierSummary = {
+  _id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+  isActive: boolean;
+  openOrderCount: number;
+  lastOrderAt?: string;
+  createdAt: string;
+};
+
+export type SupplierOrderHint = {
+  _id: string;
+  reference: string;
+  status: PurchaseOrderStatus;
+  subtotalKobo: number;
+  createdAt: string;
+  expectedAt?: string;
+};
+
+export type SupplierListResponse = ApiSuccessResponse<{
+  suppliers: SupplierSummary[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}>;
+
+export type SupplierResponse = ApiSuccessResponse<{ supplier: SupplierSummary }>;
+
+export type SupplierDetailResponse = ApiSuccessResponse<{
+  supplier: SupplierSummary;
+  recentOrders: SupplierOrderHint[];
+}>;
+
+export type PurchaseOrderStatus =
+  | "draft"
+  | "ordered"
+  | "partially_received"
+  | "received"
+  | "cancelled";
+
+export type PurchaseOrderListItem = {
+  _id: string;
+  reference: string;
+  supplier: { _id: string; name: string };
+  store: { _id: string; location: string };
+  status: PurchaseOrderStatus;
+  itemCount: number;
+  orderedQuantity: number;
+  receivedQuantity: number;
+  subtotalKobo: number;
+  expectedAt?: string;
+  createdAt: string;
+};
+
+export type PurchaseOrderDetailItem = {
+  productId: string;
+  variantKey: string | null;
+  name: string;
+  sku: string | null;
+  quantity: number;
+  receivedQuantity: number;
+  remainingQuantity: number;
+  unitCostKobo: number;
+  lineTotalKobo: number;
+  /** Current shelf/bin at the delivery location, when one is set. */
+  binLocation: string | null;
+};
+
+export type PurchaseOrderDetail = {
+  _id: string;
+  reference: string;
+  status: PurchaseOrderStatus;
+  supplier: { _id: string; name: string; phone: string; email?: string };
+  store: { _id: string; location: string; shop: string };
+  items: PurchaseOrderDetailItem[];
+  subtotalKobo: number;
+  note?: string;
+  expectedAt?: string;
+  orderedAt?: string;
+  receivedAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  createdAt: string;
+  progress: { ordered: number; received: number; percent: number };
+};
+
+export type PurchaseOrderListResponse = ApiSuccessResponse<{
+  orders: PurchaseOrderListItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}>;
+
+export type PurchaseOrderDetailResponse = ApiSuccessResponse<{
+  purchaseOrder: PurchaseOrderDetail;
+}>;
+
+export type CreatePurchaseOrderRequest = {
+  supplierId: string;
+  storeId: string;
+  items: Array<{
+    productId: string;
+    variantKey?: string;
+    quantity: number;
+    unitCostKobo?: number;
+  }>;
+  note?: string;
+  expectedAt?: string;
+  status?: "draft" | "ordered";
+};
+
+export type UpdatePurchaseOrderRequest = Partial<CreatePurchaseOrderRequest>;
+
+export type ReceivePurchaseOrderRequest = {
+  items: Array<{ index: number; quantity: number }>;
+  note?: string;
+};
 
 export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "void";
 

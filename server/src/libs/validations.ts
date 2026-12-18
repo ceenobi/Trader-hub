@@ -29,6 +29,12 @@ import { INVITABLE_TENANT_ROLES } from "../types/tenant.js";
 import {
   CUSTOMER_PRICE_PROFILES,
 } from "../types/customer.js";
+import {
+  MAX_PURCHASE_ORDER_LINES,
+  MAX_PURCHASE_ORDER_QUANTITY,
+  PURCHASE_ORDER_STATUSES,
+  SUPPLIER_STATUS_FILTERS,
+} from "../types/purchase-order.js";
 import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, REFUND_METHODS } from "../types/invoice.js";
 import { NOTIFICATION_CATEGORIES } from "./notification-types.js";
 import { PAYMENT_RANGES } from "./payment-metrics.js";
@@ -230,6 +236,142 @@ export const listCustomersQuerySchema = z.strictObject({
   search: z.string().trim().max(120).optional(),
   profile: z.enum(CUSTOMER_PRICE_PROFILES).optional(),
   balance: z.enum(["all", "owing", "settled"]).default("all"),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const createSupplierSchema = z.strictObject({
+  name: z
+    .string({ message: "Supplier name is required" })
+    .trim()
+    .min(2, { message: "Supplier name must be at least 2 characters" })
+    .max(120, { message: "Supplier name must be at most 120 characters" }),
+  phone: z
+    .string({ message: "Phone number is required" })
+    .trim()
+    .min(7, { message: "Enter a valid phone number" })
+    .max(30, { message: "Phone number is too long" }),
+  email: optionalEmailSchema,
+  address: z.string().trim().max(200).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const updateSupplierSchema = createSupplierSchema
+  .partial()
+  .extend({ isActive: z.boolean().optional() })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const supplierIdParamSchema = z.strictObject({
+  supplierId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid supplier" }),
+});
+
+export const listSuppliersQuerySchema = z.strictObject({
+  search: z.string().trim().max(120).optional(),
+  status: z.enum(SUPPLIER_STATUS_FILTERS).default("all"),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+const purchaseOrderItemSchema = z.strictObject({
+  productId: z
+    .string({ message: "Choose a product" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid product" }),
+  variantKey: z.string().trim().min(1).max(200).optional(),
+  quantity: z
+    .number({ message: "Enter a quantity" })
+    .int({ message: "Quantity must be a whole number" })
+    .min(1, { message: "Quantity must be at least 1" })
+    .max(MAX_PURCHASE_ORDER_QUANTITY, { message: "Quantity is too large" }),
+  unitCostKobo: z
+    .number({ message: "Enter a valid cost" })
+    .int()
+    .min(0)
+    .max(MAX_PRODUCT_PRICE_KOBO)
+    .optional(),
+});
+
+export const createPurchaseOrderSchema = z.strictObject({
+  supplierId: z
+    .string({ message: "Choose a supplier" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid supplier" }),
+  storeId: z
+    .string({ message: "Choose a delivery location" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid location" }),
+  items: z
+    .array(purchaseOrderItemSchema)
+    .min(1, { message: "Add at least one product." })
+    .max(MAX_PURCHASE_ORDER_LINES, {
+      message: `Add at most ${MAX_PURCHASE_ORDER_LINES} lines.`,
+    }),
+  note: z.string().trim().max(500).optional(),
+  expectedAt: z.coerce.date().optional(),
+  status: z.enum(["draft", "ordered"]).default("draft"),
+});
+
+export const updatePurchaseOrderSchema = z
+  .strictObject({
+    supplierId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, { message: "Invalid supplier" })
+      .optional(),
+    storeId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, { message: "Invalid location" })
+      .optional(),
+    items: z
+      .array(purchaseOrderItemSchema)
+      .min(1, { message: "Add at least one product." })
+      .max(MAX_PURCHASE_ORDER_LINES)
+      .optional(),
+    note: z.string().trim().max(500).optional(),
+    expectedAt: z.coerce.date().optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: "Provide at least one field to update.",
+  });
+
+export const receivePurchaseOrderSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        index: z
+          .number({ message: "Invalid order line" })
+          .int()
+          .min(0)
+          .max(MAX_PURCHASE_ORDER_LINES - 1),
+        quantity: z
+          .number({ message: "Enter a quantity" })
+          .int({ message: "Quantity must be a whole number" })
+          .min(1, { message: "Quantity must be at least 1" })
+          .max(MAX_PURCHASE_ORDER_QUANTITY),
+      }),
+    )
+    .min(1, { message: "Enter at least one quantity received." })
+    .max(MAX_PURCHASE_ORDER_LINES),
+  note: z.string().trim().max(280).optional(),
+});
+
+export const cancelPurchaseOrderSchema = z.strictObject({
+  reason: z.string().trim().max(280).optional(),
+});
+
+export const purchaseOrderIdParamSchema = z.strictObject({
+  purchaseOrderId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid purchase order" }),
+});
+
+export const listPurchaseOrdersQuerySchema = z.strictObject({
+  search: z.string().trim().max(120).optional(),
+  status: z.enum(PURCHASE_ORDER_STATUSES).optional(),
+  supplierId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid supplier" })
+    .optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

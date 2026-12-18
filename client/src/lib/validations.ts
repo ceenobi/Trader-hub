@@ -496,3 +496,66 @@ export const payoutAccountFormSchema = z.strictObject({
     .trim()
     .regex(/^\d{10}$/, { message: "Enter a 10-digit account number" }),
 });
+
+export const supplierFormSchema = z.strictObject({
+  name: z
+    .string({ message: "Supplier name is required" })
+    .trim()
+    .min(2, { message: "Supplier name must be at least 2 characters" })
+    .max(120, { message: "Supplier name must be at most 120 characters" }),
+  phone: z
+    .string({ message: "Phone number is required" })
+    .trim()
+    .min(7, { message: "Enter a valid phone number" })
+    .max(30, { message: "Phone number is too long" }),
+  email: z
+    .string()
+    .trim()
+    .max(160)
+    .refine((value) => !value || z.email().safeParse(value).success, {
+      message: "Enter a valid email address",
+    }),
+  address: z.string().trim().max(200),
+  notes: z.string().trim().max(500),
+});
+
+export const purchaseOrderItemFormSchema = z.strictObject({
+  productId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a product" }),
+  variantKey: z.string(),
+  quantity: z
+    .string()
+    .trim()
+    .min(1, { message: "Enter a quantity" })
+    .refine(
+      (value) =>
+        Number.isInteger(Number(value)) &&
+        Number(value) > 0 &&
+        Number(value) <= 1_000_000,
+      { message: "Quantity must be a whole number of at least 1" },
+    ),
+  unitCost: z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        !value || (Number.isFinite(Number(value)) && Number(value) >= 0),
+      { message: "Enter a valid cost" },
+    ),
+});
+
+export const purchaseOrderFormSchema = z.strictObject({
+  supplierId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a supplier" }),
+  storeId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a delivery location" }),
+  items: z
+    .array(purchaseOrderItemFormSchema)
+    .min(1, { message: "Add at least one product" })
+    .max(100, { message: "Add at most 100 items" }),
+  expectedDate: z.string(),
+  note: z.string().trim().max(500),
+});

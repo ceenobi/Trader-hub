@@ -626,3 +626,20 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
       detail and requested transfer detail.
 - [x] Tests: server unit (`pick-list.test.ts`), integration (`pick-list.integration.test.ts`),
       client unit (`pick-list.test.ts`); Guide/memory updated.
+
+# Supplier purchase orders (2026-12-18)
+
+- [x] Server: `Supplier` and `PurchaseOrder` models/types, Zod schemas, services,
+      controllers and routes (`/v1/suppliers`, `/v1/purchase-orders`) with role and
+      subscription gates, audit actions, `PO-0001` references.
+- [x] Shared stock math in `libs/stock-levels.ts`; purchase orders receive stock via
+      `restock` adjustments, `receipt` location activity, product summary refresh and
+      `products` cache bump. Stock transfer service reuses the shared helper.
+- [x] Client: validations, status labels, `libs/purchase-order.ts` helpers, supplier/PO API
+      hooks, **Buy** sidebar group, suppliers page, PO list/new/detail pages, `receipt`
+      location activity icon, route loaders.
+- [x] Tests: server unit (`purchase-order.test.ts`), server integration
+      (`purchase-order.integration.test.ts`, incl. HTTP role gates), client unit
+      (`purchase-order.test.ts`).
+- [x] Docs: `Guide.md` module + data model + client scope, `.agents/memory/decisions.md`.
+- [ ] Open and merge PR.
