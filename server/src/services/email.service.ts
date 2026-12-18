@@ -251,7 +251,7 @@ export class EmailService {
     daysLeft: number;
     planName: string;
   }): Promise<{ success: boolean; queued: boolean }> {
-    const billingLink = `${env.CLIENT_URL}/onboarding?step=4`;
+    const billingLink = `${env.CLIENT_URL}/dashboard/settings/billing`;
     await queueEmail(
       to,
       "Your Ownashop trial is ending",
@@ -268,7 +268,7 @@ export class EmailService {
     await queueEmail(
       to,
       "Your Ownashop trial has ended",
-      trialEndedTemplate(`${env.CLIENT_URL}/onboarding?step=4`),
+      trialEndedTemplate(`${env.CLIENT_URL}/dashboard/settings/billing`),
     );
     return { success: true, queued: true };
   }
@@ -287,7 +287,11 @@ export class EmailService {
       attempt <= 1
         ? "We couldn't renew your Ownashop plan"
         : "Your Ownashop payment is still pending",
-      dunningTemplate(attempt, planName, `${env.CLIENT_URL}/onboarding?step=4`),
+      dunningTemplate(
+        attempt,
+        planName,
+        `${env.CLIENT_URL}/dashboard/settings/billing`,
+      ),
     );
     return { success: true, queued: true };
   }

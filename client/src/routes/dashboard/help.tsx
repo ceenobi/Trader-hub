@@ -199,6 +199,11 @@ const topics: HelpTopic[] = [
           "Yes. The owner can stop trial reminders from Settings → Billing. Your trial still runs to its end date, you are not charged automatically, and you can choose a plan at any time.",
       },
       {
+        question: "My renewal payment failed. What should I do?",
+        answer:
+          "Open Settings → Billing and choose Update card to open Paystack’s secure page. Paystack can then retry the renewal, and we also email reminders. If the renewal is still not paid, access ends and you can choose a plan again.",
+      },
+      {
         question: "Who can manage billing?",
         answer:
           "Only the business owner can start a trial, pay, or cancel. Managers and staff can keep working under the plan the owner set.",

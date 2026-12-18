@@ -6,6 +6,7 @@ import type {
   CancelSubscriptionResponse,
   CurrentSubscriptionResponse,
   ResumeSubscriptionResponse,
+  SubscriptionCardLinkResponse,
   SubscriptionCheckoutResponse,
   SubscriptionPaymentsResponse,
   SubscriptionPlansResponse,
@@ -61,6 +62,15 @@ export const useResumeSubscription = () =>
       invalidateBilling();
     },
   });
+
+export const createSubscriptionCardLink = () =>
+  api.post<SubscriptionCardLinkResponse["body"]>(
+    "/subscriptions/card-link",
+    {},
+  );
+
+export const useCreateSubscriptionCardLink = () =>
+  useMutation({ mutationFn: createSubscriptionCardLink });
 
 export const getSubscriptionPlansQuery = () =>
   queryOptions({

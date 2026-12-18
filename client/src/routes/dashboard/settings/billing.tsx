@@ -8,6 +8,7 @@ import Modal from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useCancelSubscription,
+  useCreateSubscriptionCardLink,
   useCurrentSubscription,
   useResumeSubscription,
   useStartSubscriptionCheckout,
@@ -57,6 +58,7 @@ export default function BillingSettings() {
   const sessionQuery = useQuery(getSessionQuery());
   const cancelSubscription = useCancelSubscription();
   const resumeSubscription = useResumeSubscription();
+  const cardLink = useCreateSubscriptionCardLink();
   const startCheckout = useStartSubscriptionCheckout();
   const [searchParams] = useSearchParams();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -82,6 +84,7 @@ export default function BillingSettings() {
       status === "active" ||
       status === "past_due");
   const canResume = isOwner && status === "non_renewing";
+  const canUpdateCard = isOwner && Boolean(subscription?.canUpdateCard);
   const statusLabel = trialCancelled ? "Trial cancelled" : STATUS_LABELS[status];
   const statusClass = trialCancelled
     ? STATUS_CLASSES.non_renewing
@@ -172,8 +175,9 @@ export default function BillingSettings() {
 
         {status === "past_due" && (
           <p className="rounded-xl bg-status-low-bg px-3 py-2 text-body text-status-low">
-            A renewal payment failed. We will email you reminders. If the
-            renewal is not paid, your access will end after the current period.
+            A renewal payment failed. Update your card on Paystack so the
+            renewal can go through; we will also email you reminders. If the
+            renewal is still not paid, your access will end.
           </p>
         )}
 
@@ -192,6 +196,27 @@ export default function BillingSettings() {
               type="button"
             >
               {isTrial ? "Upgrade to a paid plan" : "Choose a plan"}
+            </Button>
+          )}
+          {canUpdateCard && (
+            <Button
+              className={
+                status === "past_due"
+                  ? "h-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "h-11 rounded-full"
+              }
+              disabled={cardLink.isPending}
+              onClick={() =>
+                cardLink.mutate(undefined, {
+                  onSuccess: (response) =>
+                    window.location.assign(response.body.url),
+                  onError: (error) => toast.error(error.message),
+                })
+              }
+              type="button"
+              variant={status === "past_due" ? "default" : "outline"}
+            >
+              {cardLink.isPending ? "Opening Paystack…" : "Update card"}
             </Button>
           )}
           {canResume && (
@@ -221,6 +246,12 @@ export default function BillingSettings() {
             </Button>
           )}
         </div>
+
+        {canUpdateCard && (
+          <p className="text-micro text-softGray">
+            Card details are updated on Paystack’s secure page.
+          </p>
+        )}
 
         {isOwner && status === "active" && subscription?.currentPeriodEnd && (
           <p className="text-micro text-softGray">

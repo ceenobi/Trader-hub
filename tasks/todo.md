@@ -668,4 +668,19 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
 - [x] Client: billing page distinguishes cancelled trials, uses accurate trial vs paid
       cancel copy (refund terms link), adds "Resume renewal" for `non_renewing`, and only
       offers plan checkout when the server allows it (none/expired/trialing).
-- [ ] Verification: full server suite, client lint/tests/build, PR.
+- [x] Verification: full server suite (213 passed), client lint/tests/build, PR #83 merged
+      (`137f210`).
+
+# Past-due recovery: card update link and billing email links (2026-12-18)
+
+- [x] Server: `paystackProvider.getSubscriptionManageLink` (`GET /subscription/:code/manage/link`);
+      `POST /v1/subscriptions/card-link` (owner) returning a hosted Paystack card-update URL
+      for active/past-due plans with a provider subscription; `502` on provider failure.
+      `GET /v1/subscriptions/current` exposes `canUpdateCard`.
+- [x] Server: trial-ending, trial-ended, and dunning emails link to
+      `/dashboard/settings/billing` instead of `/onboarding?step=4` (onboarded owners were
+      bounced to the dashboard).
+- [x] Client: billing page adds "Update card" (primary when past due) that requests the
+      link and redirects to Paystack; past-due copy explains the retry and update path.
+- [x] Help FAQ + Guide + memory docs; server/client tests; lint/test/build.
+- [ ] Open and merge PR.

@@ -62,6 +62,7 @@ export type TenantSubscriptionResult = {
   currentPeriodEnd?: Date;
   willRenew: boolean;
   cancelledAt?: Date;
+  canUpdateCard: boolean;
 };
 
 export type StartTrialResult = {
@@ -145,7 +146,7 @@ export const getTenantSubscription = async (
     .lean();
 
   if (!subscription) {
-    return { status: "none", willRenew: false };
+    return { status: "none", willRenew: false, canUpdateCard: false };
   }
 
   const now = new Date();
@@ -175,6 +176,9 @@ export const getTenantSubscription = async (
     currentPeriodEnd: subscription.currentPeriodEnd,
     willRenew: subscription.willRenew,
     ...(subscription.cancelledAt && { cancelledAt: subscription.cancelledAt }),
+    canUpdateCard:
+      Boolean(subscription.providerSubscriptionCode) &&
+      (status === "active" || status === "past_due"),
   };
 };
 
@@ -1330,4 +1334,75 @@ export const resumeTenantSubscriptionService = async (
       "Renewal resumed. Your plan will continue to renew at the end of the period.",
     accessUntil: subscription.currentPeriodEnd ?? null,
   };
+};
+
+/**
+ * Returns Paystack's hosted subscription management link so the owner can
+ * update the card on a running or past-due plan. The link is generated on
+ * demand because it carries a short-lived token.
+ */
+export const createSubscriptionCardLinkService = async (
+  tenantId: string,
+): Promise<
+  | { success: true; url: string }
+  | { success: false; status: number; message: string }
+> => {
+  const subscription = await subscriptionModel.findOne({
+    tenant: new Types.ObjectId(tenantId),
+  });
+  if (!subscription) {
+    return { success: false, status: 404, message: "No subscription found." };
+  }
+  if (
+    subscription.currentPeriodEnd &&
+    subscription.currentPeriodEnd <= new Date() &&
+    ["active", "past_due", "non_renewing"].includes(subscription.status)
+  ) {
+    subscription.status = "expired";
+    subscription.willRenew = false;
+    await subscription.save();
+    return {
+      success: false,
+      status: 400,
+      message: "Your paid period has ended. Choose a plan to continue.",
+    };
+  }
+  if (!subscription.providerSubscriptionCode) {
+    return {
+      success: false,
+      status: 400,
+      message: "There is no saved card to update for this plan.",
+    };
+  }
+  if (
+    subscription.status !== "active" &&
+    subscription.status !== "past_due"
+  ) {
+    return {
+      success: false,
+      status: 400,
+      message:
+        subscription.status === "non_renewing"
+          ? "Your renewal is stopped. Resume renewal before updating your card."
+          : "Your plan is not active. Choose a plan to continue.",
+    };
+  }
+
+  try {
+    const url = await paystackProvider.getSubscriptionManageLink(
+      subscription.providerSubscriptionCode,
+    );
+    return { success: true, url };
+  } catch (error) {
+    logger.error(
+      { err: error, tenantId },
+      "Paystack card update link could not be created",
+    );
+    return {
+      success: false,
+      status: 502,
+      message:
+        "The payment provider could not open the card update page. Please try again or contact support.",
+    };
+  }
 };

@@ -353,6 +353,44 @@ class PaystackProvider implements PaymentProvider {
     await this.setSubscriptionEnabled(subscriptionCode, true);
   }
 
+  /**
+   * Creates Paystack's hosted subscription management link, where the customer
+   * can update their card or cancel the subscription. Only https links are
+   * accepted so a malformed provider response cannot redirect elsewhere.
+   */
+  async getSubscriptionManageLink(subscriptionCode: string): Promise<string> {
+    const secret = env.PAYSTACK_SECRET_KEY;
+    if (!secret) {
+      throw new Error("Paystack is not configured.");
+    }
+    const response = await axios.get<
+      PaystackResponse<Record<string, unknown>>
+    >(
+      `${this.baseUrl}/subscription/${encodeURIComponent(subscriptionCode)}/manage/link`,
+      {
+        headers: { Authorization: `Bearer ${secret}` },
+        timeout: this.requestTimeoutMs,
+      },
+    );
+    const link = getString(response.data.data, "link");
+    if (!response.data.status || !link) {
+      throw new Error(
+        response.data.message ||
+          "Paystack did not return a subscription management link.",
+      );
+    }
+    let url: URL;
+    try {
+      url = new URL(link);
+    } catch {
+      throw new Error("Paystack returned an invalid subscription link.");
+    }
+    if (url.protocol !== "https:") {
+      throw new Error("Paystack returned an insecure subscription link.");
+    }
+    return url.toString();
+  }
+
   /** Nigerian banks for the payout-account picker. */
   async listBanks(currency = "NGN"): Promise<Array<{ name: string; code: string }>> {
     const secret = env.PAYSTACK_SECRET_KEY;
