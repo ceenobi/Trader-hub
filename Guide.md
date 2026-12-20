@@ -1135,6 +1135,13 @@ from their stored `publicId`, using the same `buildProductImageUrls()` helper as
 Use `-- --dry-run` to count changes without writing. It requires the Cloudinary env vars and can
 be re-run safely.
 
+`npm run migrate:normalize-emails` (`server/src/scripts/migrate-normalize-emails.ts`) lowercases
+and trims legacy `user` and `invitation` email addresses. Registration, invites, and Better Auth
+user creation (including OAuth) already normalize new accounts; this backfill fixes older rows
+that could no longer sign in or match invitations. Rows that differ only by case are reported as
+conflicts and left untouched for manual resolution rather than merged. Supports
+`-- --dry-run`.
+
 ## Email module
 
 All HTML templates share `baseLayout` in `src/libs/email-templates.ts`; the header and footer use
@@ -1380,7 +1387,7 @@ Team management:
 ```bash
 # Server (from server/)
 npm run dev
-npx tsc --noEmit -p src/tsconfig.json
+npm run typecheck   # tsc --noEmit -p src/tsconfig.json
 npm test
 
 # Client (from client/)
@@ -1390,9 +1397,9 @@ npm run lint       # clean
 ```
 
 `npm test` covers billing calculations, Paystack webhook signatures, payment-initialization and
-verification retry rules, product image validation, and the 7-day trial date helper. There is no
-server build npm script, but `.github/workflows/ci.yml` runs the server typecheck/tests and the
-client lint/build on every push and pull request.
+verification retry rules, product image validation, email normalization, and the 7-day trial
+date helper. `.github/workflows/ci.yml` runs the server typecheck/tests and the client
+lint/build on every push and pull request.
 
 Live database and Paystack test-card checks are documented in [tasks/smoke-test.md](./tasks/smoke-test.md);
 they must be run on staging and cannot be automated from the local environment.
@@ -1408,20 +1415,15 @@ These are current implementation facts, not planned features:
 2. **No automatic trial conversion (intentional).** The free trial stores no card and makes no
    Paystack call. Conversion depends on the in-app prompt; automatic charging would need a
    Paystack authorization flow and `start_date` scheduling.
-3. **Email/phone normalization is case-sensitive.** Registration does not lowercase email, and
-   uniqueness/login lookups use exact case. `Ada@Example.com` and `ada@example.com` can coexist.
-4. **Placeholder UI.** Home is still a shell; store selection/management screens are still absent.
-   Product list, detail, edit, and transfers screens exist.
-5. **Operational gaps.** No stale-`sending` email recovery and no server build/typecheck npm
-   script (typecheck is run directly with `npx tsc`). CI and a protected subscription-expiry
-   sweep now exist.
-6. **Migration has been completed and retired.** Existing databases were backfilled once; the
-   one-time tenants script no longer exists.
+3. **Legacy email rows need the normalization migration.** New accounts are stored with a
+   trimmed lowercase email (registration, invites, and Better Auth user creation including
+   OAuth); run `npm run migrate:normalize-emails` once on older databases. Duplicate rows that
+   differ only by case are reported, not merged.
+4. **Legacy multi-tenant backfill retired.** The one-time tenants script no longer exists; newer
+   idempotent migrations are listed under [Migration](#migration).
 
 ## Not yet implemented from `PRD.md`
 
-- Store listing, selection, editing, and deletion.
-- Warehouse/shop transfer history and audit detail beyond the three status stages.
 - One-time virtual account numbers per bill (checkout currently redirects to Paystack, which shows
   the transfer details; a per-bill account needs provider support/approval).
 - Automated WhatsApp/SMS messages (the client opens a pre-filled WhatsApp message; receipts are

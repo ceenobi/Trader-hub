@@ -749,6 +749,13 @@ See `.agents/memory/index.md` for the format and rules.
   line cards showing ordered/received/returned/remaining plus cancelled/returnable counts.
 - **Purchase orders (deferred):** automated supplier messaging (email/SMS), carrier/tracking, and
   variant-level restock suggestions are not implemented.
+- **Launch hardening:** New account emails are canonicalized (trimmed lowercase) on registration,
+  invites, and Better Auth `user.create.before` (covers OAuth). `server/src/libs/email-normalize.ts`
+  plans a backfill that only rewrites legacy mixed-case rows and reports case duplicates as
+  conflicts rather than merging accounts; `npm run migrate:normalize-emails` applies it to `user`
+  and `invitation` (supports `--dry-run`). Added `npm run typecheck` and CI now uses it. Stale
+  `sending` email recovery (10-minute reclaim) was already in `startEmailCron`; docs refreshed
+  for home dashboard, location management, audit log, and transfer detail already existing.
 - **Past-due card update link:** `GET /v1/subscriptions/current` exposes `canUpdateCard`
   (`active`/`past_due` with a Paystack subscription code), and owner-only
   `POST /v1/subscriptions/card-link` returns Paystack's hosted management link
