@@ -3,9 +3,9 @@
 Status: Phase 1 built (2026-12-09): customer records, invoices with negotiated
 prices, carried balance, credit limits, public bill page, Paystack checkout,
 webhook reconciliation, stock at issue, cash/manual payments, and void with
-stock restore. Still to do: automated WhatsApp/SMS receipts, statements,
-reminders, offline capture, and a per-bill virtual account (needs provider
-support).
+stock restore. Phase 2 statement built (2026-12-20): shareable no-login
+customer statement of bills and balances. Still to do: automated WhatsApp/SMS
+receipts and a per-bill virtual account (needs provider support).
 
 ## 1. Requirements
 

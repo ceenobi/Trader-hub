@@ -780,3 +780,19 @@ See `.agents/memory/index.md` for the format and rules.
   and online checkout remain online-only. Positive `applyStockMoves` quantities now deduct stock
   and negative quantities restore it (the previous `+=` sign was inverted).
 
+- **Customer statement (public, no-login):** `GET /statement/:customerId/:token` renders a
+  server-rendered statement of a customer's issued bills and balances (newest first, latest 100,
+  drafts and voided bills excluded from list and totals; total billed, paid, outstanding, credit
+  on account). Open bills link to their `/pay/:token` page with the invoice token recomputed from
+  `tokenVersion`; paid bills have no link. The capability token is an HMAC over
+  `statement:<customerId>:<statementTokenVersion>` (constant-time compare, `statementTokenVersion`
+  defaults to 0), so no token hash is stored and no backfill is needed; bumping the version
+  revokes old links, and inactive/removed customers return 404. Owners/managers can revoke from the
+  customer detail page ("Reset link") or `POST /v1/customers/:customerId/statement-link/rotate`,
+  which bumps the version, audits `customer_updated`, and returns the fresh URL. Branding comes
+  from the latest bill's store, falling back to the tenant's default store, with the owner's
+  phone for WhatsApp contact. `GET /v1/customers/:customerId` now returns `statementUrl`; the
+  customer detail page has a WhatsApp share button (to the customer's number), a copy-link button,
+  and a reset-link confirmation. Shared public-page layout/helpers and the AA-contrast pill link
+  styles live in `libs/public-page.ts` and are used by both the bill and statement pages. Overdue
+  takes precedence over the "Part paid" chip for past-due partial bills.

@@ -36,6 +36,7 @@ From `server/src/app.ts`:
 | `/v1/payments` | `routes/payment.routes.ts` | Payment list with metrics, payment detail, and a PDF receipt. |
 | `/v1/notifications` | `routes/notification.routes.ts` | State-derived notifications for badges and the bell. |
 | `/pay` | `routes/public-invoice.routes.ts` | Public no-login invoice page and checkout start. |
+| `/statement` | `routes/public-statement.routes.ts` | Public no-login customer statement of bills and balances. |
 | `/workflows` | `workflows/routes.ts` | Upstash Workflow endpoints (QStash). Returns `503` when not configured. |
 | `/v1/upload` | `routes/upload.routes.ts` | Cloudinary upload/delete; session, verified email, and tenant required. |
 | `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel, resume renewal, and card-update link. |
@@ -732,8 +733,11 @@ also require an active subscription and any tenant role.
 - `POST /` adds a customer: `name` and `phone` are required; `email`, `notes`,
   `priceProfile` (`retail`/`semiWholesale`/`bulkImporter`), and `creditLimitKobo` are optional.
   A duplicate active phone number in the tenant returns `409`.
-- `GET /:customerId` returns the customer plus their latest invoices.
+- `GET /:customerId` returns the customer, their latest invoices, and `statementUrl` (a
+  shareable no-login statement link; see below).
 - `PATCH /:customerId` updates the same fields.
+- `POST /:customerId/statement-link/rotate` (owner/manager) bumps `statementTokenVersion` and
+  returns a fresh `statementUrl`; the previous statement link stops working.
 - `DELETE /:customerId` soft-deletes (`isActive: false`). It returns `409` while the customer has
   open invoices, so debt cannot be lost.
 - Client pages: `/dashboard/customers`, `/dashboard/customers/add`, and
@@ -803,6 +807,7 @@ redirect from the form POST would be blocked by `form-action` CSP. The page is r
 requests / 15 minutes per key) and is not part of the React client.
 
 `PUBLIC_API_URL` is the origin used in shared links (defaults to `http://localhost:PORT`).
+
 Paystack `charge.success` webhooks for invoice references are applied by
 `processInvoicePaymentEvent` after the subscription handler. Amount and currency must match the
 checkout. The claim, invoice credits and success flip run in one MongoDB transaction through
@@ -814,6 +819,20 @@ every multi-document money write reads fresh inside its session, and emails, not
 audit rows, analytics, cache bumps and workflow calls run only after the commit. Transactions need
 a replica set (Atlas and CI are replica sets); a local standalone `mongod` falls back to running
 the same work without transaction atomicity and logs one warning.
+
+### Public customer statement
+`GET /statement/:customerId/:token` (no session) serves a server-rendered account statement
+for one customer: business header and WhatsApp contact, customer name, total billed, paid,
+outstanding, any credit on account, and the issued bills newest first (status chip, total,
+amount still due, due date, and a "View bill" link to `/pay/:token` for open bills). Drafts
+and voided bills are excluded from the list and totals; the list shows the latest 100 with a
+note when there are more. The token is an HMAC capability token checked against the customer's
+`statementTokenVersion` (constant-time compare), so no token hash is stored and no backfill is
+needed; bumping that version revokes older links, and a removed (`isActive: false`) customer
+returns 404. The page is rate-limited like the public bill, sent with `Cache-Control: no-store`,
+and is not part of the React client. On the dashboard customer detail page, "Statement" opens
+a pre-filled WhatsApp message to the customer's number, the adjacent buttons copy the link and
+reset it (`POST /v1/customers/:customerId/statement-link/rotate`, owner/manager).
 
 
 ## Payment module

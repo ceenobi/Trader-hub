@@ -748,3 +748,25 @@ in the outbox for the trader to adjust and retry.
 - [x] Docs: `Guide.md`, `PRIVACY.md`, `/privacy`, `/cookies`, Help FAQ; decisions memory.
 - [ ] Verification: server typecheck + full serial suite; client lint, tests, build; PR + CI green.
 
+
+# Customer statement (2026-12-20)
+
+Scope: `tasks/customer-flow-plan.md` Phase 2 item 12 — a read-only, no-login statement of a customer's bills and balances, shared by the trader over WhatsApp or a copied link. No payment collection on the statement itself (each open bill links to its existing `/pay/:token` page).
+
+## Plan
+- [x] Server token + model: `libs/customer-statement-token.ts` (`createStatementToken(customerId, version)` HMAC, constant-time `statementTokenMatches`, `customerStatementUrl`); `statementTokenVersion` (default 0) on Customer so bumping it revokes old links. Path is `/statement/:customerId/:token`, validated by recomputed HMAC (no hash lookup/backfill; token is unforgeable and only the opaque id is in the path).
+- [x] Server render: extract shared HTML helpers/layout from `libs/invoice-page.ts` into `libs/public-page.ts` (pure move; invoice page output unchanged). New `libs/customer-statement.ts` renders business header, customer name, total billed / paid / outstanding / credit-on-account, and the bill list (number, date, due date, total, paid, balance, status chip incl. Overdue when overdue). Excludes drafts and voided bills. Open bills link to `/pay/<recomputed token>`; paid bills do not.
+- [x] Server data + route: `services/customer-statement.service.ts` (`getPublicStatementService` checks valid ObjectId, active customer, HMAC; loads business branding from the latest bill's store, falling back to the tenant's first store, plus owner contact phone; aggregates totals over all included bills, lists latest 100). Public router `/statement` with the same 120/15-min limiter and `Cache-Control: no-store`. `GET /v1/customers/:customerId` adds `statementUrl` to its body; `POST /v1/customers/:customerId/statement-link/rotate` (owner/manager) bumps `statementTokenVersion` and returns a fresh `statementUrl`.
+- [x] Client: add `statementUrl` to `CustomerDetailResponse`; "Statement" button on customer detail (WhatsApp prefilled to the customer's number), copy-link button, and a "Reset link" button with confirmation; message helper in `libs/customer-statement.ts`.
+- [x] Tests: server unit (`libs/customer-statement.test.ts`), server integration (`customer-statement.integration.test.ts`: valid link, tampered/missing/inactive 404, drafts+void+other-tenant excluded, totals, open bill pay link works, no-store header on 200 and 404, statementUrl in customer detail, rotate revokes old link), client unit for the share message. Add new server tests to the serial test script.
+- [x] Docs: `Guide.md`, `tasks/customer-flow-plan.md`, `tasks/todo.md`, `.agents/memory/decisions.md`, Help FAQ.
+- [x] Verify: server typecheck + full serial suite, client lint/test/build; reviewer pass addressed; PR pending.
+
+## Verification
+- `cd server && npx tsc --noEmit -p src/tsconfig.json` — clean.
+- Server full serial suite with `TEST_MONGO_URI` (dev Atlas URI) — 229/229 pass, including the new customer-statement unit (4) and integration (1) tests.
+- Client: `npm test` 89/89 pass across 19 files (4 new statement share-helper tests), `npm run lint` 0 errors (2 pre-existing warnings), `npm run build` passes.
+- Reviewer round (CHANGES → addressed): "View bill" is now a 44px pill with AA-contrast `#124a31` (dark/print variants) and an `aria-label` per bill; shared palette/overdue chip moved into `libs/public-page.ts`; added owner/manager `POST /v1/customers/:customerId/statement-link/rotate` + audit row + "Reset link" modal; client hides statement controls if `statementUrl` is missing; store branding lookup is tenant-scoped; part-paid rows show "paid ₦X of ₦Y"; integration test covers cross-tenant exclusion, no-store on 404s, and rotation via the endpoint; Guide Paystack paragraph restored to the invoice section.
+- Note: overdue chip takes precedence over "Part paid" for part-paid bills past their due date; `invoice-page.ts` output unchanged after moving the shared layout into `public-page.ts` (its tests still pass).
+- Re-verified after review fixes: server typecheck, statement unit + integration tests, client tests/lint/build all pass.
+- PR/CI/merge pending.

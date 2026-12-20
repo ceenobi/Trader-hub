@@ -3,6 +3,7 @@ import type { z } from "zod";
 import customerModel from "../models/customer.model.js";
 import { recordAudit } from "./audit.service.js";
 import invoiceModel from "../models/invoice.model.js";
+import { customerStatementUrl } from "../libs/customer-statement-token.js";
 import type {
   createCustomerSchema,
   listCustomersQuerySchema,
@@ -348,6 +349,7 @@ export const getCustomerService = async (
         openInvoices: number;
       };
       invoices: Array<Record<string, unknown>>;
+      statementUrl: string;
     }
   | ServiceError
 > => {
@@ -413,6 +415,10 @@ export const getCustomerService = async (
       sentAt: invoice.sentAt ?? null,
       createdAt: invoice.createdAt,
     })),
+    statementUrl: customerStatementUrl(
+      customer._id.toString(),
+      customer.statementTokenVersion ?? 0,
+    ),
   };
 };
 
@@ -466,6 +472,47 @@ export const updateCustomerService = async (
   });
 
   return { success: true, customer: serializeCustomer(customer) };
+};
+
+export const rotateCustomerStatementLinkService = async (
+  tenantId: string,
+  customerId: string,
+  actorId?: string,
+): Promise<{ success: true; statementUrl: string } | ServiceError> => {
+  if (!Types.ObjectId.isValid(customerId)) {
+    return { success: false, status: 400, message: "Invalid customer." };
+  }
+
+  const customer = await customerModel.findOneAndUpdate(
+    {
+      _id: new Types.ObjectId(customerId),
+      tenantId: new Types.ObjectId(tenantId),
+      isActive: true,
+    },
+    { $inc: { statementTokenVersion: 1 } },
+    { returnDocument: "after" },
+  );
+  if (!customer) {
+    return { success: false, status: 404, message: "Customer not found." };
+  }
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "customer_updated",
+    targetType: "customer",
+    targetId: customerId,
+    summary: `Reset statement link for ${customer.name}`,
+    metadata: { field: "statementTokenVersion" },
+  });
+
+  return {
+    success: true,
+    statementUrl: customerStatementUrl(
+      customer._id.toString(),
+      customer.statementTokenVersion ?? 0,
+    ),
+  };
 };
 
 export const deleteCustomerService = async (

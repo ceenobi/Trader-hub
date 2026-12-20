@@ -106,6 +106,11 @@ const topics: HelpTopic[] = [
           "Share the invoice on WhatsApp or copy its public link. The customer opens it without an account and pays with card or bank transfer through Paystack.",
       },
       {
+        question: "Can I send a customer their full statement?",
+        answer:
+          "Yes. Open the customer and tap Statement to send a link on WhatsApp, or use the copy button to paste it anywhere. The statement shows all issued bills, what has been paid, and what is still outstanding, without an account; drafts and cancelled bills are left out. Open bills on the statement link straight to their payment page. If a link ever gets into the wrong hands, tap the reset button beside it to cancel the old link and issue a new one.",
+      },
+      {
         question: "Can I create an invoice without a connection?",
         answer:
           "Yes. Once you have opened Ownashop online on this phone, your customers, locations, and products are saved for offline use. An invoice created offline is saved on this phone and sent automatically when you are back online. Stock and credit are checked when it syncs; if stock is short, it shows as needing attention so you can adjust the quantity and retry or discard it.",

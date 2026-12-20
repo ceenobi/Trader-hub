@@ -739,6 +739,11 @@ export type InvoiceCustomerRef = {
 export type CustomerDetailResponse = ApiSuccessResponse<{
   customer: CustomerSummary;
   invoices: InvoiceCustomerRef[];
+  statementUrl: string;
+}>;
+
+export type CustomerStatementLinkResponse = ApiSuccessResponse<{
+  statementUrl: string;
 }>;
 
 export type SupplierSummary = {
