@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
+import { OFFLINE_SYNC_EVENT } from "@/lib/offline-db";
 import {
   listQueuedPayments,
   markQueuedPaymentFailed,
@@ -126,7 +127,12 @@ export const useSyncPendingPayments = (): void => {
 
   useEffect(() => {
     void sync();
-    window.addEventListener("online", sync);
-    return () => window.removeEventListener("online", sync);
+    const onOnline = () => void sync();
+    window.addEventListener("online", onOnline);
+    window.addEventListener(OFFLINE_SYNC_EVENT, onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener(OFFLINE_SYNC_EVENT, onOnline);
+    };
   }, [sync]);
 };

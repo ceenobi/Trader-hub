@@ -1,7 +1,14 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
-import { ArrowLeft, Info, Plus, Trash2, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  Info,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  WifiOff,
+} from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -10,13 +17,19 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { FormBox } from "@/components/ui/formbox";
-import { useCustomers } from "@/features/customers/api";
 import { useCreateInvoice } from "@/features/invoices/api";
-import { useProducts } from "@/features/products/api";
-import { useStores } from "@/features/stores/api";
-import { formatKobo } from "@/lib/utils";
+import {
+  useOfflineCatalogue,
+  useQueueInvoice,
+} from "@/features/invoices/use-offline-invoices";
+import { ApiError } from "@/lib/api";
+import { formatDateTime, formatKobo } from "@/lib/utils";
 import { invoiceFormSchema } from "@/lib/validations";
-import type { CustomerPriceProfile, ProductListItem } from "@/types";
+import type {
+  CreateInvoiceRequest,
+  CustomerPriceProfile,
+  ProductListItem,
+} from "@/types";
 
 type InvoiceFormData = z.infer<typeof invoiceFormSchema>;
 
@@ -48,23 +61,15 @@ const resolveSuggestedPriceKobo = (
 export default function NewInvoice() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const customersQuery = useCustomers({ limit: 100 });
-  const storesQuery = useStores();
-  const productsQuery = useProducts({ limit: 100 });
+  const catalogue = useOfflineCatalogue();
   const createInvoice = useCreateInvoice();
+  const queueInvoice = useQueueInvoice();
+  const [queueing, setQueueing] = useState(false);
 
-  const customers = useMemo(
-    () => customersQuery.data?.body.items ?? [],
-    [customersQuery.data],
-  );
-  const stores = useMemo(
-    () => storesQuery.data?.body ?? [],
-    [storesQuery.data],
-  );
-  const products = useMemo(
-    () => productsQuery.data?.body.items ?? [],
-    [productsQuery.data],
-  );
+  const customers = catalogue.customers;
+  const stores = catalogue.stores;
+  const products = catalogue.products;
+  const isOnline = catalogue.isOnline;
 
   const {
     register,
@@ -172,12 +177,8 @@ export default function NewInvoice() {
     stores.length === 0 ? "a location" : null,
     products.length === 0 ? "a product" : null,
   ].filter((value): value is string => Boolean(value));
-  const setupPending =
-    customersQuery.isPending ||
-    storesQuery.isPending ||
-    productsQuery.isPending;
-  const setupFailed =
-    customersQuery.isError || storesQuery.isError || productsQuery.isError;
+  const setupPending = catalogue.isPending;
+  const setupFailed = catalogue.isError;
 
   // Lines that ask for more than the source location holds. The server
   // enforces this too; the client catches it before submitting.
@@ -196,8 +197,56 @@ export default function NewInvoice() {
       : [];
   });
 
+  const saveOffline = async (
+    request: CreateInvoiceRequest,
+    values: InvoiceFormData,
+    invoiceItems: CreateInvoiceRequest["items"],
+  ) => {
+    setQueueing(true);
+    try {
+      const queued = await queueInvoice({
+        key: request.idempotencyKey ?? crypto.randomUUID(),
+        payload: request,
+        customerName:
+          customers.find((item) => item._id === values.customerId)?.name ??
+          "Customer",
+        storeName:
+          stores.find((item) => item._id === values.storeId)?.store
+            .location ?? "Location",
+        lines: invoiceItems.map((item, index) => {
+          const product = products.find(
+            (entry) => entry._id === item.productId,
+          );
+          const previewLine = preview.lines[index];
+          return {
+            productId: item.productId,
+            ...(item.variantKey && { variantKey: item.variantKey }),
+            name: product?.name ?? "Product",
+            quantity: Number(item.quantity),
+            unitPriceKobo:
+              previewLine?.unitKobo ?? item.unitPriceKobo ?? 0,
+          };
+        }),
+        discountKobo: preview.discountKobo,
+        carriedBalanceKobo: preview.carriedKobo,
+      });
+      if (!queued) {
+        toast.error(
+          "Could not save this invoice on this phone. Try again when you're online.",
+        );
+        return;
+      }
+      toast.success(
+        "Saved on this phone. It will send when you're back online.",
+      );
+      navigate("/dashboard/invoices");
+    } finally {
+      setQueueing(false);
+    }
+  };
+
   const submit = (values: InvoiceFormData) => {
-    if (stockShortfalls.length > 0) {
+    if (isOnline && stockShortfalls.length > 0) {
       toast.error(
         `Not enough stock at the selected location for ${stockShortfalls
           .map((shortfall) => shortfall.name)
@@ -206,6 +255,7 @@ export default function NewInvoice() {
       return;
     }
 
+    const idempotencyKey = crypto.randomUUID();
     const invoiceItems = values.items.map((item) => ({
       productId: item.productId,
       ...(item.variantKey && { variantKey: item.variantKey }),
@@ -215,34 +265,48 @@ export default function NewInvoice() {
       }),
     }));
 
-    createInvoice.mutate(
-      {
-        customerId: values.customerId,
-        storeId: values.storeId,
-        items: invoiceItems,
-        ...(values.discount && { discountKobo: toKobo(values.discount) }),
-        carryPreviousBalance: values.carryPreviousBalance,
-        ...(values.dueDate && {
-          dueDate: new Date(values.dueDate).toISOString(),
+    const request: CreateInvoiceRequest = {
+      customerId: values.customerId,
+      storeId: values.storeId,
+      items: invoiceItems,
+      idempotencyKey,
+      ...(values.discount && { discountKobo: toKobo(values.discount) }),
+      carryPreviousBalance: values.carryPreviousBalance,
+      ...(values.dueDate && {
+        dueDate: new Date(values.dueDate).toISOString(),
+      }),
+      ...(values.note && { note: values.note }),
+      ...(values.overrideCreditLimit && {
+        overrideCreditLimit: true,
+        ...(values.overrideReason && {
+          overrideReason: values.overrideReason,
         }),
-        ...(values.note && { note: values.note }),
-        ...(values.overrideCreditLimit && {
-          overrideCreditLimit: true,
-          ...(values.overrideReason && {
-            overrideReason: values.overrideReason,
-          }),
-        }),
+      }),
+    };
+
+    if (!isOnline) {
+      void saveOffline(request, values, invoiceItems);
+      return;
+    }
+
+    createInvoice.mutate(request, {
+      onSuccess: (response) => {
+        toast.success(response.message);
+        navigate(
+          `/dashboard/invoices/${encodeURIComponent(response.body.invoice._id)}`,
+        );
       },
-      {
-        onSuccess: (response) => {
-          toast.success(response.message);
-          navigate(
-            `/dashboard/invoices/${encodeURIComponent(response.body.invoice._id)}`,
-          );
-        },
-        onError: (error) => toast.error(error.message),
+      onError: (error) => {
+        // The connection dropped (or the reply was lost) after the request
+        // left: keep the invoice on the phone. The same idempotency key makes
+        // the replay safe if the server actually saved it.
+        if (error instanceof ApiError && error.status === 0) {
+          void saveOffline(request, values, invoiceItems);
+          return;
+        }
+        toast.error(error.message);
       },
-    );
+    });
   };
 
   return (
@@ -273,9 +337,31 @@ export default function NewInvoice() {
           {setupFailed && (
             <Alert variant="destructive">
               <TriangleAlert />
-              <AlertTitle>Some data could not load</AlertTitle>
+              <AlertTitle>
+                {isOnline
+                  ? "Some data could not load"
+                  : "No saved data on this phone"}
+              </AlertTitle>
               <AlertDescription>
-                Refresh the page and try again before creating this invoice.
+                {isOnline
+                  ? "Refresh the page and try again before creating this invoice."
+                  : "Connect to the internet once to save your customers, products and locations on this device for offline invoicing."}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {!isOnline && catalogue.isUsingCached && (
+            <Alert className="border-border-soft bg-surface-subtle">
+              <WifiOff />
+              <AlertTitle>You&apos;re offline</AlertTitle>
+              <AlertDescription>
+                Showing the customers, products and locations saved on this
+                phone
+                {catalogue.cachedAt
+                  ? ` (last updated ${formatDateTime(catalogue.cachedAt)})`
+                  : ""}
+                . This invoice is saved here and sent when you&apos;re back
+                online; stock and credit are checked again then.
               </AlertDescription>
             </Alert>
           )}
@@ -326,7 +412,11 @@ export default function NewInvoice() {
               variant="destructive"
             >
               <TriangleAlert />
-              <AlertTitle>Not enough stock at this location</AlertTitle>
+              <AlertTitle>
+                {isOnline
+                  ? "Not enough stock at this location"
+                  : "Stock may be short at this location"}
+              </AlertTitle>
               <AlertDescription className="text-status-out/80">
                 {stockShortfalls
                   .map(
@@ -334,8 +424,10 @@ export default function NewInvoice() {
                       `${shortfall.name}: ${shortfall.requested} requested, ${shortfall.available} available`,
                   )
                   .join(" · ")}
-                . Reduce the quantity, choose another location, or move stock
-                here first.
+                .{" "}
+                {isOnline
+                  ? "Reduce the quantity, choose another location, or move stock here first."
+                  : "You can still save this invoice now; stock is checked again when it syncs and you can adjust it if it is short."}
               </AlertDescription>
             </Alert>
           )}
@@ -674,20 +766,27 @@ export default function NewInvoice() {
             <Info />
             <AlertTitle>What happens next</AlertTitle>
             <AlertDescription>
-              Stock leaves the location as soon as this invoice is created.
-              Share the customer link on WhatsApp: they pay without an account
-              and this bill updates automatically. Cancel it while unpaid to
-              return the stock.
+              {isOnline
+                ? "Stock leaves the location as soon as this invoice is created. Share the customer link on WhatsApp: they pay without an account and this bill updates automatically. Cancel it while unpaid to return the stock."
+                : "This invoice is saved on this phone and sent when you're back online. Stock and credit are checked again then; the customer link works once it syncs."}
             </AlertDescription>
           </Alert>
 
           <ActionBtn
             className="h-11 w-full rounded-full bg-primary text-body text-primary-foreground hover:bg-primary/90"
-            disabled={stockShortfalls.length > 0}
+            disabled={
+              (isOnline && stockShortfalls.length > 0) || setupFailed
+            }
             form="new-invoice-form"
-            loading={createInvoice.isPending}
+            loading={createInvoice.isPending || queueing}
             text={
-              createInvoice.isPending ? "Creating…" : "Create invoice"
+              createInvoice.isPending || queueing
+                ? isOnline
+                  ? "Creating…"
+                  : "Saving…"
+                : isOnline
+                  ? "Create invoice"
+                  : "Save invoice on this phone"
             }
             type="submit"
           />

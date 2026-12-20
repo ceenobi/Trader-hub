@@ -35,6 +35,24 @@ const storage = [
     "Your unfinished onboarding answers, so a reload resumes the same step. Expires after 30 days.",
   ],
   [
+    "ownashop.pending-payments.v1",
+    "Local storage",
+    "Required",
+    "Cash or manual invoice payments recorded without a connection, waiting to sync. Cleared on logout, account deletion, or when another user signs in.",
+  ],
+  [
+    "ownashop.offline.user",
+    "Local storage",
+    "Required",
+    "Remembers which account the offline data on this device belongs to, so another account signing in clears it first.",
+  ],
+  [
+    "ownashop-offline",
+    "IndexedDB",
+    "Required",
+    "A copy of your customers, locations, and products for offline invoicing, plus invoices saved offline waiting to sync. Cleared on logout, account deletion, or when another user signs in.",
+  ],
+  [
     "ownashop:onboarding:storeId",
     "Session storage",
     "Preference",

@@ -16,6 +16,12 @@ It is a product policy, not legal advice; have a lawyer review it before launch.
   them or markets to them.
 - **Operational data:** session records, rate-limit counters, queued email
   records, and product image assets.
+- **Device storage for offline use:** while you are signed in, this browser
+  keeps a copy of your customers, locations, and products, invoices saved
+  offline, and cash/manual payments queued for sync (in IndexedDB and browser
+  local storage). This stays on your device, is used only to let you work
+  without a connection, and is cleared when you sign out, delete your account,
+  or another account signs in on the same device.
 
 We do not store card details. Payments are processed by Paystack.
 

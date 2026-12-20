@@ -71,6 +71,8 @@ export interface IInvoice extends Document {
   paidAt?: Date;
   lastReminderAt?: Date;
   reminderWorkflowRunId?: string;
+  /** Client-generated key for an offline invoice, so replays are safe. */
+  idempotencyKey?: string;
   events: InvoiceEvent[];
   createdAt: Date;
   updatedAt: Date;
@@ -149,6 +151,7 @@ const InvoiceSchema = new Schema<IInvoice>(
     paidAt: Date,
     lastReminderAt: Date,
     reminderWorkflowRunId: String,
+    idempotencyKey: { type: String, trim: true },
     events: { type: [invoiceEventSchema], default: [], required: true },
   },
   { timestamps: true },
@@ -158,6 +161,9 @@ InvoiceSchema.index({ tenantId: 1, createdAt: -1 });
 InvoiceSchema.index({ tenantId: 1, customerId: 1, createdAt: -1 });
 InvoiceSchema.index({ tenantId: 1, number: 1 }, { unique: true });
 InvoiceSchema.index({ tokenHash: 1 }, { unique: true });
+// One invoice per client key: an offline invoice replayed after a timeout can
+// never deduct stock or bill the customer twice.
+InvoiceSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
 const invoiceModel =
   mongoose.models.Invoice ||

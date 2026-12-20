@@ -43,6 +43,12 @@ import { txOptions } from "../libs/transaction.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
+const isDuplicateKeyError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === 11000;
+
 const OPEN_INVOICE_STATUSES = ["sent", "partial"];
 
 export const escapeRegex = (value: string): string =>
@@ -241,7 +247,7 @@ export const applyStockMoves = async ({
           message: `A stock row for ${move.product.name} could not be found.`,
         };
       }
-      row.quantity += move.quantity;
+      row.quantity -= move.quantity;
       if (row.quantity < 0) row.quantity = 0;
       applied.push(move);
       touched.set(move.product._id.toString(), move.product);
@@ -255,7 +261,7 @@ export const applyStockMoves = async ({
     // Best-effort rollback of the in-memory rows we already changed.
     for (const move of applied) {
       const row = findStockRow(move.product, move.variantKey, storeId);
-      if (row) row.quantity = Math.max(0, row.quantity - move.quantity);
+      if (row) row.quantity = Math.max(0, row.quantity + move.quantity);
     }
     for (const product of touched.values()) {
       try {
@@ -393,6 +399,24 @@ const priceItems = async ({
   return { success: true, priced };
 };
 
+const invoiceResult = (
+  invoice: IInvoice,
+  actorRole: "owner" | "manager" | "staff",
+  replayed = false,
+) => {
+  const token = createInvoiceToken(
+    invoice._id.toString(),
+    invoice.tokenVersion,
+  );
+  return {
+    success: true as const,
+    invoice: serializeInvoice(invoice, actorRole !== "staff"),
+    token,
+    payUrl: invoicePayUrl(token),
+    ...(replayed && { replayed: true }),
+  };
+};
+
 export const createInvoiceService = async (
   tenantId: string,
   userId: string,
@@ -404,10 +428,21 @@ export const createInvoiceService = async (
       invoice: ReturnType<typeof serializeInvoice>;
       token: string;
       payUrl: string;
+      replayed?: boolean;
     }
   | ServiceError
 > => {
   const tenantObjectId = new Types.ObjectId(tenantId);
+
+  // Fast path for a replay: the first attempt already issued this offline
+  // invoice. Checked before stock, credit, or numbering so nothing runs twice.
+  if (input.idempotencyKey) {
+    const existing = await invoiceModel.findOne({
+      tenantId: tenantObjectId,
+      idempotencyKey: input.idempotencyKey,
+    });
+    if (existing) return invoiceResult(existing, actorRole, true);
+  }
 
   const store = await storeModel.findOne({
     _id: new Types.ObjectId(input.storeId),
@@ -504,43 +539,79 @@ export const createInvoiceService = async (
   const token = createInvoiceToken(invoiceId.toString(), 0);
   const now = new Date();
 
-  const invoice = await invoiceModel.create({
-    _id: invoiceId,
-    tenantId: tenantObjectId,
-    customerId: customer._id,
-    customerSnapshot: {
-      name: customer.name,
-      phone: customer.phone,
-      ...(customer.email && { email: customer.email }),
-    },
-    storeId: store._id,
-    number: await nextInvoiceNumber(tenantObjectId),
-    tokenHash: invoiceTokenHash(token),
-    tokenVersion: 0,
-    items,
-    subtotalKobo: totals.subtotalKobo,
-    carriedBalanceKobo,
-    discountKobo: totals.discountKobo,
-    totalKobo: totals.totalKobo,
-    amountPaidKobo: 0,
-    balanceKobo: totals.totalKobo,
-    status: "sent",
-    stockAppliedAt: now,
-    ...(input.dueDate && { dueDate: input.dueDate }),
-    ...(input.note && { note: input.note }),
-    ...(items.some((item) => item.unitPriceKobo !== item.catalogueUnitPriceKobo) && {
-      priceOverriddenBy: new Types.ObjectId(userId),
-    }),
-    createdBy: new Types.ObjectId(userId),
-    sentAt: now,
-    events: [
-      {
-        type: "sent",
-        message: `Invoice created and sent to ${customer.name}`,
-        createdAt: now,
+  let invoice: IInvoice;
+  try {
+    invoice = await invoiceModel.create({
+      _id: invoiceId,
+      tenantId: tenantObjectId,
+      customerId: customer._id,
+      customerSnapshot: {
+        name: customer.name,
+        phone: customer.phone,
+        ...(customer.email && { email: customer.email }),
       },
-    ],
-  });
+      storeId: store._id,
+      number: await nextInvoiceNumber(tenantObjectId),
+      tokenHash: invoiceTokenHash(token),
+      tokenVersion: 0,
+      items,
+      subtotalKobo: totals.subtotalKobo,
+      carriedBalanceKobo,
+      discountKobo: totals.discountKobo,
+      totalKobo: totals.totalKobo,
+      amountPaidKobo: 0,
+      balanceKobo: totals.totalKobo,
+      status: "sent",
+      stockAppliedAt: now,
+      ...(input.dueDate && { dueDate: input.dueDate }),
+      ...(input.note && { note: input.note }),
+      ...(input.idempotencyKey && { idempotencyKey: input.idempotencyKey }),
+      ...(items.some((item) => item.unitPriceKobo !== item.catalogueUnitPriceKobo) && {
+        priceOverriddenBy: new Types.ObjectId(userId),
+      }),
+      createdBy: new Types.ObjectId(userId),
+      sentAt: now,
+      events: [
+        {
+          type: "sent",
+          message: `Invoice created and sent to ${customer.name}`,
+          createdAt: now,
+        },
+      ],
+    });
+  } catch (error) {
+    // The invoice write failed after stock was deducted: put the stock back so
+    // a failed create (including a racing duplicate) never loses inventory.
+    try {
+      await applyStockMoves({
+        moves: priced.priced.map((entry) => ({
+          product: entry.product,
+          variantKey: entry.variantKey,
+          quantity: -entry.item.quantity,
+        })),
+        storeId: input.storeId,
+        tenantId: tenantObjectId,
+      });
+    } catch (rollbackError) {
+      logger.error(
+        { err: rollbackError, invoiceId: invoiceId.toString() },
+        "Could not restore stock after a failed invoice create",
+      );
+    }
+    if (isDuplicateKeyError(error) && input.idempotencyKey) {
+      const existing = await invoiceModel.findOne({
+        tenantId: tenantObjectId,
+        idempotencyKey: input.idempotencyKey,
+      });
+      if (existing) return invoiceResult(existing, actorRole, true);
+      return {
+        success: false,
+        status: 409,
+        message: "This invoice is already being saved. Try again in a moment.",
+      };
+    }
+    throw error;
+  }
 
   await logLocationActivity({
     tenantId,

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import SidebarPanel from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { identifyUser, resetAnalytics } from "@/lib/analytics";
+import { clearOfflineDeviceData } from "@/lib/offline-db";
 import { clearOnboardingProgress } from "@/lib/onboarding-progress";
 import { cn, queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -16,13 +17,20 @@ import Footer from "@/components/ui/footer";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useNotificationStream } from "@/features/notifications/use-notification-stream";
 import { useSyncPendingPayments } from "@/features/invoices/use-offline-payments";
+import {
+  useSyncPendingInvoices,
+  useWarmOfflineCatalogue,
+} from "@/features/invoices/use-offline-invoices";
 
 export default function DashboardLayout() {
   const navigate = useNavigate();
   const { isOpenSidebar, setIsOpenSidebar, toggleSidebar } = useSidebar();
   useNotificationStream();
-  // Sends any payment saved while this phone was offline.
+  // Sends any payment or invoice saved while this phone was offline.
   useSyncPendingPayments();
+  useSyncPendingInvoices();
+  // Keeps a fresh catalogue on the device for offline invoicing.
+  useWarmOfflineCatalogue();
   const sessionQuery = useQuery(getSessionQuery());
   const session = sessionQuery.data;
   const isMobile = useIsMobile({ MOBILE_BREAKPOINT: 576 });
@@ -45,7 +53,8 @@ export default function DashboardLayout() {
     mutationFn: async () => {
       await api.post("/auth/logout", {});
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      await clearOfflineDeviceData();
       resetAnalytics();
       clearOnboardingProgress();
       queryClient.clear();

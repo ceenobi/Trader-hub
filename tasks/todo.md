@@ -714,4 +714,37 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
       email recovery already ships in `startEmailCron`.
 - [x] Docs: Guide migration, verification commands, and Known gaps/PRD gaps refreshed (home
       dashboard, location management, audit log, transfers already exist); decisions memory.
-- [ ] Verification: server typecheck + full serial suite; open and merge PR.
+- [x] Verification: server typecheck + full serial suite (223 passed); open and merge PR #86 (`dac50c6`).
+
+# Offline sale capture v1 (2026-12-20)
+
+Scope: offline invoice creation + existing offline cash/manual payment queue; card payments and
+online checkout stay online-only. Device storage uses IndexedDB for cached catalogue and pending
+invoices, cleared on sign-out/account switch. Stock conflicts are rejected by the server and stay
+in the outbox for the trader to adjust and retry.
+
+- [x] Server: optional `idempotencyKey` on `createInvoiceSchema`; unique sparse index and field on
+      `Invoice`; replay fast path and duplicate-race rollback in `createInvoiceService` (token/payUrl
+      reconstructed from `tokenVersion`, no duplicate side effects); controller returns `200` on
+      replay. Fix inverted stock sign in `applyStockMoves` (positive moves now deduct, negative
+      restore) discovered while testing offline invoice stock deductions.
+- [x] Server test: `offline-invoice.integration.test.ts` covers first create, stock deduction,
+      replay with same key (same invoice/token/payUrl, stock deducted once, one audit row), and a
+      new key creating a second sale; added to serial test script.
+- [x] Client storage: `lib/offline-db.ts` (IndexedDB `ownashop-offline`: `catalogue` per-user
+      snapshot, `outbox` pending invoices) + change events; clear device data on logout, onboarding
+      logout, access-removed logout, and account deletion; account-switch marker clears previous
+      user data.
+- [x] Client catalogue: cache customers/stores/products when live queries succeed; fall back to
+      cached lists offline on `/dashboard/invoices/new`; show offline/cached banner and handle no
+      cache gracefully.
+- [x] Client invoice capture: always send an `idempotencyKey`; offline (or `ApiError.status === 0`)
+      queues the invoice in the outbox with display snapshot; online success navigates as before.
+- [x] Client sync + resolve: `useSyncPendingInvoices` replays pending items (invoices before
+      payments), removes on success, keeps transient/network/auth failures pending, marks 4xx
+      conflicts as needs-attention with the server message; invoices list shows a "Saved on this
+      phone" section and a resolve modal to edit quantities, retry, or discard.
+- [x] Client tests: outbox/IndexedDB logic with `fake-indexeddb`; clear-on-logout/account-switch.
+- [x] Docs: `Guide.md`, `PRIVACY.md`, `/privacy`, `/cookies`, Help FAQ; decisions memory.
+- [ ] Verification: server typecheck + full serial suite; client lint, tests, build; PR + CI green.
+

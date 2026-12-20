@@ -5,8 +5,9 @@
 > subscriptions/Paystack, and the email queue/cron. It also records the matching client flows
 > and known gaps.
 > Product inventory, multi-location stock transfers, customer records, invoices with a public
-> no-login payment page, and sales-velocity low-stock alerts are implemented. Offline sync is
-> not implemented and is listed at the end.
+> no-login payment page, sales-velocity low-stock alerts, and offline invoice capture (with
+> offline cash/manual payment capture) are implemented. Card payments and online checkout still
+> require a connection.
 
 **Server:** Express 5 + TypeScript ESM. All relative imports use the `.js` extension.
 **Client:** React 19 + Vite, served on port `3900` by default. `client/vite.config.ts` proxies
@@ -744,12 +745,16 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
 
 - `POST /` creates and immediately issues an invoice: `customerId`, `storeId` (where stock
   leaves), `items` (`productId`, optional `variantKey`, `quantity`, optional negotiated
-  `unitPriceKobo`), optional `discountKobo`, `carryPreviousBalance`, `dueDate`, `note`, and
-  `overrideCreditLimit`/`overrideReason`.
+  `unitPriceKobo`), optional `discountKobo`, `carryPreviousBalance`, `dueDate`, `note`,
+  `overrideCreditLimit`/`overrideReason`, and an optional client-generated `idempotencyKey`.
   - Prices come from the customer's profile, then the highest qualifying quantity break. A
     negotiated price is stored beside the catalogue price and marks `priceOverriddenBy`.
   - Stock is deducted from the location once, at issue (`stockAppliedAt`), from the variant stock
     rows; product summaries are rebuilt. The request fails if any line lacks stock.
+  - `idempotencyKey` (unique sparse index on `Invoice`) makes offline replay safe: repeating the
+    same key returns the original invoice, token, and pay link with `200` before stock, credit,
+    numbering, or side effects run. A duplicate-key race after stock deduction restores the
+    deducted stock and returns the original invoice.
   - `carryPreviousBalance` adds the customer's open balance as `carriedBalanceKobo`.
   - A customer `creditLimitKobo` blocks the invoice with `409`; owners can override with a reason.
   - Returns the invoice plus the plaintext `token` and `payUrl`. Only the token hash is stored.
@@ -775,6 +780,18 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
 - `POST /:invoiceId/rotate-token` invalidates the old customer link and returns a new one.
 - Client pages: `/dashboard/invoices`, `/dashboard/invoices/new`,
   `/dashboard/invoices/:invoiceId`.
+- Offline capture: while signed in, the client keeps a per-user catalogue snapshot (customers,
+  locations, products) and an invoice outbox in IndexedDB (`ownashop-offline`). With no
+  connection, `/dashboard/invoices/new` builds an invoice from that snapshot and saves it to the
+  outbox; an online submit that loses its response (`status === 0`) queues the same payload and
+  idempotency key. The dashboard replays pending invoices on mount, on `online`, and on demand,
+  before replaying queued cash/manual payments. Network, auth (`401`), timeout, rate-limit, and
+  `5xx` failures stay pending; other `4xx` answers (stock shortfall, credit limit, validation,
+  lapsed subscription) mark the invoice "Needs attention" with the server message and the
+  invoices page shows it under "Saved on this phone" with a resolve dialog to adjust quantities,
+  retry, or discard. Device data (IndexedDB catalogue/outbox, the active-user marker, and
+  `ownashop.pending-payments.v1`) is cleared on logout, account deletion, and when another user
+  signs in on the same device. Card payments and online checkout remain online-only.
 
 ### Public invoice page
 `GET /pay/:token` (no session) serves a small server-rendered HTML bill: business logo and
@@ -1428,6 +1445,7 @@ These are current implementation facts, not planned features:
   the transfer details; a per-bill account needs provider support/approval).
 - Automated WhatsApp/SMS messages (the client opens a pre-filled WhatsApp message; receipts are
   emailed when the customer has an email).
-- Offline sale capture and later synchronization.
+- Offline card payments and online checkout (offline capture covers invoices and cash/manual
+  payments; online payments require a connection).
 - Mid-period plan changes (owners cancel renewal and choose a new plan after the current period
   ends).
