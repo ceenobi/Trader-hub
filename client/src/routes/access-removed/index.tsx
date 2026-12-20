@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { api } from "@/lib/api";
+import { clearOfflineDeviceData } from "@/lib/offline-db";
 import { clearOnboardingProgress } from "@/lib/onboarding-progress";
 import { queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -15,7 +16,8 @@ export default function AccessRemovedPage() {
 
   const logoutMutation = useMutation({
     mutationFn: () => api.post("/auth/logout", {}),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await clearOfflineDeviceData();
       clearOnboardingProgress();
       void queryClient.invalidateQueries({ queryKey: ["session"] });
       queryClient.clear();

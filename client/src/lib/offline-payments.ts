@@ -57,6 +57,20 @@ export const removeQueuedPayment = (key: string): void => {
   save(listQueuedPayments().filter((entry) => entry.key !== key));
 };
 
+/** Drops every saved payment on this device (used on sign-out/account switch). */
+export const clearQueuedPayments = (): void => {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable; nothing to clear.
+  }
+  try {
+    window.dispatchEvent(new Event(CHANGED_EVENT));
+  } catch {
+    // No window (or blocked) - the in-memory state will refresh on next load.
+  }
+};
+
 export const markQueuedPaymentFailed = (key: string, message: string): void => {
   save(
     listQueuedPayments().map((entry) =>

@@ -765,3 +765,18 @@ See `.agents/memory/index.md` for the format and rules.
   Trial-ending, trial-ended, and dunning emails now link to `/dashboard/settings/billing` instead
   of `/onboarding?step=4`, which onboarded owners were redirected away from. Mid-period plan
   changes remain deferred.
+- **Offline sale capture v1:** Offline invoices are created through `POST /v1/invoices` with a
+  client-generated `idempotencyKey` (unique sparse index on `Invoice`). A replay returns the
+  original invoice/token/payUrl (`200`) before stock, credit, numbering, or side effects run; a
+  duplicate-key race after stock deduction restores the deducted stock and returns the original.
+  The client keeps an IndexedDB database `ownashop-offline` with a per-user cached catalogue
+  (customers, stores, products) and an outbox of pending invoices; device data is cleared on
+  logout, account deletion, and when the signed-in user changes. Sync replays pending invoices on
+  dashboard mount and when back online; network/auth/5xx/429 failures stay pending, while 4xx
+  responses (stock shortfall, credit limit, validation, subscription) mark the invoice
+  "needs attention" with the server message so the trader can edit quantities, retry, or discard
+  it from the invoices page. Existing offline cash/manual payments stay in
+  `ownashop.pending-payments.v1` localStorage and are now also cleared on logout; card payments
+  and online checkout remain online-only. Positive `applyStockMoves` quantities now deduct stock
+  and negative quantities restore it (the previous `+=` sign was inverted).
+

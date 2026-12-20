@@ -24,6 +24,7 @@ import Modal from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/constants";
+import { clearOfflineDeviceData } from "@/lib/offline-db";
 import { formatRelativeTime, queryClient } from "@/lib/utils";
 import { deleteAccountSchema } from "@/lib/validations";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -248,6 +249,7 @@ export default function AccountSecuritySettings() {
         values,
       );
       toast.success(response.message);
+      await clearOfflineDeviceData();
       queryClient.clear();
       navigate("/auth/login", { replace: true });
     } catch (error) {

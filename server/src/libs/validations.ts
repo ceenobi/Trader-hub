@@ -429,6 +429,8 @@ export const createInvoiceSchema = z.strictObject({
   note: z.string().trim().max(500).optional(),
   overrideCreditLimit: z.boolean().default(false),
   overrideReason: z.string().trim().max(280).optional(),
+  /** Set by the offline outbox; replaying the same key returns the first invoice. */
+  idempotencyKey: z.string().trim().min(8).max(64).optional(),
 });
 
 export const invoiceIdParamSchema = z.strictObject({

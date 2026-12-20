@@ -141,8 +141,12 @@ export default function PrivacyPolicy() {
           Cookies and tracking
         </h2>
         <p className="text-sm leading-6 text-softGray">
-          A required cookie keeps you signed in. Analytics is off until you
-          accept it, and you can change or withdraw that choice any time. The{" "}
+          A required cookie keeps you signed in. To let you keep working
+          without a connection, this browser also keeps a copy of your
+          customers, locations, products, and unsynced invoices and cash
+          payments on your device; signing out or deleting your account clears
+          it. Analytics is off until you accept it, and you can change or
+          withdraw that choice any time. The{" "}
           <Link
             className="font-medium text-mainGreen underline-offset-2 hover:underline"
             to="/cookies"

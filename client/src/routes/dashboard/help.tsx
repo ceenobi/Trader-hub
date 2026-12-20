@@ -105,6 +105,16 @@ const topics: HelpTopic[] = [
         answer:
           "Share the invoice on WhatsApp or copy its public link. The customer opens it without an account and pays with card or bank transfer through Paystack.",
       },
+      {
+        question: "Can I create an invoice without a connection?",
+        answer:
+          "Yes. Once you have opened Ownashop online on this phone, your customers, locations, and products are saved for offline use. An invoice created offline is saved on this phone and sent automatically when you are back online. Stock and credit are checked when it syncs; if stock is short, it shows as needing attention so you can adjust the quantity and retry or discard it.",
+      },
+      {
+        question: "What happens to offline invoices and payments if I sign out?",
+        answer:
+          "Signing out, deleting your account, or signing in with another account on the same phone clears the saved catalogue, unsynced invoices, and queued cash payments from this device. Sync anything you need before you sign out.",
+      },
     ],
   },
   {
@@ -127,6 +137,11 @@ const topics: HelpTopic[] = [
         question: "How do I record cash or a manual payment?",
         answer:
           "Open the invoice and record a payment with the amount and method. Any team role can do this, and the invoice status updates immediately.",
+      },
+      {
+        question: "Can I record a cash payment without a connection?",
+        answer:
+          "Yes, on an invoice that is already open on your phone. The payment is saved on this device and sent when you are back online; it is not counted twice if the connection drops. Card payments and customer checkout still need a connection.",
       },
       {
         question: "Where is the receipt?",

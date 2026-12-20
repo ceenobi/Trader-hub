@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
+import { clearOfflineDeviceData } from "@/lib/offline-db";
 import {
   clearOnboardingProgress,
   readOnboardingProgress,
@@ -111,7 +112,8 @@ export default function OnboardingLayout() {
   // should let the user sign back in and continue from the same step.
   const logoutMutation = useMutation({
     mutationFn: () => api.post("/auth/logout", {}),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await clearOfflineDeviceData();
       queryClient.clear();
       navigate("/auth/login", { replace: true });
     },

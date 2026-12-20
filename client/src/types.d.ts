@@ -1036,6 +1036,8 @@ export type CreateInvoiceRequest = {
   note?: string;
   overrideCreditLimit?: boolean;
   overrideReason?: string;
+  /** Client-generated key so an offline replay never creates the invoice twice. */
+  idempotencyKey?: string;
 };
 
 export type CreateInvoiceResponse = ApiSuccessResponse<{

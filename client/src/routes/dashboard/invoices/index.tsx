@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import StatBlock from "@/components/ui/stat-block";
 import StatStrip from "@/components/ui/stat-strip";
 import { useInvoices } from "@/features/invoices/api";
+import PendingInvoices from "@/features/invoices/pending-invoices";
+import { useOnlineStatus } from "@/features/invoices/use-offline-payments";
 import { useDefaultStoreId } from "@/features/stores/api";
 import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { formatDate, formatKobo } from "@/lib/utils";
@@ -76,6 +78,7 @@ function InvoiceCard({ invoice }: { invoice: InvoiceSummary }) {
 }
 
 export default function Invoices() {
+  const isOnline = useOnlineStatus();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [searchInput, setSearchInput] = useState("");
@@ -194,6 +197,8 @@ export default function Invoices() {
         </ButtonLink>
       </header>
 
+      <PendingInvoices />
+
       <StatStrip columns={3} label="Invoice summary">
         <StatBlock
           hint={`${summary?.openInvoices ?? 0} awaiting payment`}
@@ -266,7 +271,9 @@ export default function Invoices() {
         </div>
       ) : invoicesQuery.isError ? (
         <p className="text-body text-destructive" role="alert">
-          Could not load your invoices. Refresh and try again.
+          {isOnline
+            ? "Could not load your invoices. Refresh and try again."
+            : "You're offline. Invoices saved on this phone are listed above; connect to load the rest."}
         </p>
       ) : invoices.length === 0 ? (
         <EmptyState

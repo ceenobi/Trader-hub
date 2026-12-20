@@ -30,9 +30,9 @@ export const createInvoiceController = tryCatchFn(
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }
-    return sendSuccessResponse(res, 201, {
+    return sendSuccessResponse(res, result.replayed ? 200 : 201, {
       success: true,
-      message: "Invoice created.",
+      message: result.replayed ? "Invoice already created." : "Invoice created.",
       body: {
         invoice: result.invoice,
         token: result.token,
