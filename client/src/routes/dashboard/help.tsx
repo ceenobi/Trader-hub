@@ -82,7 +82,7 @@ const topics: HelpTopic[] = [
       {
         question: "What does carrying a previous balance do?",
         answer:
-          "It is the “book me down” move: when you turn it on for a new invoice, the customer’s open balance is added to the new bill, so one payment can clear the old debt too.",
+          "It is the “book me down” move: when you turn it on for a new invoice, the customer’s open balance is added to the new bill and the older unpaid bills are marked carried forward. That way the debt is counted once and one payment clears it. Cancelling the new bill gives the balance back to the older bills.",
       },
       {
         question: "How do part payments work?",
@@ -104,6 +104,11 @@ const topics: HelpTopic[] = [
         question: "How does a customer pay?",
         answer:
           "Share the invoice on WhatsApp or copy its public link. The customer opens it without an account and pays with card or bank transfer through Paystack.",
+      },
+      {
+        question: "Can I send a customer their full statement?",
+        answer:
+          "Yes. Open the customer and tap Statement to send a link on WhatsApp, or use the copy button to paste it anywhere. The statement shows all issued bills, what has been paid, and what is still outstanding, without an account; drafts and cancelled bills are left out. Open bills on the statement link straight to their payment page. If a link ever gets into the wrong hands, tap the reset button beside it to cancel the old link and issue a new one.",
       },
       {
         question: "Can I create an invoice without a connection?",

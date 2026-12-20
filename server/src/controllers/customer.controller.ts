@@ -10,6 +10,7 @@ import {
   getCustomerService,
   getReceivablesAgingService,
   listCustomersService,
+  rotateCustomerStatementLinkService,
   updateCustomerService,
 } from "../services/customer.service.js";
 
@@ -69,7 +70,11 @@ export const getCustomerController = tryCatchFn(
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Customer retrieved.",
-      body: { customer: result.customer, invoices: result.invoices },
+      body: {
+        customer: result.customer,
+        invoices: result.invoices,
+        statementUrl: result.statementUrl,
+      },
     });
   },
 );
@@ -116,6 +121,29 @@ export const deleteCustomerController = tryCatchFn(
       success: true,
       message: result.message,
       body: {},
+    });
+  },
+);
+
+export const rotateCustomerStatementLinkController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const tenant = req.tenant;
+    if (!tenant) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await rotateCustomerStatementLinkService(
+      tenant.id,
+      req.params.customerId as string,
+      req.session.userId,
+    );
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Statement link reset.",
+      body: { statementUrl: result.statementUrl },
     });
   },
 );

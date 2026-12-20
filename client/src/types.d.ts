@@ -729,6 +729,7 @@ export type InvoiceCustomerRef = {
   number: string;
   status: InvoiceStatus;
   totalKobo: number;
+  carriedOutKobo: number;
   amountPaidKobo: number;
   balanceKobo: number;
   dueDate: string | null;
@@ -739,6 +740,11 @@ export type InvoiceCustomerRef = {
 export type CustomerDetailResponse = ApiSuccessResponse<{
   customer: CustomerSummary;
   invoices: InvoiceCustomerRef[];
+  statementUrl: string;
+}>;
+
+export type CustomerStatementLinkResponse = ApiSuccessResponse<{
+  statementUrl: string;
 }>;
 
 export type SupplierSummary = {
@@ -913,7 +919,13 @@ export type RestockSuggestionListResponse = ApiSuccessResponse<
   RestockSuggestion[]
 >;
 
-export type InvoiceStatus = "draft" | "sent" | "partial" | "paid" | "void";
+export type InvoiceStatus =
+  | "draft"
+  | "sent"
+  | "partial"
+  | "paid"
+  | "carried"
+  | "void";
 
 export type InvoiceLine = {
   productId: string;
@@ -937,7 +949,10 @@ export type InvoiceEvent = {
     | "void"
     | "link_rotated"
     | "dispute"
-    | "refund";
+    | "refund"
+    | "reminder"
+    | "carried"
+    | "carried_back";
   message: string;
   amountKobo: number | null;
   createdAt: string;
@@ -952,6 +967,8 @@ export type InvoiceSummary = {
   items: InvoiceLine[];
   subtotalKobo: number;
   carriedBalanceKobo: number;
+  /** Remaining balance moved out of this bill onto a newer bill. */
+  carriedOutKobo: number;
   discountKobo: number;
   totalKobo: number;
   amountPaidKobo: number;

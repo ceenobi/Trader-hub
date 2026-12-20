@@ -673,8 +673,8 @@ export default function NewInvoice() {
               customer &&
               customer.balanceKobo > 0 && (
                 <p className="text-micro text-softGray">
-                  Adds {formatKobo(customer.balanceKobo)} already owed. A
-                  payment on this bill settles the oldest open bills first.
+                  Adds {formatKobo(customer.balanceKobo)} already owed to this
+                  bill. Older unpaid bills are marked carried forward.
                 </p>
               )}
             <FormBox

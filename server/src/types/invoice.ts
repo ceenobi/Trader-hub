@@ -3,6 +3,8 @@ export const INVOICE_STATUSES = [
   "sent",
   "partial",
   "paid",
+  // The remaining balance was moved onto a newer bill; nothing is owed here.
+  "carried",
   "void",
 ] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];

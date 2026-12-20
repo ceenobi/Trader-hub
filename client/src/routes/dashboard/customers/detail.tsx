@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Coins, HandCoins, Mail, MessageCircle, Pencil, Phone, ReceiptText, Trash2 } from "lucide-react";
+import { ArrowLeft, Coins, HandCoins, Link2, Mail, MessageCircle, Pencil, Phone, ReceiptText, RotateCw, Share2, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,17 @@ import CustomerForm from "@/features/customers/customer-form";
 import {
   useCustomer,
   useDeleteCustomer,
+  useRotateCustomerStatementLink,
   useUpdateCustomer,
 } from "@/features/customers/api";
 import {
   INVOICE_STATUS_CLASSES,
   INVOICE_STATUS_LABELS,
 } from "@/lib/status";
+import {
+  buildStatementShareMessage,
+  buildStatementWhatsAppUrl,
+} from "@/lib/customer-statement";
 import { formatDate, formatKobo, toWhatsAppNumber } from "@/lib/utils";
 
 const PROFILE_LABELS = {
@@ -31,8 +36,10 @@ export default function CustomerDetail() {
   const customerQuery = useCustomer(customerId);
   const updateCustomer = useUpdateCustomer();
   const deleteCustomer = useDeleteCustomer();
+  const rotateStatementLink = useRotateCustomerStatementLink();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmResetLink, setConfirmResetLink] = useState(false);
 
   const customer = customerQuery.data?.body.customer;
   const invoices = customerQuery.data?.body.invoices ?? [];
@@ -63,6 +70,23 @@ export default function CustomerDetail() {
     );
   }
 
+  const statementUrl = customerQuery.data?.body.statementUrl ?? "";
+  const hasStatementLink = Boolean(statementUrl);
+  const statementMessage = buildStatementShareMessage(customer, statementUrl);
+  const statementWhatsAppUrl = buildStatementWhatsAppUrl(
+    customer.phone,
+    statementMessage,
+  );
+
+  const copyStatementLink = async () => {
+    try {
+      await navigator.clipboard.writeText(statementUrl);
+      toast.success("Statement link copied.");
+    } catch {
+      toast.error("Could not copy the link. Select it manually instead.");
+    }
+  };
+
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -90,6 +114,43 @@ export default function CustomerDetail() {
             <ReceiptText aria-hidden="true" />
             New invoice
           </ButtonLink>
+          {hasStatementLink && (
+            <>
+              <Button
+                className="h-11 rounded-full"
+                nativeButton={false}
+                render={
+                  <a
+                    href={statementWhatsAppUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  />
+                }
+                variant="outline"
+              >
+                <Share2 aria-hidden="true" />
+                Statement
+              </Button>
+              <Button
+                aria-label={`Copy ${customer.name}'s statement link`}
+                className="h-11 rounded-full"
+                onClick={() => void copyStatementLink()}
+                type="button"
+                variant="outline"
+              >
+                <Link2 aria-hidden="true" />
+              </Button>
+              <Button
+                aria-label={`Reset ${customer.name}'s statement link`}
+                className="h-11 rounded-full"
+                onClick={() => setConfirmResetLink(true)}
+                type="button"
+                variant="outline"
+              >
+                <RotateCw aria-hidden="true" />
+              </Button>
+            </>
+          )}
           <Button
             className="h-11 rounded-full"
             onClick={() => setEditing((current) => !current)}
@@ -237,10 +298,16 @@ export default function CustomerDetail() {
                   <span className="flex items-center gap-3">
                     <span className="text-right text-body">
                       <span className="block font-semibold text-mainBlack">
-                        {formatKobo(invoice.balanceKobo)}
+                        {formatKobo(
+                          invoice.status === "carried"
+                            ? invoice.carriedOutKobo
+                            : invoice.balanceKobo,
+                        )}
                       </span>
                       <span className="block text-micro text-softGray">
-                        of {formatKobo(invoice.totalKobo)}
+                        {invoice.status === "carried"
+                          ? "carried forward"
+                          : `of ${formatKobo(invoice.totalKobo)}`}
                       </span>
                     </span>
                     <span
@@ -255,6 +322,40 @@ export default function CustomerDetail() {
           </ul>
         )}
       </section>
+
+      <Modal
+        description="The link you shared before stops working straight away. Send the new one to the customer."
+        isOpen={confirmResetLink}
+        setIsOpen={setConfirmResetLink}
+        title={`Reset ${customer.name}'s statement link?`}
+      >
+        <div className="flex flex-wrap justify-end gap-2 pt-4">
+          <Button
+            onClick={() => setConfirmResetLink(false)}
+            type="button"
+            variant="outline"
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={rotateStatementLink.isPending}
+            onClick={() =>
+              rotateStatementLink.mutate(customer._id, {
+                onSuccess: () => {
+                  setConfirmResetLink(false);
+                  toast.success(
+                    "Statement link reset. The old link no longer works.",
+                  );
+                },
+                onError: (error) => toast.error(error.message),
+              })
+            }
+            type="button"
+          >
+            Reset link
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         description="Their invoices stay on record. A customer with unpaid invoices cannot be removed."

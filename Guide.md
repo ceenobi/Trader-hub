@@ -36,6 +36,7 @@ From `server/src/app.ts`:
 | `/v1/payments` | `routes/payment.routes.ts` | Payment list with metrics, payment detail, and a PDF receipt. |
 | `/v1/notifications` | `routes/notification.routes.ts` | State-derived notifications for badges and the bell. |
 | `/pay` | `routes/public-invoice.routes.ts` | Public no-login invoice page and checkout start. |
+| `/statement` | `routes/public-statement.routes.ts` | Public no-login customer statement of bills and balances. |
 | `/workflows` | `workflows/routes.ts` | Upstash Workflow endpoints (QStash). Returns `503` when not configured. |
 | `/v1/upload` | `routes/upload.routes.ts` | Cloudinary upload/delete; session, verified email, and tenant required. |
 | `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel, resume renewal, and card-update link. |
@@ -732,8 +733,11 @@ also require an active subscription and any tenant role.
 - `POST /` adds a customer: `name` and `phone` are required; `email`, `notes`,
   `priceProfile` (`retail`/`semiWholesale`/`bulkImporter`), and `creditLimitKobo` are optional.
   A duplicate active phone number in the tenant returns `409`.
-- `GET /:customerId` returns the customer plus their latest invoices.
+- `GET /:customerId` returns the customer, their latest invoices, and `statementUrl` (a
+  shareable no-login statement link; see below).
 - `PATCH /:customerId` updates the same fields.
+- `POST /:customerId/statement-link/rotate` (owner/manager) bumps `statementTokenVersion` and
+  returns a fresh `statementUrl`; the previous statement link stops working.
 - `DELETE /:customerId` soft-deletes (`isActive: false`). It returns `409` while the customer has
   open invoices, so debt cannot be lost.
 - Client pages: `/dashboard/customers`, `/dashboard/customers/add`, and
@@ -755,7 +759,15 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
     same key returns the original invoice, token, and pay link with `200` before stock, credit,
     numbering, or side effects run. A duplicate-key race after stock deduction restores the
     deducted stock and returns the original invoice.
-  - `carryPreviousBalance` adds the customer's open balance as `carriedBalanceKobo`.
+  - `carryPreviousBalance` consolidates the customer's open balance into this bill: inside the
+    issue transaction, every older `sent`/`partial` bill with a balance is closed as
+    `carried` (its remaining balance moves to `carriedOutKobo`, its `balanceKobo` becomes `0`),
+    the sum becomes this bill's `carriedBalanceKobo` and `carriedFrom` records
+    `{ invoiceId, amountKobo }` per source. Debt therefore lives on exactly one open bill and
+    is counted once in customer balances, aging, invoice summaries, the statement, and CSV
+    exports (`totalKobo - carriedBalanceKobo`). Carried source bills have their pending
+    reminder workflow cancelled after commit. Credit-limit checks still treat the carry as a
+    move, not new debt.
   - A customer `creditLimitKobo` blocks the invoice with `409`; owners can override with a reason.
   - Returns the invoice plus the plaintext `token` and `payUrl`. Only the token hash is stored.
   - When the customer has an email, the invoice email (items total, balance, due date, pay link) is queued automatically through the existing email queue. A queue failure never fails the invoice.
@@ -769,6 +781,9 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
   variant SKU and press Enter to tick it off. Void invoices hide the card.
 - `POST /:invoiceId/payments` records cash/manual money (`amountKobo`, `method`, `note`).
   It settles the customer's oldest open invoices first; any surplus becomes customer credit.
+  A carried bill is closed and never allocated to; its balance is paid on the newer bill that
+  carried it. A payment on an old bill is allocated by `invoiceBalanceKobo` (total less paid
+  and less carried out), so refunding/reversing it reopens only the part actually paid there.
   A successful payment (webhook or manual) queues a receipt email to the customer when they
   have an email address.
 - Each invoice line snapshots `costUnitPriceKobo` when the invoice is issued (variant override or
@@ -776,7 +791,13 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
   the line cost and profit, plus the invoice's `profitKobo`, only when the caller is an owner or
   manager; the default is to omit them, so staff, customer, and email responses never carry cost.
   The invoice detail page shows the line profit and "Profit on this bill".
-- `POST /:invoiceId/void` cancels an unpaid invoice and restores its stock.
+- `POST /:invoiceId/void` cancels an unpaid invoice and restores its stock. A `carried` bill,
+  or an older bill with `carriedOutKobo > 0` (for example one reopened by a refund), cannot be
+  voided directly (`409`); cancel the newer bill that carries its balance instead. Voiding an
+  unpaid bill with `carriedFrom` restores each source bill's `carriedOutKobo`, balance, status,
+  and adds a `carried_back` event so no debt disappears. The status check and stock restoration
+  run inside the same transaction as the void, so a concurrent payment or carry cannot be
+  overwritten and a failed transaction never returns stock.
 - `POST /:invoiceId/rotate-token` invalidates the old customer link and returns a new one.
 - Client pages: `/dashboard/invoices`, `/dashboard/invoices/new`,
   `/dashboard/invoices/:invoiceId`.
@@ -799,10 +820,14 @@ name, location, items, totals, previous balance, balance, the trader's WhatsApp 
 pay button. After a payment it also shows the last payment (amount, date, reference) as a printable
 receipt. `POST /pay/:token/pay` creates a pending payment and returns a small "Continue to
 payment" page that opens Paystack checkout (card or bank transfer) via a link/meta refresh - a
-redirect from the form POST would be blocked by `form-action` CSP. The page is rate-limited (120
-requests / 15 minutes per key) and is not part of the React client.
+redirect from the form POST would be blocked by `form-action` CSP. A bill whose balance was
+carried onto a newer bill shows a "Carried forward" chip/row and a notice to ask the trader
+for the latest bill, with no pay option; a newer bill that absorbed an older balance shows a
+"Previous balance" row. The page is rate-limited (120 requests / 15 minutes per key) and is
+not part of the React client.
 
 `PUBLIC_API_URL` is the origin used in shared links (defaults to `http://localhost:PORT`).
+
 Paystack `charge.success` webhooks for invoice references are applied by
 `processInvoicePaymentEvent` after the subscription handler. Amount and currency must match the
 checkout. The claim, invoice credits and success flip run in one MongoDB transaction through
@@ -814,6 +839,23 @@ every multi-document money write reads fresh inside its session, and emails, not
 audit rows, analytics, cache bumps and workflow calls run only after the commit. Transactions need
 a replica set (Atlas and CI are replica sets); a local standalone `mongod` falls back to running
 the same work without transaction atomicity and logs one warning.
+
+### Public customer statement
+`GET /statement/:customerId/:token` (no session) serves a server-rendered account statement
+for one customer: business header and WhatsApp contact, customer name, total billed, paid,
+outstanding, any credit on account, and the issued bills newest first (status chip, total,
+amount still due, due date, and a "View bill" link to `/pay/:token` for open bills). Drafts
+and voided bills are excluded from the list and totals; the list shows the latest 100 with a
+note when there are more. Carried-forward bills stay in the list as `carried` (chip "Carried
+forward", no pay link, showing the moved amount) and `billedKobo` sums
+`totalKobo - carriedBalanceKobo`, so a balance carried into a newer bill is shown once rather
+than twice; newer bills note "incl. ₦X previous". The token is an HMAC capability token checked against the customer's
+`statementTokenVersion` (constant-time compare), so no token hash is stored and no backfill is
+needed; bumping that version revokes older links, and a removed (`isActive: false`) customer
+returns 404. The page is rate-limited like the public bill, sent with `Cache-Control: no-store`,
+and is not part of the React client. On the dashboard customer detail page, "Statement" opens
+a pre-filled WhatsApp message to the customer's number, the adjacent buttons copy the link and
+reset it (`POST /v1/customers/:customerId/statement-link/rotate`, owner/manager).
 
 
 ## Payment module
@@ -1159,6 +1201,21 @@ that could no longer sign in or match invitations. Rows that differ only by case
 conflicts and left untouched for manual resolution rather than merged. Supports
 `-- --dry-run`.
 
+`npm run migrate:carried-balances` (`server/src/scripts/migrate-carried-balances.ts`) reconciles
+invoices created with `carryPreviousBalance` before carried balances were consolidated: older
+open bills are closed as `carried`, `carriedFrom` is recorded on the newer bill, and its
+carried balance/total is resized to what is still owed on the older bills so the debt is counted
+once. Void and draft bills are skipped; if the legacy bill was already carried into a newer
+consolidated bill, that newer bill's `carriedFrom` entry, carried balance, and total are reduced
+to match, and any overpayment created by the shrink is moved to customer credit. The succeeded
+payments' allocations to that bill shrink by the same amount (capped at each payment's
+not-yet-reversed portion, and legacy payments with empty allocations are materialized first), so
+a later refund or chargeback reverses only what the bill still holds and takes the rest off
+credit. Reversal also routes any amount beyond a bill's current paid amount to customer credit.
+Invoices created after the fix are skipped, so it is idempotent. Supports `-- --dry-run`, which
+keeps pending changes in an in-memory overlay so multiple candidates preview the same result as
+the real run without writing.
+
 ## Email module
 
 All HTML templates share `baseLayout` in `src/libs/email-templates.ts`; the header and footer use
@@ -1228,7 +1285,7 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `Customer` | tenantId, name, phone, email?, notes?, priceProfile (`retail`/`semiWholesale`/`bulkImporter`), creditLimitKobo?, creditBalanceKobo, isActive (soft delete), createdBy. |
 | `Supplier` | tenantId, name, phone, email?, address?, notes?, isActive (soft deactivate), createdBy; duplicate active phone per tenant returns 409. |
 | `PurchaseOrder` | tenantId, reference (unique per tenant, `PO-0001`), supplierId + supplierSnapshot `{ name, phone, email? }`, storeId, status (`draft`/`ordered`/`partially_received`/`received`/`cancelled`), items[] (`productId`, `variantKey?`, `name`, `sku?`, `quantity`, `receivedQuantity`, `returnedQuantity`, `cancelledQuantity`, `unitCostKobo`, `lineTotalKobo`), subtotalKobo, note?, expectedAt?, orderedAt?, receivedAt?, cancelledAt?, cancelReason?, createdBy. |
-| `Invoice` | tenantId, customerId?, customerSnapshot, storeId, number (tenant sequence), tokenHash + tokenVersion (links are derived, only the hash is stored), items[] with catalogue and agreed prices, subtotal/carriedBalance/discount/total/amountPaid/balance kobo, status (`draft`/`sent`/`partial`/`paid`/`void`), stockAppliedAt, dueDate?, note?, priceOverriddenBy?, createdBy, sentAt/paidAt, events[] (`sent`/`payment`/`paid`/`void`/`link_rotated` with message, amount, actor, date). |
+| `Invoice` | tenantId, customerId?, customerSnapshot, storeId, number (tenant sequence), tokenHash + tokenVersion (links are derived, only the hash is stored), items[] with catalogue and agreed prices, subtotal/carriedBalance/carriedOut/discount/total/amountPaid/balance kobo, carriedFrom[] (`{ invoiceId, amountKobo }` sources of a carried previous balance), status (`draft`/`sent`/`partial`/`paid`/`carried`/`void`), stockAppliedAt, dueDate?, note?, priceOverriddenBy?, createdBy, sentAt/paidAt, events[] (`sent`/`payment`/`paid`/`void`/`link_rotated`/`carried`/`carried_back` with message, amount, actor, date). |
 | `Payment` | tenantId, invoiceId, customerId?, provider (`paystack`/`cash`/`manual`), reference (unique), amountKobo, status (`pending`/`succeeded`/`failed`), channel, paidAt?, recordedBy?. |
 | `Notification` | tenantId, type, audience (`all`/`owner`), title, message?, href?, dedupeKey? (partial unique), readBy[], dismissedBy[], createdAt; 90-day retention. |
 | `NotificationPreference` | userId (unique), mutedCategories[]; collection `notification_preferences`. |

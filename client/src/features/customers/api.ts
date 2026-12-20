@@ -5,6 +5,7 @@ import type {
   CustomerDetailResponse,
   CustomerListResponse,
   CustomerResponse,
+  CustomerStatementLinkResponse,
   ReceivablesAgingResponse,
 } from "@/types";
 
@@ -105,3 +106,24 @@ export const deleteCustomer = (customerId: string) =>
 
 export const useDeleteCustomer = () =>
   useMutation({ mutationFn: deleteCustomer, onSuccess: invalidateCustomers });
+
+/** Issues a fresh statement link; the previous link stops working. */
+export const rotateCustomerStatementLink = (customerId: string) =>
+  api.post<CustomerStatementLinkResponse["body"]>(
+    `/customers/${encodeURIComponent(customerId)}/statement-link/rotate`,
+    {},
+  );
+
+export const useRotateCustomerStatementLink = () =>
+  useMutation({
+    mutationFn: rotateCustomerStatementLink,
+    onSuccess: (response, customerId) => {
+      queryClient.setQueryData<CustomerDetailResponse["body"]>(
+        ["customers", customerId],
+        (current) =>
+          current
+            ? { ...current, statementUrl: response.body.statementUrl }
+            : current,
+      );
+    },
+  });

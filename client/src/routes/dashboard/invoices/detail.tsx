@@ -81,15 +81,16 @@ export default function InvoiceDetail() {
   }
 
   const isOpen = invoice.status === "sent" || invoice.status === "partial";
+  const settledKobo = invoice.amountPaidKobo + invoice.carriedOutKobo;
   const paidPercent =
     invoice.totalKobo > 0
-      ? Math.min(
-          100,
-          Math.round((invoice.amountPaidKobo / invoice.totalKobo) * 100),
-        )
+      ? Math.min(100, Math.round((settledKobo / invoice.totalKobo) * 100))
       : 0;
   const timeline = [...(invoice.events ?? [])].reverse();
-  const shareText = `${invoice.number} from ${invoice.customer.name}: ${formatKobo(invoice.balanceKobo)} due. View and pay here: ${payUrl}`;
+  const shareText =
+    invoice.status === "carried"
+      ? `${invoice.number} from ${invoice.customer.name}: the balance was carried forward to a newer bill. View: ${payUrl}`
+      : `${invoice.number} from ${invoice.customer.name}: ${formatKobo(invoice.balanceKobo)} due. View and pay here: ${payUrl}`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
   const copyLink = async () => {
@@ -187,6 +188,18 @@ export default function InvoiceDetail() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.9fr)]">
         <div className="min-w-0 space-y-5">
+          {(invoice.status === "carried" || invoice.carriedOutKobo > 0) && (
+            <section className="rounded-2xl border border-border-soft bg-surface-subtle p-4 sm:p-5">
+              <h2 className="font-semibold text-mainBlack">
+                Balance carried forward
+              </h2>
+              <p className="mt-1 text-body text-softGray">
+                {invoice.status === "carried"
+                  ? `The ${formatKobo(invoice.carriedOutKobo)} left on this bill was added to a newer bill, so the customer owes it once on that bill. Cancelling the newer bill brings the balance back here.`
+                  : `${formatKobo(invoice.carriedOutKobo)} of this bill's balance was added to a newer bill. The customer owes that part there; cancel the newer bill to bring it back before cancelling this one.`}
+              </p>
+            </section>
+          )}
           {pickList && invoice.status !== "void" && (
             <PickList
               items={pickList.items}
@@ -220,7 +233,11 @@ export default function InvoiceDetail() {
                 />
               </div>
               <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-micro text-softGray">
-                <span>{formatKobo(invoice.amountPaidKobo)} paid</span>
+                <span>
+                  {formatKobo(invoice.amountPaidKobo)} paid
+                  {invoice.carriedOutKobo > 0 &&
+                    ` · ${formatKobo(invoice.carriedOutKobo)} carried forward`}
+                </span>
                 <span>{formatKobo(invoice.balanceKobo)} left</span>
               </div>
             </div>
@@ -314,6 +331,14 @@ export default function InvoiceDetail() {
                   {formatKobo(invoice.amountPaidKobo)}
                 </dd>
               </div>
+              {invoice.carriedOutKobo > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-softGray">Carried forward</dt>
+                  <dd className="tabular-nums">
+                    {formatKobo(invoice.carriedOutKobo)}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3 text-base font-semibold">
                 <dt>Balance</dt>
                 <dd className="tabular-nums">
@@ -421,7 +446,11 @@ export default function InvoiceDetail() {
           <section className="space-y-3 rounded-2xl border border-border-soft bg-card p-5">
             <h2 className="font-semibold text-mainBlack">Customer link</h2>
             <p className="text-micro text-softGray">
-              Anyone with this link can view the bill and pay. No login needed.
+              {invoice.status === "carried"
+                ? "Anyone with this link can view the bill. It is closed; the balance sits on a newer bill."
+                : invoice.carriedOutKobo > 0
+                  ? "Anyone with this link can view the bill and pay the part still owed here. The carried part is on a newer bill."
+                  : "Anyone with this link can view the bill and pay. No login needed."}
             </p>
             <p className="truncate rounded-xl bg-surface-subtle px-3 py-2 text-micro text-mainBlack">
               {payUrl}
@@ -560,7 +589,10 @@ export default function InvoiceDetail() {
             </section>
           )}
 
-          {invoice.status !== "void" && invoice.amountPaidKobo === 0 && (
+          {invoice.status !== "void" &&
+            invoice.status !== "carried" &&
+            invoice.carriedOutKobo === 0 &&
+            invoice.amountPaidKobo === 0 && (
             <Button
               className="h-11 w-full rounded-full text-status-out"
               onClick={() => setConfirmVoid(true)}

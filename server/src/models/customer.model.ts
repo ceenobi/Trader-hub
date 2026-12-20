@@ -14,6 +14,8 @@ export interface ICustomer extends Document {
   priceProfile: CustomerPriceProfile;
   creditLimitKobo?: number | null;
   creditBalanceKobo: number;
+  /** Bumping this revokes every previously shared statement link. */
+  statementTokenVersion: number;
   isActive: boolean;
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
@@ -39,6 +41,7 @@ const CustomerSchema = new Schema<ICustomer>(
     },
     creditLimitKobo: { type: Number, min: 0, max: 1_000_000_000_000 },
     creditBalanceKobo: { type: Number, min: 0, default: 0, required: true },
+    statementTokenVersion: { type: Number, default: 0, min: 0, required: true },
     isActive: { type: Boolean, default: true, required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },

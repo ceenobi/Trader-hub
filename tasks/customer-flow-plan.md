@@ -3,9 +3,9 @@
 Status: Phase 1 built (2026-12-09): customer records, invoices with negotiated
 prices, carried balance, credit limits, public bill page, Paystack checkout,
 webhook reconciliation, stock at issue, cash/manual payments, and void with
-stock restore. Still to do: automated WhatsApp/SMS receipts, statements,
-reminders, offline capture, and a per-bill virtual account (needs provider
-support).
+stock restore. Phase 2 statement built (2026-12-20): shareable no-login
+customer statement of bills and balances. Still to do: automated WhatsApp/SMS
+receipts and a per-bill virtual account (needs provider support).
 
 ## 1. Requirements
 
@@ -340,11 +340,22 @@ and build, plus a manual end-to-end payment in Paystack test mode.
    already create products.
 3. **A new bill can collect an old balance - yes, opt-in per invoice.** Render
    it as an explicit "Previous balance" line (`carriedBalanceKobo`) so the
-   customer sees one total and pays one account number.
+   customer sees one total and pays one account number. The carry is a
+   **consolidation**: inside the invoice transaction the customer's older open
+   bills are closed as `carried` (`carriedOutKobo`, balance 0) and their sum
+   moves onto the new bill (`carriedFrom` records each source), so debt lives
+   on exactly one open bill and is never counted twice in balances, aging,
+   summaries, or the statement. Voiding an unpaid new bill restores the source
+   bills; a `carried` bill itself cannot be voided directly, and neither can a
+   refund-reopened bill that still has `carriedOutKobo > 0` (cancel the newer
+   bill first). Legacy invoices created before consolidation are reconciled
+   with `npm run migrate:carried-balances`.
    Recommendation for allocation: settle the oldest open invoice first, then
    newer ones; if a payment exceeds every open balance, keep the remainder as
    customer credit, never cash change. Partial payments leave the remainder on
-   the oldest open bill.
+   the oldest open bill. Carried bills are closed and skipped; a refund or
+   chargeback on an older bill reopens only the part actually paid there
+   (`invoiceBalanceKobo` subtracts `carriedOutKobo`).
 4. **Credit limits - yes, optional per customer.** `creditLimitKobo` empty means
    unlimited. Recommendation: warn and block a new credit invoice that would
    exceed the limit, with an owner-only override that requires a reason and is
@@ -369,11 +380,13 @@ and build, plus a manual end-to-end payment in Paystack test mode.
 ### Payment allocation rule (to implement literally)
 
 1. A payment is recorded against the invoice/account number it was paid to,
-   including any carried previous balance on that invoice.
+   including any carried previous balance on that invoice (the combined bill
+   owns the moved debt; older `carried` bills are closed).
 2. The internal allocation then settles the oldest open invoice first.
 3. Any surplus becomes customer credit.
 4. Every allocation writes a ledger entry so the customer statement can be
-   rebuilt.
+   rebuilt; refunds/chargebacks reverse only the amount an invoice actually
+   received, not the portion carried out of it.
 
 ## System-design check
 

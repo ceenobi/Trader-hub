@@ -748,3 +748,69 @@ in the outbox for the trader to adjust and retry.
 - [x] Docs: `Guide.md`, `PRIVACY.md`, `/privacy`, `/cookies`, Help FAQ; decisions memory.
 - [ ] Verification: server typecheck + full serial suite; client lint, tests, build; PR + CI green.
 
+
+# Customer statement (2026-12-20)
+
+Scope: `tasks/customer-flow-plan.md` Phase 2 item 12 — a read-only, no-login statement of a customer's bills and balances, shared by the trader over WhatsApp or a copied link. No payment collection on the statement itself (each open bill links to its existing `/pay/:token` page).
+
+## Plan
+- [x] Server token + model: `libs/customer-statement-token.ts` (`createStatementToken(customerId, version)` HMAC, constant-time `statementTokenMatches`, `customerStatementUrl`); `statementTokenVersion` (default 0) on Customer so bumping it revokes old links. Path is `/statement/:customerId/:token`, validated by recomputed HMAC (no hash lookup/backfill; token is unforgeable and only the opaque id is in the path).
+- [x] Server render: extract shared HTML helpers/layout from `libs/invoice-page.ts` into `libs/public-page.ts` (pure move; invoice page output unchanged). New `libs/customer-statement.ts` renders business header, customer name, total billed / paid / outstanding / credit-on-account, and the bill list (number, date, due date, total, paid, balance, status chip incl. Overdue when overdue). Excludes drafts and voided bills. Open bills link to `/pay/<recomputed token>`; paid bills do not.
+- [x] Server data + route: `services/customer-statement.service.ts` (`getPublicStatementService` checks valid ObjectId, active customer, HMAC; loads business branding from the latest bill's store, falling back to the tenant's first store, plus owner contact phone; aggregates totals over all included bills, lists latest 100). Public router `/statement` with the same 120/15-min limiter and `Cache-Control: no-store`. `GET /v1/customers/:customerId` adds `statementUrl` to its body; `POST /v1/customers/:customerId/statement-link/rotate` (owner/manager) bumps `statementTokenVersion` and returns a fresh `statementUrl`.
+- [x] Client: add `statementUrl` to `CustomerDetailResponse`; "Statement" button on customer detail (WhatsApp prefilled to the customer's number), copy-link button, and a "Reset link" button with confirmation; message helper in `libs/customer-statement.ts`.
+- [x] Tests: server unit (`libs/customer-statement.test.ts`), server integration (`customer-statement.integration.test.ts`: valid link, tampered/missing/inactive 404, drafts+void+other-tenant excluded, totals, open bill pay link works, no-store header on 200 and 404, statementUrl in customer detail, rotate revokes old link), client unit for the share message. Add new server tests to the serial test script.
+- [x] Docs: `Guide.md`, `tasks/customer-flow-plan.md`, `tasks/todo.md`, `.agents/memory/decisions.md`, Help FAQ.
+- [x] Verify: server typecheck + full serial suite, client lint/test/build; reviewer pass addressed; PR pending.
+
+## Verification
+- `cd server && npx tsc --noEmit -p src/tsconfig.json` — clean.
+- Server full serial suite with `TEST_MONGO_URI` (dev Atlas URI) — 229/229 pass, including the new customer-statement unit (4) and integration (1) tests.
+- Client: `npm test` 89/89 pass across 19 files (4 new statement share-helper tests), `npm run lint` 0 errors (2 pre-existing warnings), `npm run build` passes.
+- Reviewer round (CHANGES → addressed): "View bill" is now a 44px pill with AA-contrast `#124a31` (dark/print variants) and an `aria-label` per bill; shared palette/overdue chip moved into `libs/public-page.ts`; added owner/manager `POST /v1/customers/:customerId/statement-link/rotate` + audit row + "Reset link" modal; client hides statement controls if `statementUrl` is missing; store branding lookup is tenant-scoped; part-paid rows show "paid ₦X of ₦Y"; integration test covers cross-tenant exclusion, no-store on 404s, and rotation via the endpoint; Guide Paystack paragraph restored to the invoice section.
+- Note: overdue chip takes precedence over "Part paid" for part-paid bills past their due date; `invoice-page.ts` output unchanged after moving the shared layout into `public-page.ts` (its tests still pass).
+- Re-verified after review fixes: server typecheck, statement unit + integration tests, client tests/lint/build all pass.
+- PR/CI/merge pending.
+
+# Carried balance consolidation (2026-12-20)
+
+Scope: fix the statement/carry double-count flagged in review. Carrying a previous balance is now
+a consolidation: older open bills close as `carried` and their debt moves onto the new bill, so
+the same money is counted once everywhere.
+
+- [x] Server model/types: `carried` invoice status; `carriedOutKobo` (default 0) and
+      `carriedFrom[]` (`{ invoiceId, amountKobo }`) on `Invoice`; `carried`/`carried_back` events.
+- [x] Server math: `invoiceBalanceKobo` (total - paid - carried out) and object-arg
+      `nextInvoiceStatus` returning `carried` when payments + carry settle a bill.
+- [x] Server create: `carryPreviousBalance` runs in one transaction, closes older open bills,
+      copies their balances into `carriedBalanceKobo`/`carriedFrom`, and cancels source reminder
+      workflows after commit.
+- [x] Server void/payment/refund: `carried` bills cannot be voided directly (409); voiding an
+      unpaid newer bill restores sources with `carried_back`; allocation/reversal use
+      `invoiceBalanceKobo`/`carriedOutKobo` so refunds reopen only the uncarried part.
+- [x] Server aggregates/rendering: invoice list summary, statement billed total, and CSV export
+      net out `carriedBalanceKobo`; statement includes carried bills with a "Carried forward"
+      chip; public bill page shows carried state/notice and "Carried forward" row.
+- [x] Migration: `npm run migrate:carried-balances` reconciles legacy carried invoices
+      (idempotent, `--dry-run` supported).
+- [x] Client: `InvoiceStatus`/events/summary types, status labels/classes, filter option, carried
+      notice and hidden cancel on detail, carried amount display on lists/customer detail, new
+      invoice copy and Help FAQ updated.
+- [x] Tests: server unit (`libs/invoice.test.ts`, `invoice-page.test.ts`,
+      `customer-statement.test.ts`) + integration `carried-balance.integration.test.ts`
+      (balances, aging, summaries, statement, blocked void, combined payment, refund reopen,
+      void restore) added to the serial suite; client `status.test.ts`.
+- [x] Docs: `Guide.md`, `README.md`, `tasks/customer-flow-plan.md`, decisions/lessons memory.
+- [x] Review fixes (round 2): migration skips `void`/`draft`, credits overpayment to customer
+      credit, shrinks succeeded payment allocations by the credited amount so later
+      refunds/chargebacks reduce credit, cascades shrinks into newer bills that carried the
+      legacy bill, computes inside the transaction, and `--dry-run` projects credits/cascades;
+      statement notes the carried-out portion on refund-reopened bills; tests cover void/draft
+      skip, overpayment credit plus post-migration refund, legacy carry chaining, dry-run
+      projections, and blocked void of a refund-reopened source.
+- [x] Review fixes (round 3): migration also includes legacy payments with empty allocations,
+      caps each allocation shrink at its unreversed portion, dry-run shares an in-memory invoice
+      overlay across candidates (multi-legacy chain matches the real run), and
+      `reversePaymentAcrossInvoices` routes any clamped reversal excess to customer credit;
+      tests cover empty-allocation refunds, prior partial refunds across two payments, and a
+      post-migration chargeback.
+- [x] Verification: server typecheck + full serial suite (234 tests); client lint/test/build; PR update.

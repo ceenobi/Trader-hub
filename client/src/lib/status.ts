@@ -75,6 +75,7 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   sent: "Awaiting payment",
   partial: "Part paid",
   paid: "Paid",
+  carried: "Carried forward",
   void: "Cancelled",
 };
 
@@ -83,6 +84,7 @@ export const INVOICE_STATUS_CLASSES: Record<InvoiceStatus, string> = {
   sent: "bg-status-low-bg text-status-low",
   partial: "bg-surface-warm text-warm-ink",
   paid: "bg-status-healthy-bg text-status-healthy",
+  carried: "bg-surface-subtle text-softGray",
   void: "bg-surface-subtle text-softGray",
 };
 

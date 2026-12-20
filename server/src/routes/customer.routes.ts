@@ -5,6 +5,7 @@ import {
   getCustomerController,
   getReceivablesAgingController,
   listCustomersController,
+  rotateCustomerStatementLinkController,
   updateCustomerController,
 } from "../controllers/customer.controller.js";
 import {
@@ -75,6 +76,17 @@ router.patch(
   validateParams(customerIdParamSchema),
   validateFormData(updateCustomerSchema),
   updateCustomerController,
+);
+
+router.post(
+  "/:customerId/statement-link/rotate",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner", "manager"),
+  requireActiveSubscription,
+  validateParams(customerIdParamSchema),
+  rotateCustomerStatementLinkController,
 );
 
 router.delete(
