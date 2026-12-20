@@ -701,4 +701,17 @@ invoice page) and run it in GitHub Actions against the real API + Mongo.
 - [x] Tests: server unit (`planPurchaseOrderReturn`, `planPurchaseOrderCancellation`, receipt
       with cancelled qty) + integration + HTTP role gates; client unit helpers.
 - [x] Docs: Guide + decisions memory.
-- [ ] Verification: server typecheck + full serial suite, client lint/test/build; open and merge PR.
+- [x] Verification: server typecheck + full serial suite (219 passed), client lint/test (79 passed)/build.
+- [x] Open and merge PR #85 (`506c44d`).
+
+# Launch hardening (2026-12-20)
+
+- [x] Server: canonical lowercase email on Better Auth user creation (covers OAuth) alongside
+      existing registration/invite normalization; `libs/email-normalize.ts` planner + unit tests;
+      `npm run migrate:normalize-emails` backfills legacy `user`/`invitation` rows, reports
+      case-duplicate conflicts instead of merging, supports `--dry-run`.
+- [x] Ops: `npm run typecheck` script added and CI typecheck uses it; confirmed stale-`sending`
+      email recovery already ships in `startEmailCron`.
+- [x] Docs: Guide migration, verification commands, and Known gaps/PRD gaps refreshed (home
+      dashboard, location management, audit log, transfers already exist); decisions memory.
+- [ ] Verification: server typecheck + full serial suite; open and merge PR.

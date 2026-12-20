@@ -11,6 +11,7 @@ import { EmailService, queueEmail } from "../services/email.service.js";
 import tenantModel from "../models/tenant.model.js";
 import { businessSlug } from "../libs/slug.js";
 import { auditAuthAfter, auditAuthBefore } from "./auth-audit.js";
+import { normalizeEmail } from "../libs/email-normalize.js";
 
 // Better Auth talks to the database through the native driver, while the rest
 // of the app keeps using Mongoose on the same connection string. The client is
@@ -207,6 +208,19 @@ export const auth = betterAuth({
     after: auditAuthAfter,
   },
   databaseHooks: {
+    user: {
+      create: {
+        // Registration already lowercases, but OAuth sign-ups enter through
+        // Better Auth directly. Store every account with the same canonical
+        // address so login, invites, and exports agree.
+        before: async (user) => ({
+          data: {
+            ...user,
+            email: normalizeEmail(String(user.email ?? "")),
+          },
+        }),
+      },
+    },
     account: {
       create: {
         after: async (account) => {
