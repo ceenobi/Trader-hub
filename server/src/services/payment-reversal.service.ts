@@ -1,7 +1,7 @@
 import { Types, type ClientSession } from "mongoose";
 import logger from "../config/logger.js";
 import { planReversal } from "../libs/chargeback.js";
-import { nextInvoiceStatus } from "../libs/invoice.js";
+import { invoiceBalanceKobo, nextInvoiceStatus } from "../libs/invoice.js";
 import { txOptions } from "../libs/transaction.js";
 import customerModel from "../models/customer.model.js";
 import invoiceModel from "../models/invoice.model.js";
@@ -57,12 +57,13 @@ export const reversePaymentAcrossInvoices = async ({
     alreadyReversedKobo > 0
       ? plan(alreadyReversedKobo)
       : { invoiceReversals: [], unallocatedKobo: 0 };
-  const priorByInvoice = new Map(
-    prior.invoiceReversals.map((reversal) => [
+  const priorByInvoice = new Map<string, number>();
+  for (const reversal of prior.invoiceReversals) {
+    priorByInvoice.set(
       reversal.invoiceId,
-      reversal.amountKobo,
-    ]),
-  );
+      (priorByInvoice.get(reversal.invoiceId) ?? 0) + reversal.amountKobo,
+    );
+  }
   const invoiceReversals = cumulative.invoiceReversals
     .map((reversal) => ({
       invoiceId: reversal.invoiceId,
@@ -76,6 +77,16 @@ export const reversePaymentAcrossInvoices = async ({
   );
 
   let reversedKobo = 0;
+  let clampedKobo = 0;
+  const creditReductions = new Map<string, number>();
+  const addCreditReduction = (
+    customerId: Types.ObjectId | string | undefined,
+    amountKobo: number,
+  ) => {
+    if (!customerId || amountKobo <= 0) return;
+    const key = customerId.toString();
+    creditReductions.set(key, (creditReductions.get(key) ?? 0) + amountKobo);
+  };
 
   for (const reversal of invoiceReversals) {
     if (!Types.ObjectId.isValid(reversal.invoiceId)) continue;
@@ -97,56 +108,72 @@ export const reversePaymentAcrossInvoices = async ({
       continue;
     }
 
-    invoice.amountPaidKobo = Math.max(
-      0,
-      invoice.amountPaidKobo - reversal.amountKobo,
-    );
-    invoice.balanceKobo = Math.max(
-      0,
-      invoice.totalKobo - invoice.amountPaidKobo,
-    );
-    invoice.status = nextInvoiceStatus(
-      invoice.totalKobo,
-      invoice.amountPaidKobo,
-    );
-    if (invoice.status !== "paid") invoice.paidAt = undefined;
+    // Part of the payment may have been moved to customer credit since it was
+    // allocated (for example when a legacy carried balance was reconciled).
+    // Only reopen what the bill still holds; the rest comes off credit.
+    const appliedKobo = Math.min(invoice.amountPaidKobo, reversal.amountKobo);
+    const shortfallKobo = reversal.amountKobo - appliedKobo;
+    if (appliedKobo > 0) {
+      invoice.amountPaidKobo -= appliedKobo;
+      invoice.balanceKobo = invoiceBalanceKobo({
+        totalKobo: invoice.totalKobo,
+        amountPaidKobo: invoice.amountPaidKobo,
+        carriedOutKobo: invoice.carriedOutKobo ?? 0,
+      });
+      invoice.status = nextInvoiceStatus({
+        totalKobo: invoice.totalKobo,
+        amountPaidKobo: invoice.amountPaidKobo,
+        carriedOutKobo: invoice.carriedOutKobo ?? 0,
+      });
+      if (invoice.status !== "paid") invoice.paidAt = undefined;
 
-    invoice.events.push({
-      type: eventType,
-      message: describe(reversal.amountKobo),
-      amountKobo: reversal.amountKobo,
-      createdAt: now,
-    });
-    await invoice.save(txOptions(session));
-    reversedKobo += reversal.amountKobo;
+      invoice.events.push({
+        type: eventType,
+        message: describe(appliedKobo),
+        amountKobo: appliedKobo,
+        createdAt: now,
+      });
+      await invoice.save(txOptions(session));
+      reversedKobo += appliedKobo;
+    }
+    if (shortfallKobo > 0) {
+      clampedKobo += shortfallKobo;
+      addCreditReduction(
+        invoice.customerId ?? payment.customerId,
+        shortfallKobo,
+      );
+    }
   }
 
   // Money that went to customer credit never touched an invoice.
   if (unallocatedKobo > 0) {
     const invoice = await invoiceModel
-      .findById(payment.invoiceId)
+      .findOne({ _id: payment.invoiceId, tenantId: payment.tenantId })
       .select("customerId")
       .session(session ?? null)
       .lean();
-    if (invoice?.customerId) {
-      const customer = await customerModel
-        .findOne({ _id: invoice.customerId, tenantId: payment.tenantId })
-        .select("creditBalanceKobo")
-        .session(session ?? null)
-        .lean();
-      const reduceBy = Math.min(
-        customer?.creditBalanceKobo ?? 0,
-        unallocatedKobo,
+    addCreditReduction(
+      invoice?.customerId ?? payment.customerId,
+      unallocatedKobo,
+    );
+  }
+
+  for (const [customerId, amountKobo] of creditReductions) {
+    if (!Types.ObjectId.isValid(customerId)) continue;
+    const customer = await customerModel
+      .findOne({ _id: customerId, tenantId: payment.tenantId })
+      .select("creditBalanceKobo")
+      .session(session ?? null)
+      .lean();
+    const reduceBy = Math.min(customer?.creditBalanceKobo ?? 0, amountKobo);
+    if (reduceBy > 0) {
+      await customerModel.updateOne(
+        { _id: customerId, tenantId: payment.tenantId },
+        { $inc: { creditBalanceKobo: -reduceBy } },
+        txOptions(session),
       );
-      if (reduceBy > 0) {
-        await customerModel.updateOne(
-          { _id: invoice.customerId, tenantId: payment.tenantId },
-          { $inc: { creditBalanceKobo: -reduceBy } },
-          txOptions(session),
-        );
-      }
     }
   }
 
-  return { reversedKobo, unallocatedKobo };
+  return { reversedKobo, unallocatedKobo: unallocatedKobo + clampedKobo };
 };

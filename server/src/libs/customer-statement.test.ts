@@ -34,6 +34,8 @@ const baseStatement = (): PublicStatementData => ({
       number: "INV-0003",
       status: "sent",
       totalKobo: 200_000,
+      carriedBalanceKobo: 0,
+      carriedOutKobo: 0,
       amountPaidKobo: 0,
       balanceKobo: 200_000,
       dueDate: null,
@@ -44,6 +46,8 @@ const baseStatement = (): PublicStatementData => ({
       number: "INV-0002",
       status: "partial",
       totalKobo: 900_000,
+      carriedBalanceKobo: 0,
+      carriedOutKobo: 0,
       amountPaidKobo: 400_000,
       balanceKobo: 500_000,
       dueDate: new Date("2026-12-15T09:00:00.000Z"),
@@ -54,6 +58,8 @@ const baseStatement = (): PublicStatementData => ({
       number: "INV-0001",
       status: "paid",
       totalKobo: 500_000,
+      carriedBalanceKobo: 0,
+      carriedOutKobo: 0,
       amountPaidKobo: 500_000,
       balanceKobo: 0,
       dueDate: null,
@@ -130,6 +136,70 @@ test("statement output escapes user text and handles credit and truncation", () 
   assert.match(html, /Ola &amp; Sons &lt;b&gt;/);
   assert.match(html, /Credit on your account: ₦500/);
   assert.match(html, /Showing the 100 most recent bills/);
+});
+
+test("a carried-forward bill shows the moved balance once, not as money owed", () => {
+  const statement = baseStatement();
+  statement.bills = [
+    {
+      number: "INV-0006",
+      status: "sent",
+      totalKobo: 1_500_000,
+      carriedBalanceKobo: 500_000,
+      carriedOutKobo: 0,
+      amountPaidKobo: 0,
+      balanceKobo: 1_500_000,
+      dueDate: null,
+      createdAt: new Date("2026-12-18T09:00:00.000Z"),
+      payToken: "newer-token",
+    },
+    {
+      number: "INV-0004",
+      status: "carried",
+      totalKobo: 500_000,
+      carriedBalanceKobo: 0,
+      carriedOutKobo: 500_000,
+      amountPaidKobo: 0,
+      balanceKobo: 0,
+      dueDate: null,
+      createdAt: new Date("2026-12-02T09:00:00.000Z"),
+      payToken: null,
+    },
+  ];
+  statement.summary = {
+    totalBills: 2,
+    listedBills: 2,
+    billedKobo: 1_500_000,
+    paidKobo: 0,
+    outstandingKobo: 1_500_000,
+  };
+
+  const html = renderStatementPage(statement);
+  assert.match(html, /Carried forward/);
+  assert.match(html, /balance moved to a newer bill/);
+  assert.match(html, /incl\. ₦5,000 previous/);
+  // A carried bill is closed: it has no "View bill" link.
+  assert.equal((html.match(/href="\/pay\//g) ?? []).length, 1);
+
+  // A refund-reopened bill still shows why its open balance is below its total.
+  const reopened = baseStatement();
+  reopened.bills = [
+    {
+      number: "INV-0005",
+      status: "sent",
+      totalKobo: 100_000,
+      carriedBalanceKobo: 0,
+      carriedOutKobo: 60_000,
+      amountPaidKobo: 0,
+      balanceKobo: 40_000,
+      dueDate: null,
+      createdAt: new Date("2026-12-02T09:00:00.000Z"),
+      payToken: "reopened-token",
+    },
+  ];
+  const reopenedHtml = renderStatementPage(reopened);
+  assert.match(reopenedHtml, /₦600 carried forward/);
+  assert.match(reopenedHtml, /₦400/);
 });
 
 test("a customer without bills gets a clear empty statement", () => {

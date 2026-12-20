@@ -298,10 +298,16 @@ export default function CustomerDetail() {
                   <span className="flex items-center gap-3">
                     <span className="text-right text-body">
                       <span className="block font-semibold text-mainBlack">
-                        {formatKobo(invoice.balanceKobo)}
+                        {formatKobo(
+                          invoice.status === "carried"
+                            ? invoice.carriedOutKobo
+                            : invoice.balanceKobo,
+                        )}
                       </span>
                       <span className="block text-micro text-softGray">
-                        of {formatKobo(invoice.totalKobo)}
+                        {invoice.status === "carried"
+                          ? "carried forward"
+                          : `of ${formatKobo(invoice.totalKobo)}`}
                       </span>
                     </span>
                     <span

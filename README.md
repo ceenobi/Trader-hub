@@ -77,6 +77,7 @@ Server (`server/`):
 | `npx tsc --noEmit -p src/tsconfig.json` | Typecheck |
 | `npm run migrate:stock-conditions` | Backfill `condition` on legacy stock rows |
 | `npm run migrate:product-images` | Rebuild optimized Cloudinary URLs |
+| `npm run migrate:carried-balances` | Consolidate legacy carried-balance invoices |
 
 Client (`client/`):
 

@@ -82,7 +82,7 @@ const topics: HelpTopic[] = [
       {
         question: "What does carrying a previous balance do?",
         answer:
-          "It is the “book me down” move: when you turn it on for a new invoice, the customer’s open balance is added to the new bill, so one payment can clear the old debt too.",
+          "It is the “book me down” move: when you turn it on for a new invoice, the customer’s open balance is added to the new bill and the older unpaid bills are marked carried forward. That way the debt is counted once and one payment clears it. Cancelling the new bill gives the balance back to the older bills.",
       },
       {
         question: "How do part payments work?",

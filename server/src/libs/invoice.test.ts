@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   allocatePaymentKobo,
   computeInvoiceTotals,
+  invoiceBalanceKobo,
   nextInvoiceStatus,
   summarizeAllocation,
   resolveProfilePriceKobo,
@@ -89,10 +90,62 @@ test("customer profiles fall back to retail when a price is missing", () => {
   );
 });
 
-test("invoice status reflects what has been paid", () => {
-  assert.equal(nextInvoiceStatus(10_000, 0), "sent");
-  assert.equal(nextInvoiceStatus(10_000, 4_000), "partial");
-  assert.equal(nextInvoiceStatus(10_000, 10_000), "paid");
+test("invoice status reflects what has been paid and what was carried out", () => {
+  assert.equal(
+    nextInvoiceStatus({ totalKobo: 10_000, amountPaidKobo: 0 }),
+    "sent",
+  );
+  assert.equal(
+    nextInvoiceStatus({ totalKobo: 10_000, amountPaidKobo: 4_000 }),
+    "partial",
+  );
+  assert.equal(
+    nextInvoiceStatus({ totalKobo: 10_000, amountPaidKobo: 10_000 }),
+    "paid",
+  );
+
+  // Fully moved to a newer bill, or settled partly by payment and partly by carry.
+  assert.equal(
+    nextInvoiceStatus({
+      totalKobo: 10_000,
+      amountPaidKobo: 0,
+      carriedOutKobo: 10_000,
+    }),
+    "carried",
+  );
+  assert.equal(
+    nextInvoiceStatus({
+      totalKobo: 10_000,
+      amountPaidKobo: 4_000,
+      carriedOutKobo: 6_000,
+    }),
+    "carried",
+  );
+  // A reversed payment reopens only the part that was not carried away.
+  assert.equal(
+    nextInvoiceStatus({
+      totalKobo: 10_000,
+      amountPaidKobo: 0,
+      carriedOutKobo: 6_000,
+    }),
+    "sent",
+  );
+  assert.equal(
+    invoiceBalanceKobo({
+      totalKobo: 10_000,
+      amountPaidKobo: 0,
+      carriedOutKobo: 6_000,
+    }),
+    4_000,
+  );
+  assert.equal(
+    invoiceBalanceKobo({
+      totalKobo: 10_000,
+      amountPaidKobo: 4_000,
+      carriedOutKobo: 6_000,
+    }),
+    0,
+  );
 });
 
 test("a replayed payment is summarized from its stored allocations", () => {

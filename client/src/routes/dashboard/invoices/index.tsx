@@ -27,6 +27,7 @@ const STATUS_OPTIONS: Array<{ value: "" | InvoiceStatus; label: string }> = [
   { value: "sent", label: "Awaiting payment" },
   { value: "partial", label: "Part paid" },
   { value: "paid", label: "Paid" },
+  { value: "carried", label: "Carried forward" },
   { value: "void", label: "Cancelled" },
 ];
 
@@ -63,14 +64,22 @@ function InvoiceCard({ invoice }: { invoice: InvoiceSummary }) {
         <span className="text-right">
           <span
             className={`block font-semibold tabular-nums ${
-              invoice.balanceKobo > 0
-                ? "text-status-low"
-                : "text-status-healthy"
+              invoice.status === "carried"
+                ? "text-softGray"
+                : invoice.balanceKobo > 0
+                  ? "text-status-low"
+                  : "text-status-healthy"
             }`}
           >
-            {formatKobo(invoice.balanceKobo)}
+            {formatKobo(
+              invoice.status === "carried"
+                ? invoice.carriedOutKobo
+                : invoice.balanceKobo,
+            )}
           </span>
-          <span className="text-micro text-ink-500">left</span>
+          <span className="text-micro text-ink-500">
+            {invoice.status === "carried" ? "carried forward" : "left"}
+          </span>
         </span>
       </div>
     </div>
@@ -153,12 +162,23 @@ export default function Invoices() {
         cell: ({ row }) => (
           <span
             className={`block text-right text-body font-semibold tabular-nums ${
-              row.original.balanceKobo > 0
-                ? "text-status-low"
-                : "text-status-healthy"
+              row.original.status === "carried"
+                ? "text-softGray"
+                : row.original.balanceKobo > 0
+                  ? "text-status-low"
+                  : "text-status-healthy"
             }`}
           >
-            {formatKobo(row.original.balanceKobo)}
+            {formatKobo(
+              row.original.status === "carried"
+                ? row.original.carriedOutKobo
+                : row.original.balanceKobo,
+            )}
+            {row.original.status === "carried" && (
+              <span className="block text-micro font-normal text-softGray">
+                carried forward
+              </span>
+            )}
           </span>
         ),
       },

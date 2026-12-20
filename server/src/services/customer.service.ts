@@ -374,7 +374,9 @@ export const getCustomerService = async (
         customerId: customer._id,
         status: { $ne: "void" },
       })
-      .select("number status totalKobo amountPaidKobo balanceKobo dueDate createdAt sentAt")
+      .select(
+        "number status totalKobo carriedOutKobo amountPaidKobo balanceKobo dueDate createdAt sentAt",
+      )
       .sort({ createdAt: -1 })
       .limit(30)
       .lean(),
@@ -409,6 +411,7 @@ export const getCustomerService = async (
       number: invoice.number,
       status: invoice.status,
       totalKobo: invoice.totalKobo,
+      carriedOutKobo: invoice.carriedOutKobo ?? 0,
       amountPaidKobo: invoice.amountPaidKobo,
       balanceKobo: invoice.balanceKobo,
       dueDate: invoice.dueDate ?? null,

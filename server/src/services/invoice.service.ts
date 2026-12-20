@@ -5,6 +5,7 @@ import { env } from "../config/keys.js";
 import {
   allocatePaymentKobo,
   computeInvoiceTotals,
+  invoiceBalanceKobo,
   nextInvoiceStatus,
   resolveProfilePriceKobo,
   resolveQuantityPriceKobo,
@@ -38,8 +39,8 @@ import { deriveProductSummaries } from "./product.service.js";
 import { EmailService } from "./email.service.js";
 import { bumpListGeneration } from "../libs/cache.js";
 import { captureServerEvent } from "../config/analytics.js";
-import { triggerWorkflow } from "../workflows/client.js";
-import { txOptions } from "../libs/transaction.js";
+import { cancelWorkflow, triggerWorkflow } from "../workflows/client.js";
+import { runInTransaction, txOptions } from "../libs/transaction.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -97,6 +98,7 @@ export const serializeInvoice = (
   })),
   subtotalKobo: invoice.subtotalKobo,
   carriedBalanceKobo: invoice.carriedBalanceKobo,
+  carriedOutKobo: invoice.carriedOutKobo ?? 0,
   discountKobo: invoice.discountKobo,
   totalKobo: invoice.totalKobo,
   amountPaidKobo: invoice.amountPaidKobo,
@@ -117,14 +119,22 @@ export const serializeInvoice = (
   };
 };
 
-const getStoreIds = async (tenantId: Types.ObjectId) => {
-  const stores = await storeModel.find({ tenantId }).select("_id").lean();
+const getStoreIds = async (
+  tenantId: Types.ObjectId,
+  session: ClientSession | null = null,
+) => {
+  const stores = await storeModel
+    .find({ tenantId })
+    .select("_id")
+    .session(session ?? null)
+    .lean();
   return stores.map((store) => store._id);
 };
 
 const saveProductSummary = async (
   product: IProduct,
   storeIds: Types.ObjectId[],
+  session: ClientSession | null = null,
 ) => {
   if (product.variants.length === 0) {
     // Legacy product: the product-level stock rows are the source of truth.
@@ -134,7 +144,7 @@ const saveProductSummary = async (
     product.damagedQuantity = product.stockByLocation
       .filter((stock) => stock.condition === "damaged")
       .reduce((total, stock) => total + stock.quantity, 0);
-    await product.save();
+    await product.save(txOptions(session));
     return;
   }
 
@@ -148,7 +158,7 @@ const saveProductSummary = async (
   product.quantityInStock = summary.quantityInStock;
   product.damagedQuantity = summary.damagedQuantity;
   product.unitPriceKobo = summary.unitPriceKobo;
-  await product.save();
+  await product.save(txOptions(session));
 };
 
 type StockMove = {
@@ -203,12 +213,15 @@ export const applyStockMoves = async ({
   moves,
   storeId,
   tenantId,
+  session = null,
 }: {
   moves: StockMove[];
   storeId: string;
   tenantId: Types.ObjectId;
+  /** Pass the surrounding transaction session so stock and the invoice commit together. */
+  session?: ClientSession | null;
 }): Promise<{ success: true } | ServiceError> => {
-  const storeIds = await getStoreIds(tenantId);
+  const storeIds = await getStoreIds(tenantId, session);
 
   // Validate all deductions before touching anything (all-or-nothing check).
   const remaining = new Map<string, number>();
@@ -254,20 +267,23 @@ export const applyStockMoves = async ({
     }
 
     for (const product of touched.values()) {
-      await saveProductSummary(product, storeIds);
+      await saveProductSummary(product, storeIds, session);
     }
     return { success: true };
   } catch (error) {
-    // Best-effort rollback of the in-memory rows we already changed.
+    // Best-effort rollback of the in-memory rows we already changed. Inside a
+    // transaction the abort discards every write, so never save outside it.
     for (const move of applied) {
       const row = findStockRow(move.product, move.variantKey, storeId);
       if (row) row.quantity = Math.max(0, row.quantity + move.quantity);
     }
-    for (const product of touched.values()) {
-      try {
-        await saveProductSummary(product, storeIds);
-      } catch {
-        // Keep the original error.
+    if (!session) {
+      for (const product of touched.values()) {
+        try {
+          await saveProductSummary(product, storeIds);
+        } catch {
+          // Keep the original error.
+        }
       }
     }
     throw error;
@@ -301,11 +317,14 @@ const sumOpenBalances = async (
   return rows.reduce((total, row) => total + row.balanceKobo, 0);
 };
 
-const nextInvoiceNumber = async (tenantId: Types.ObjectId): Promise<string> => {
+const nextInvoiceNumber = async (
+  tenantId: Types.ObjectId,
+  session: ClientSession | null = null,
+): Promise<string> => {
   const tenant = await tenantModel.findByIdAndUpdate(
     tenantId,
     { $inc: { invoiceSequence: 1 } },
-    { returnDocument: "after" },
+    { returnDocument: "after", ...txOptions(session) },
   );
   const sequence = tenant?.invoiceSequence ?? 1;
   return `INV-${String(sequence).padStart(4, "0")}`;
@@ -472,21 +491,9 @@ export const createInvoiceService = async (
   );
   const discountKobo = Math.min(input.discountKobo ?? 0, subtotalKobo);
 
-  let carriedBalanceKobo = 0;
-  if (input.carryPreviousBalance) {
-    carriedBalanceKobo = await sumOpenBalances(tenantObjectId, customer._id);
-  }
-
-  const totals = computeInvoiceTotals({
-    items,
-    discountKobo,
-    carriedBalanceKobo,
-  });
-
   if (customer.creditLimitKobo !== undefined && customer.creditLimitKobo !== null) {
     const outstanding = await sumOpenBalances(tenantObjectId, customer._id);
-    // The carried balance is already part of outstanding; only the new goods
-    // add debt.
+    // Carrying only moves the old balance onto this bill; it does not add debt.
     const debtAfter = outstanding + subtotalKobo - discountKobo;
     if (debtAfter > customer.creditLimitKobo) {
       if (!input.overrideCreditLimit) {
@@ -540,45 +547,123 @@ export const createInvoiceService = async (
   const now = new Date();
 
   let invoice: IInvoice;
+  let carriedBalanceKobo = 0;
+  let carriedReminderRunIds: string[] = [];
   try {
-    invoice = await invoiceModel.create({
-      _id: invoiceId,
-      tenantId: tenantObjectId,
-      customerId: customer._id,
-      customerSnapshot: {
-        name: customer.name,
-        phone: customer.phone,
-        ...(customer.email && { email: customer.email }),
-      },
-      storeId: store._id,
-      number: await nextInvoiceNumber(tenantObjectId),
-      tokenHash: invoiceTokenHash(token),
-      tokenVersion: 0,
-      items,
-      subtotalKobo: totals.subtotalKobo,
-      carriedBalanceKobo,
-      discountKobo: totals.discountKobo,
-      totalKobo: totals.totalKobo,
-      amountPaidKobo: 0,
-      balanceKobo: totals.totalKobo,
-      status: "sent",
-      stockAppliedAt: now,
-      ...(input.dueDate && { dueDate: input.dueDate }),
-      ...(input.note && { note: input.note }),
-      ...(input.idempotencyKey && { idempotencyKey: input.idempotencyKey }),
-      ...(items.some((item) => item.unitPriceKobo !== item.catalogueUnitPriceKobo) && {
-        priceOverriddenBy: new Types.ObjectId(userId),
-      }),
-      createdBy: new Types.ObjectId(userId),
-      sentAt: now,
-      events: [
-        {
-          type: "sent",
-          message: `Invoice created and sent to ${customer.name}`,
+    const outcome = await runInTransaction(async (session) => {
+      // Carrying closes the older open bills into this one, so the same debt
+      // lives in exactly one place and can never be counted twice.
+      const carrySources = input.carryPreviousBalance
+        ? await invoiceModel
+            .find({
+              tenantId: tenantObjectId,
+              customerId: customer._id,
+              status: { $in: OPEN_INVOICE_STATUSES },
+              balanceKobo: { $gt: 0 },
+            })
+            .sort({ createdAt: 1, _id: 1 })
+            .session(session ?? null)
+        : [];
+      const carried = carrySources.reduce(
+        (total, source) => total + source.balanceKobo,
+        0,
+      );
+      const totals = computeInvoiceTotals({
+        items,
+        discountKobo,
+        carriedBalanceKobo: carried,
+      });
+      const number = await nextInvoiceNumber(tenantObjectId, session);
+      const [created] = await invoiceModel.create(
+        [
+          {
+            _id: invoiceId,
+            tenantId: tenantObjectId,
+            customerId: customer._id,
+            customerSnapshot: {
+              name: customer.name,
+              phone: customer.phone,
+              ...(customer.email && { email: customer.email }),
+            },
+            storeId: store._id,
+            number,
+            tokenHash: invoiceTokenHash(token),
+            tokenVersion: 0,
+            items,
+            subtotalKobo: totals.subtotalKobo,
+            carriedBalanceKobo: carried,
+            carriedFrom: carrySources.map((source) => ({
+              invoiceId: source._id,
+              amountKobo: source.balanceKobo,
+            })),
+            discountKobo: totals.discountKobo,
+            totalKobo: totals.totalKobo,
+            amountPaidKobo: 0,
+            balanceKobo: invoiceBalanceKobo({
+              totalKobo: totals.totalKobo,
+              amountPaidKobo: 0,
+            }),
+            status: "sent",
+            stockAppliedAt: now,
+            ...(input.dueDate && { dueDate: input.dueDate }),
+            ...(input.note && { note: input.note }),
+            ...(input.idempotencyKey && { idempotencyKey: input.idempotencyKey }),
+            ...(items.some(
+              (item) => item.unitPriceKobo !== item.catalogueUnitPriceKobo,
+            ) && {
+              priceOverriddenBy: new Types.ObjectId(userId),
+            }),
+            createdBy: new Types.ObjectId(userId),
+            sentAt: now,
+            events: [
+              {
+                type: "sent",
+                message: `Invoice created and sent to ${customer.name}`,
+                createdAt: now,
+              },
+            ],
+          },
+        ],
+        txOptions(session),
+      );
+
+      for (const source of carrySources) {
+        const carriedAmountKobo = source.balanceKobo;
+        const carriedOutKobo =
+          Math.max(0, source.carriedOutKobo ?? 0) + carriedAmountKobo;
+        source.carriedOutKobo = carriedOutKobo;
+        source.balanceKobo = invoiceBalanceKobo({
+          totalKobo: source.totalKobo,
+          amountPaidKobo: source.amountPaidKobo,
+          carriedOutKobo,
+        });
+        source.status = nextInvoiceStatus({
+          totalKobo: source.totalKobo,
+          amountPaidKobo: source.amountPaidKobo,
+          carriedOutKobo,
+        });
+        source.events.push({
+          type: "carried",
+          message: `Balance carried forward to ${number}`,
+          amountKobo: carriedAmountKobo,
           createdAt: now,
-        },
-      ],
+        });
+        await source.save(txOptions(session));
+      }
+
+      const reminderRunIds = carrySources
+        .map((source) => source.reminderWorkflowRunId)
+        .filter((runId): runId is string => Boolean(runId));
+
+      return {
+        invoice: created,
+        carriedBalanceKobo: carried,
+        reminderRunIds,
+      };
     });
+    invoice = outcome.invoice;
+    carriedBalanceKobo = outcome.carriedBalanceKobo;
+    carriedReminderRunIds = outcome.reminderRunIds;
   } catch (error) {
     // The invoice write failed after stock was deducted: put the stock back so
     // a failed create (including a racing duplicate) never loses inventory.
@@ -613,6 +698,12 @@ export const createInvoiceService = async (
     throw error;
   }
 
+  // Carried bills are no longer owed on their own; stop their reminders so
+  // the customer is not chased twice for the same debt.
+  for (const runId of carriedReminderRunIds) {
+    await cancelWorkflow(runId);
+  }
+
   await logLocationActivity({
     tenantId,
     storeId: input.storeId,
@@ -631,7 +722,8 @@ export const createInvoiceService = async (
     summary: `Issued invoice ${invoice.number} to ${customer.name}`,
     metadata: {
       items: items.length,
-      totalKobo: totals.totalKobo,
+      totalKobo: invoice.totalKobo,
+      carriedBalanceKobo,
       overridden: items.some(
         (item) => item.unitPriceKobo !== item.catalogueUnitPriceKobo,
       ),
@@ -738,7 +830,14 @@ export const createInvoiceService = async (
     {
       $group: {
         _id: null,
-        totalBilledKobo: { $sum: "$totalKobo" },
+        totalBilledKobo: {
+          $sum: {
+            $subtract: [
+              "$totalKobo",
+              { $ifNull: ["$carriedBalanceKobo", 0] },
+            ],
+          },
+        },
         totalCollectedKobo: { $sum: "$amountPaidKobo" },
         openInvoices: {
           $sum: { $cond: [{ $gt: ["$balanceKobo", 0] }, 1, 0] },
@@ -886,80 +985,170 @@ export const voidInvoiceService = async (
   }
 
   const tenantObjectId = new Types.ObjectId(tenantId);
-  const invoice = await invoiceModel.findOne({
-    _id: new Types.ObjectId(invoiceId),
-    tenantId: tenantObjectId,
+  const invoiceObjectId = new Types.ObjectId(invoiceId);
+  const voidedAt = new Date();
+
+  const outcome = await runInTransaction<
+    | { kind: "error"; error: ServiceError }
+    | { kind: "already_void" }
+    | { kind: "voided"; invoice: IInvoice }
+  >(async (session) => {
+    // Re-read and validate inside the transaction: a concurrent carry or
+    // payment may have changed the bill since it was loaded, and stock
+    // restoration must commit (or abort) with the status change.
+    const fresh = await invoiceModel
+      .findOne({ _id: invoiceObjectId, tenantId: tenantObjectId })
+      .session(session ?? null);
+    if (!fresh) {
+      return {
+        kind: "error",
+        error: { success: false, status: 404, message: "Invoice not found." },
+      };
+    }
+    if (fresh.status === "void") return { kind: "already_void" };
+    if (fresh.status === "carried") {
+      return {
+        kind: "error",
+        error: {
+          success: false,
+          status: 409,
+          message:
+            "This bill's balance was carried into a newer bill. Cancel that newer bill instead.",
+        },
+      };
+    }
+    if ((fresh.carriedOutKobo ?? 0) > 0) {
+      return {
+        kind: "error",
+        error: {
+          success: false,
+          status: 409,
+          message:
+            "Part of this bill's balance was carried into a newer bill. Cancel that newer bill first.",
+        },
+      };
+    }
+    if (fresh.amountPaidKobo > 0) {
+      return {
+        kind: "error",
+        error: {
+          success: false,
+          status: 409,
+          message: "A paid invoice cannot be voided.",
+        },
+      };
+    }
+
+    if (fresh.stockAppliedAt) {
+      const products = await productModel
+        .find({
+          _id: { $in: fresh.items.map((item: InvoiceItem) => item.productId) },
+          tenantId: tenantObjectId,
+        })
+        .session(session ?? null);
+      const byId = new Map(
+        products.map((product) => [product._id.toString(), product]),
+      );
+      const moves = fresh.items.flatMap((item: InvoiceItem) => {
+        const product = byId.get(item.productId.toString());
+        return product
+          ? [
+              {
+                product,
+                variantKey:
+                  item.variantKey ?? product.variants[0]?.key ?? "default",
+                quantity: -item.quantity,
+              },
+            ]
+          : [];
+      });
+      const restored = await applyStockMoves({
+        moves,
+        storeId: fresh.storeId.toString(),
+        tenantId: tenantObjectId,
+        session,
+      });
+      if (!restored.success) {
+        return { kind: "error", error: restored };
+      }
+    }
+
+    fresh.status = "void";
+    fresh.stockAppliedAt = undefined;
+    fresh.events.push({
+      type: "void",
+      message: "Invoice cancelled; deducted stock was returned",
+      actorId: new Types.ObjectId(userId),
+      createdAt: voidedAt,
+    });
+    await fresh.save(txOptions(session));
+
+    // Cancelling the bill that carried older balances gives those balances back
+    // to the bills they came from, so no debt disappears with the cancellation.
+    for (const source of fresh.carriedFrom ?? []) {
+      const sourceInvoice = await invoiceModel
+        .findOne({
+          _id: source.invoiceId,
+          tenantId: tenantObjectId,
+        })
+        .session(session ?? null);
+      if (!sourceInvoice) continue;
+      // A source that was later cancelled (after a refund reopened it) must
+      // stay cancelled rather than come back to life.
+      if (sourceInvoice.status === "void" || sourceInvoice.status === "draft") {
+        continue;
+      }
+      const carriedOutKobo = Math.max(
+        0,
+        (sourceInvoice.carriedOutKobo ?? 0) - source.amountKobo,
+      );
+      sourceInvoice.carriedOutKobo = carriedOutKobo;
+      sourceInvoice.balanceKobo = invoiceBalanceKobo({
+        totalKobo: sourceInvoice.totalKobo,
+        amountPaidKobo: sourceInvoice.amountPaidKobo,
+        carriedOutKobo,
+      });
+      sourceInvoice.status = nextInvoiceStatus({
+        totalKobo: sourceInvoice.totalKobo,
+        amountPaidKobo: sourceInvoice.amountPaidKobo,
+        carriedOutKobo,
+      });
+      sourceInvoice.events.push({
+        type: "carried_back",
+        message: `Balance restored after ${fresh.number} was cancelled`,
+        amountKobo: source.amountKobo,
+        createdAt: voidedAt,
+      });
+      await sourceInvoice.save(txOptions(session));
+    }
+
+    return { kind: "voided", invoice: fresh };
   });
-  if (!invoice) {
-    return { success: false, status: 404, message: "Invoice not found." };
-  }
-  if (invoice.status === "void") {
+
+  if (outcome.kind === "error") return outcome.error;
+  if (outcome.kind === "already_void") {
     return { success: true, message: "Invoice already void." };
   }
-  if (invoice.amountPaidKobo > 0) {
-    return {
-      success: false,
-      status: 409,
-      message: "A paid invoice cannot be voided.",
-    };
-  }
 
-  if (invoice.stockAppliedAt) {
-    const products = await productModel.find({
-      _id: { $in: invoice.items.map((item: InvoiceItem) => item.productId) },
-      tenantId: tenantObjectId,
-    });
-    const byId = new Map(
-      products.map((product) => [product._id.toString(), product]),
-    );
-    const moves = invoice.items.flatMap((item: InvoiceItem) => {
-      const product = byId.get(item.productId.toString());
-      return product
-        ? [
-            {
-              product,
-              variantKey: item.variantKey ?? product.variants[0]?.key ?? "default",
-              quantity: -item.quantity,
-            },
-          ]
-        : [];
-    });
-    const restored = await applyStockMoves({
-      moves,
-      storeId: invoice.storeId.toString(),
-      tenantId: tenantObjectId,
-    });
-    if (!restored.success) return restored;
-  }
-
-  invoice.status = "void";
-  invoice.stockAppliedAt = undefined;
-  invoice.events.push({
-    type: "void",
-    message: "Invoice cancelled; deducted stock was returned",
-    actorId: new Types.ObjectId(userId),
-    createdAt: new Date(),
-  });
-  await invoice.save();
-
+  const voided = outcome.invoice;
   await logLocationActivity({
     tenantId,
-    storeId: invoice.storeId.toString(),
+    storeId: voided.storeId.toString(),
     actorId: userId,
     type: "adjustment",
-    message: `Invoice ${invoice.number} was voided`,
-    metadata: { invoiceId: invoice._id.toString() },
+    message: `Invoice ${voided.number} was voided`,
+    metadata: { invoiceId: voided._id.toString() },
   });
   await recordAudit({
     tenantId,
     actorId: userId,
     action: "invoice_voided",
     targetType: "invoice",
-    targetId: invoice._id.toString(),
-    summary: `Voided invoice ${invoice.number}`,
+    targetId: voided._id.toString(),
+    summary: `Voided invoice ${voided.number}`,
     metadata: {
-      totalKobo: invoice.totalKobo,
-      paidKobo: invoice.amountPaidKobo,
+      totalKobo: voided.totalKobo,
+      paidKobo: voided.amountPaidKobo,
     },
   });
   await bumpListGeneration("products");
@@ -1036,14 +1225,16 @@ export const applyPaymentAllocation = async ({
     if (!target) continue;
     const eventTime = new Date();
     target.amountPaidKobo += allocation.amountKobo;
-    target.balanceKobo = Math.max(
-      0,
-      target.totalKobo - target.amountPaidKobo,
-    );
-    target.status = nextInvoiceStatus(
-      target.totalKobo,
-      target.amountPaidKobo,
-    );
+    target.balanceKobo = invoiceBalanceKobo({
+      totalKobo: target.totalKobo,
+      amountPaidKobo: target.amountPaidKobo,
+      carriedOutKobo: target.carriedOutKobo ?? 0,
+    });
+    target.status = nextInvoiceStatus({
+      totalKobo: target.totalKobo,
+      amountPaidKobo: target.amountPaidKobo,
+      carriedOutKobo: target.carriedOutKobo ?? 0,
+    });
     target.events.push({
       type: "payment",
       message: `Payment received via ${sourceLabel}`,
@@ -1057,9 +1248,13 @@ export const applyPaymentAllocation = async ({
         message: "Invoice fully paid",
         createdAt: eventTime,
       });
-      if (target.reminderWorkflowRunId) {
-        reminderWorkflowRunIds.push(target.reminderWorkflowRunId);
-      }
+    }
+    if (
+      target.balanceKobo <= 0 &&
+      target.reminderWorkflowRunId &&
+      !reminderWorkflowRunIds.includes(target.reminderWorkflowRunId)
+    ) {
+      reminderWorkflowRunIds.push(target.reminderWorkflowRunId);
     }
     await target.save(txOptions(session));
   }

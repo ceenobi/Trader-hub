@@ -54,6 +54,7 @@ describe("status presentation maps", () => {
       "sent",
       "partial",
       "paid",
+      "carried",
       "void",
     ]);
     expect(Object.keys(INVOICE_STATUS_CLASSES)).toEqual(

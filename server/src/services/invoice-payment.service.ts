@@ -503,6 +503,7 @@ export const getPublicInvoiceService = async (token: string) => {
     })),
     subtotalKobo: invoice.subtotalKobo,
     carriedBalanceKobo: invoice.carriedBalanceKobo,
+    carriedOutKobo: invoice.carriedOutKobo ?? 0,
     discountKobo: invoice.discountKobo,
     totalKobo: invoice.totalKobo,
     amountPaidKobo: invoice.amountPaidKobo,

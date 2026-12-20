@@ -33,6 +33,7 @@ type PublicInvoiceData = {
   }>;
   subtotalKobo: number;
   carriedBalanceKobo: number;
+  carriedOutKobo: number;
   discountKobo: number;
   totalKobo: number;
   amountPaidKobo: number;
@@ -55,17 +56,26 @@ const statusChip = (status: string): string => {
       ? "Paid"
       : status === "partial"
         ? "Part paid"
-        : status === "void"
-          ? "Cancelled"
-          : "Awaiting payment";
+        : status === "carried"
+          ? "Carried forward"
+          : status === "void"
+            ? "Cancelled"
+            : "Awaiting payment";
   const className =
-    status === "partial" ? "chip partial" : status === "void" ? "chip void" : "chip";
+    status === "partial"
+      ? "chip partial"
+      : status === "carried"
+        ? "chip carried"
+        : status === "void"
+          ? "chip void"
+          : "chip";
   return `<span class="${className}">${label}</span>`;
 };
 
 export type InvoicePayAction =
   | "paid"
   | "void"
+  | "carried"
   | "online"
   | "transfer"
   | "closed";
@@ -83,6 +93,7 @@ export const invoicePayAction = (invoice: {
 }): InvoicePayAction => {
   if (invoice.status === "paid") return "paid";
   if (invoice.status === "void") return "void";
+  if (invoice.status === "carried") return "carried";
   if (!invoice.payable) return "closed";
   if (invoice.onlinePaymentEnabled) return "online";
   return invoice.hasBankAccount ? "transfer" : "closed";
@@ -116,6 +127,9 @@ export const renderInvoicePage = (
     invoice.amountPaidKobo > 0
       ? `<div class="row"><span>Paid</span><span>${formatNaira(invoice.amountPaidKobo)}</span></div>`
       : "",
+    invoice.carriedOutKobo > 0
+      ? `<div class="row"><span>Carried forward</span><span>${formatNaira(invoice.carriedOutKobo)}</span></div>`
+      : "",
   ]
     .filter(Boolean)
     .join("");
@@ -129,7 +143,9 @@ export const renderInvoicePage = (
   const action =
     payAction === "paid"
       ? `<div class="paid">Paid in full. Thank you!</div>`
-      : payAction === "void"
+      : payAction === "carried"
+        ? `<div class="notice">This bill's balance was added to a newer bill. Ask the trader for the latest bill.</div>`
+        : payAction === "void"
         ? `<div class="notice">This bill has been cancelled by the trader. Contact them if you have questions.</div>`
         : payAction === "online"
           ? `<form method="post" action="/pay/${encodeURIComponent(token)}/pay">

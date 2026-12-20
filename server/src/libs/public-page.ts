@@ -64,6 +64,7 @@ ${headExtra}
     background: #e8f4ec; color: #167344;
   }
   .chip.partial { background: #fff0e3; color: #b34b00; }
+  .chip.carried { background: #eef2ef; color: #4a5751; }
   .chip.void { background: #fde9e8; color: #a52b23; }
   .chip.overdue { background: #fde9e8; color: #a52b23; }
   .view-link {
@@ -139,6 +140,7 @@ ${headExtra}
     .sum { border-top-color: #2b3830; }
     .chip { background: #122b1d; color: #5cc98f; }
     .chip.partial { background: #2c1f12; color: #e89a52; }
+    .chip.carried { background: #1f2924; color: #b6c4ba; }
     .chip.void { background: #2c1513; color: #e8837a; }
     .chip.overdue { background: #2c1513; color: #e8837a; }
     .view-link { color: #7cc79d; border-color: #3d5a49; }
@@ -154,6 +156,7 @@ ${headExtra}
     .card { border: 0; background: #fff; }
     .chip { background: #e8f4ec; color: #167344; }
     .chip.partial { background: #fff0e3; color: #b34b00; }
+    .chip.carried { background: #eef2ef; color: #4a5751; }
     .chip.void { background: #fde9e8; color: #a52b23; }
     .chip.overdue { background: #fde9e8; color: #a52b23; }
     .view-link { color: #124a31; border-color: #124a31; }

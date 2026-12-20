@@ -498,3 +498,27 @@ hid for months because every test used a fresh user with no membership.
 - A public bearer-link page (statement, bill) needs a revocation path, not just a version field: add the owner/manager rotate endpoint + UI affordance in the same change so leaked links can actually be killed. Keep customer-facing primary actions on mobile at 44px with AA contrast (pill link, not 12px text) and unique `aria-label`s per row.
 - `api.post<T>` in the client returns the full `ApiSuccessResponse<T>`, so mutation `onSuccess` data is `{ success, message, body }`, not the body directly; read `response.body.<field>`.
 - `startTenantTrial` returns 409 until the tenant has a store; integration tests that need an active subscription must create the store first, then POST `/v1/subscriptions/trial`.
+- Any invoice total aggregate that means "money billed" must subtract `carriedBalanceKobo`
+  (`totalKobo - carriedBalanceKobo`), because the carried previous balance was already billed on
+  the older bill; profit/revenue reports over line items do not need this. When adding a new
+  status, grep every `status === "sent" || "partial"` / `status !== "void"` and client status
+  chip switch so carried bills are not shown as owing, offered for payment, or given actions the
+  server rejects (e.g. void).
+- Before adding a migration script, check `README.md`/`Guide.md` script tables and `package.json`
+  `migrate:*` entries; keep reconciliation reads and math inside the same transaction as writes so
+  a retry cannot compute totals from stale outer reads. Legacy repair scripts must explicitly skip
+  `void`/`draft` rows (never feed them to `nextInvoiceStatus`), and when a total shrinks, move any
+  resulting overpayment to customer credit and cascade the shrink to newer bills referencing the
+  row instead of leaving them overcharging. When moving overpaid invoice money to customer credit,
+  also shrink the succeeded payments' `allocations` to that invoice; otherwise a later refund
+  reverses the old allocation and leaves the credit behind. Shrink only the not-yet-reversed
+  portion of each allocation (`refundedKobo`/prior reversal plan), and include legacy payments
+  with empty allocations by materializing their fallback allocation first. In reversal code,
+  never let a clamp silently drop money: route any excess beyond the invoice's current paid
+  amount to customer credit (like `unallocatedKobo`). Dry-run migrations that process multiple
+  candidates need a shared in-memory overlay (or a rolled-back transaction) so later candidates
+  see earlier projected mutations; per-candidate dry runs can diverge from the real run.
+- In service mutations that touch money and stock, re-read and re-validate the document inside
+  `runInTransaction` and put `applyStockMoves` inside the same transaction (with the session);
+  validating before the transaction lets a concurrent carry/payment slip through and restoring
+  stock before the transaction leaks stock if the transaction aborts.

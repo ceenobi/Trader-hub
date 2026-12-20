@@ -173,7 +173,7 @@ export const exportReportCsvService = async ({
       .find({ ...match, status: { $ne: "void" } })
       .sort({ createdAt: 1, _id: 1 })
       .select(
-        "number createdAt status customerSnapshot totalKobo amountPaidKobo balanceKobo dueDate",
+        "number createdAt status customerSnapshot totalKobo carriedBalanceKobo amountPaidKobo balanceKobo dueDate",
       )
       .lean();
     return {
@@ -189,6 +189,7 @@ export const exportReportCsvService = async ({
           "Paid (NGN)",
           "Balance (NGN)",
           "Due date",
+          "Previous balance (NGN)",
         ],
         invoices.map((invoice) => [
           invoice.number,
@@ -196,10 +197,12 @@ export const exportReportCsvService = async ({
           invoice.customerSnapshot?.name,
           invoice.customerSnapshot?.phone,
           invoice.status,
-          naira(invoice.totalKobo),
+          // A carried previous balance was already billed on older bills.
+          naira(invoice.totalKobo - (invoice.carriedBalanceKobo ?? 0)),
           naira(invoice.amountPaidKobo),
           naira(invoice.balanceKobo),
           invoice.dueDate ?? "",
+          naira(invoice.carriedBalanceKobo ?? 0),
         ]),
       ),
     };

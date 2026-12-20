@@ -104,13 +104,40 @@ export const allocatePaymentKobo = (
   return { allocations, surplusKobo: remaining };
 };
 
+/**
+ * What is still owed on one bill: its total, less money paid and less any
+ * balance already carried out onto a newer bill.
+ */
+export const invoiceBalanceKobo = ({
+  totalKobo,
+  amountPaidKobo,
+  carriedOutKobo = 0,
+}: {
+  totalKobo: number;
+  amountPaidKobo: number;
+  carriedOutKobo?: number;
+}): number =>
+  Math.max(
+    0,
+    totalKobo - Math.max(0, amountPaidKobo) - Math.max(0, carriedOutKobo),
+  );
+
 /** Status after money lands. Never call this for draft or void invoices. */
-export const nextInvoiceStatus = (
-  totalKobo: number,
-  amountPaidKobo: number,
-): InvoiceStatus => {
-  if (amountPaidKobo <= 0) return "sent";
-  return amountPaidKobo >= totalKobo ? "paid" : "partial";
+export const nextInvoiceStatus = ({
+  totalKobo,
+  amountPaidKobo,
+  carriedOutKobo = 0,
+}: {
+  totalKobo: number;
+  amountPaidKobo: number;
+  carriedOutKobo?: number;
+}): InvoiceStatus => {
+  const paid = Math.max(0, amountPaidKobo);
+  const carried = Math.max(0, carriedOutKobo);
+  // Fully settled by a mix of payments and a carry to a newer bill.
+  if (carried > 0 && paid + carried >= totalKobo) return "carried";
+  if (paid <= 0) return "sent";
+  return paid >= totalKobo ? "paid" : "partial";
 };
 
 /**

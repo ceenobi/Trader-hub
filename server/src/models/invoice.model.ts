@@ -34,6 +34,10 @@ export const INVOICE_EVENT_TYPES = [
   "dispute",
   // The trader sent money back on purpose.
   "refund",
+  // This bill's remaining balance was moved onto a newer bill, or restored
+  // when that newer bill was cancelled.
+  "carried",
+  "carried_back",
 ] as const;
 export type InvoiceEventType = (typeof INVOICE_EVENT_TYPES)[number];
 
@@ -43,6 +47,11 @@ export interface InvoiceEvent {
   amountKobo?: number;
   actorId?: mongoose.Types.ObjectId;
   createdAt: Date;
+}
+
+export interface InvoiceCarrySource {
+  invoiceId: mongoose.Types.ObjectId;
+  amountKobo: number;
 }
 
 export interface IInvoice extends Document {
@@ -56,7 +65,12 @@ export interface IInvoice extends Document {
   tokenVersion: number;
   items: InvoiceItem[];
   subtotalKobo: number;
+  /** Previous balance moved INTO this bill from older open bills. */
   carriedBalanceKobo: number;
+  /** Remaining balance moved OUT of this bill onto a newer bill. */
+  carriedOutKobo: number;
+  /** The bills whose balances were moved into this one, for void reversal. */
+  carriedFrom?: InvoiceCarrySource[];
   discountKobo: number;
   totalKobo: number;
   amountPaidKobo: number;
@@ -102,6 +116,18 @@ const invoiceCustomerSnapshotSchema = new Schema<InvoiceCustomerSnapshot>(
   { _id: false },
 );
 
+const invoiceCarrySourceSchema = new Schema<InvoiceCarrySource>(
+  {
+    invoiceId: {
+      type: Schema.Types.ObjectId,
+      ref: "Invoice",
+      required: true,
+    },
+    amountKobo: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
 const invoiceEventSchema = new Schema<InvoiceEvent>(
   {
     type: { type: String, enum: [...INVOICE_EVENT_TYPES], required: true },
@@ -132,6 +158,12 @@ const InvoiceSchema = new Schema<IInvoice>(
     items: { type: [invoiceItemSchema], required: true },
     subtotalKobo: { type: Number, required: true, min: 0 },
     carriedBalanceKobo: { type: Number, default: 0, required: true },
+    carriedOutKobo: { type: Number, default: 0, min: 0, required: true },
+    carriedFrom: {
+      type: [invoiceCarrySourceSchema],
+      default: [],
+      required: true,
+    },
     discountKobo: { type: Number, default: 0, required: true },
     totalKobo: { type: Number, required: true, min: 0 },
     amountPaidKobo: { type: Number, default: 0, required: true },

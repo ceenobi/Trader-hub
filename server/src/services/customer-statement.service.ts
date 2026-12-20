@@ -12,7 +12,12 @@ import { statementTokenMatches } from "../libs/customer-statement-token.js";
 import { createInvoiceToken } from "../libs/invoice-token.js";
 
 /** Drafts are not issued yet and voided bills are cancelled: neither is owed. */
-const STATEMENT_BILL_STATUSES = ["sent", "partial", "paid"] as const;
+const STATEMENT_BILL_STATUSES = [
+  "sent",
+  "partial",
+  "paid",
+  "carried",
+] as const;
 export const STATEMENT_BILL_LIMIT = 100;
 
 /**
@@ -58,7 +63,16 @@ export const getPublicStatementService = async (
         $group: {
           _id: null,
           totalBills: { $sum: 1 },
-          billedKobo: { $sum: "$totalKobo" },
+          // A carried previous balance is the same sale shown on an older bill;
+          // counting it again here would bill the customer twice.
+          billedKobo: {
+            $sum: {
+              $subtract: [
+                "$totalKobo",
+                { $ifNull: ["$carriedBalanceKobo", 0] },
+              ],
+            },
+          },
           paidKobo: { $sum: "$amountPaidKobo" },
           outstandingKobo: {
             $sum: {
@@ -75,7 +89,7 @@ export const getPublicStatementService = async (
     invoiceModel
       .find(match)
       .select(
-        "number status storeId totalKobo amountPaidKobo balanceKobo dueDate createdAt tokenVersion",
+        "number status storeId totalKobo carriedBalanceKobo carriedOutKobo amountPaidKobo balanceKobo dueDate createdAt tokenVersion",
       )
       .sort({ createdAt: -1 })
       .limit(STATEMENT_BILL_LIMIT)
@@ -119,6 +133,8 @@ export const getPublicStatementService = async (
     number: bill.number,
     status: bill.status,
     totalKobo: bill.totalKobo,
+    carriedBalanceKobo: bill.carriedBalanceKobo ?? 0,
+    carriedOutKobo: bill.carriedOutKobo ?? 0,
     amountPaidKobo: bill.amountPaidKobo,
     balanceKobo: bill.balanceKobo,
     dueDate: bill.dueDate ?? null,

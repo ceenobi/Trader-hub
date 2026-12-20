@@ -796,3 +796,28 @@ See `.agents/memory/index.md` for the format and rules.
   and a reset-link confirmation. Shared public-page layout/helpers and the AA-contrast pill link
   styles live in `libs/public-page.ts` and are used by both the bill and statement pages. Overdue
   takes precedence over the "Part paid" chip for past-due partial bills.
+
+- **Carried balances are consolidated, never copied:** `carryPreviousBalance` on a new invoice
+  closes every older open (`sent`/`partial`, balance > 0) bill in the same transaction. Each
+  source gets `carriedOutKobo += balance`, `balanceKobo = 0`, status `carried`, and a `carried`
+  event; the new invoice records `carriedBalanceKobo` (the sum) and `carriedFrom` sources. A
+  carried bill has no balance and is skipped by payment allocation, aging, reminders, and
+  collection; paying the newer bill clears the moved debt once. Voiding an unpaid newer bill
+  restores each source's `carriedOutKobo`/balance/status (`carried_back`); a `carried` bill, or
+  any bill with `carriedOutKobo > 0` (e.g. a refund-reopened source), cannot be voided directly
+  (409) because part of its debt lives on a newer bill. Void re-reads and validates the invoice
+  and restores stock inside the same transaction, so concurrent payments/carries cannot be
+  overwritten and aborted voids never leak stock. Refunds and chargebacks recompute balances
+  with `invoiceBalanceKobo` (total - paid - carried out), so a refund on an old bill reopens
+  only what was actually paid there. All aggregates that report billed money (invoice list
+  summary, statement `billedKobo`, CSV export) sum `totalKobo - carriedBalanceKobo`; profit/
+  revenue reports already use line items. Legacy rows are reconciled by
+  `npm run migrate:carried-balances` (idempotent; skips `void`/`draft` and rows with
+  `carriedFrom`; credits overpayments to customer credit and shrinks the succeeded payments'
+  allocations to the invoice (capped at the unreversed portion, materializing legacy empty
+  allocations first) so later refunds/chargebacks take the moved amount off credit rather than
+  leaving it behind; `reversePaymentAcrossInvoices` routes any reversal beyond an invoice's
+  current paid amount to customer credit too; cascades total reductions into newer bills that
+  already carried the legacy bill; `--dry-run` uses a shared in-memory invoice overlay so
+  multiple candidates preview the same state without writing). Reminder workflows for carried
+  sources are cancelled after commit.

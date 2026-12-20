@@ -15,6 +15,10 @@ export type PublicStatementBill = {
   number: string;
   status: string;
   totalKobo: number;
+  /** Previous balance moved into this bill; already counted on older bills. */
+  carriedBalanceKobo: number;
+  /** Remaining balance moved out of this bill onto a newer bill. */
+  carriedOutKobo: number;
   amountPaidKobo: number;
   balanceKobo: number;
   dueDate: Date | null;
@@ -52,6 +56,9 @@ const billChip = (
   asOf: Date,
 ): { label: string; className: string } => {
   if (bill.status === "paid") return { label: "Paid", className: "chip" };
+  if (bill.status === "carried") {
+    return { label: "Carried forward", className: "chip carried" };
+  }
   const overdue =
     Boolean(bill.dueDate) && new Date(bill.dueDate as Date) < asOf;
   if (overdue) return { label: "Overdue", className: "chip overdue" };
@@ -65,13 +72,32 @@ export const renderStatementPage = (statement: PublicStatementData): string => {
   const bills = statement.bills
     .map((bill) => {
       const chip = billChip(bill, statement.asOf);
+      const carried = bill.status === "carried";
       const settled = bill.status === "paid" || bill.balanceKobo <= 0;
-      const main = settled ? bill.totalKobo : bill.balanceKobo;
-      const sub = settled
-        ? "paid in full"
-        : bill.amountPaidKobo > 0
-          ? `paid ${formatNaira(bill.amountPaidKobo)} of ${formatNaira(bill.totalKobo)}`
-          : `of ${formatNaira(bill.totalKobo)}`;
+      const previousNote =
+        bill.carriedBalanceKobo > 0
+          ? ` · incl. ${formatNaira(bill.carriedBalanceKobo)} previous`
+          : "";
+      const carriedOutNote =
+        !carried && bill.carriedOutKobo > 0
+          ? ` · ${formatNaira(bill.carriedOutKobo)} carried forward`
+          : "";
+      const main = carried
+        ? bill.carriedOutKobo > 0
+          ? bill.carriedOutKobo
+          : bill.totalKobo
+        : settled
+          ? bill.totalKobo
+          : bill.balanceKobo;
+      const sub = carried
+        ? bill.amountPaidKobo > 0
+          ? `paid ${formatNaira(bill.amountPaidKobo)} · balance moved to a newer bill`
+          : "balance moved to a newer bill"
+        : settled
+          ? `paid in full${previousNote}${carriedOutNote}`
+          : bill.amountPaidKobo > 0
+            ? `paid ${formatNaira(bill.amountPaidKobo)} of ${formatNaira(bill.totalKobo)}${previousNote}${carriedOutNote}`
+            : `of ${formatNaira(bill.totalKobo)}${previousNote}${carriedOutNote}`;
       const meta = [
         formatDate(bill.createdAt),
         bill.dueDate ? `due ${formatDate(bill.dueDate)}` : "",

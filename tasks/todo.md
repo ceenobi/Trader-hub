@@ -770,3 +770,47 @@ Scope: `tasks/customer-flow-plan.md` Phase 2 item 12 — a read-only, no-login s
 - Note: overdue chip takes precedence over "Part paid" for part-paid bills past their due date; `invoice-page.ts` output unchanged after moving the shared layout into `public-page.ts` (its tests still pass).
 - Re-verified after review fixes: server typecheck, statement unit + integration tests, client tests/lint/build all pass.
 - PR/CI/merge pending.
+
+# Carried balance consolidation (2026-12-20)
+
+Scope: fix the statement/carry double-count flagged in review. Carrying a previous balance is now
+a consolidation: older open bills close as `carried` and their debt moves onto the new bill, so
+the same money is counted once everywhere.
+
+- [x] Server model/types: `carried` invoice status; `carriedOutKobo` (default 0) and
+      `carriedFrom[]` (`{ invoiceId, amountKobo }`) on `Invoice`; `carried`/`carried_back` events.
+- [x] Server math: `invoiceBalanceKobo` (total - paid - carried out) and object-arg
+      `nextInvoiceStatus` returning `carried` when payments + carry settle a bill.
+- [x] Server create: `carryPreviousBalance` runs in one transaction, closes older open bills,
+      copies their balances into `carriedBalanceKobo`/`carriedFrom`, and cancels source reminder
+      workflows after commit.
+- [x] Server void/payment/refund: `carried` bills cannot be voided directly (409); voiding an
+      unpaid newer bill restores sources with `carried_back`; allocation/reversal use
+      `invoiceBalanceKobo`/`carriedOutKobo` so refunds reopen only the uncarried part.
+- [x] Server aggregates/rendering: invoice list summary, statement billed total, and CSV export
+      net out `carriedBalanceKobo`; statement includes carried bills with a "Carried forward"
+      chip; public bill page shows carried state/notice and "Carried forward" row.
+- [x] Migration: `npm run migrate:carried-balances` reconciles legacy carried invoices
+      (idempotent, `--dry-run` supported).
+- [x] Client: `InvoiceStatus`/events/summary types, status labels/classes, filter option, carried
+      notice and hidden cancel on detail, carried amount display on lists/customer detail, new
+      invoice copy and Help FAQ updated.
+- [x] Tests: server unit (`libs/invoice.test.ts`, `invoice-page.test.ts`,
+      `customer-statement.test.ts`) + integration `carried-balance.integration.test.ts`
+      (balances, aging, summaries, statement, blocked void, combined payment, refund reopen,
+      void restore) added to the serial suite; client `status.test.ts`.
+- [x] Docs: `Guide.md`, `README.md`, `tasks/customer-flow-plan.md`, decisions/lessons memory.
+- [x] Review fixes (round 2): migration skips `void`/`draft`, credits overpayment to customer
+      credit, shrinks succeeded payment allocations by the credited amount so later
+      refunds/chargebacks reduce credit, cascades shrinks into newer bills that carried the
+      legacy bill, computes inside the transaction, and `--dry-run` projects credits/cascades;
+      statement notes the carried-out portion on refund-reopened bills; tests cover void/draft
+      skip, overpayment credit plus post-migration refund, legacy carry chaining, dry-run
+      projections, and blocked void of a refund-reopened source.
+- [x] Review fixes (round 3): migration also includes legacy payments with empty allocations,
+      caps each allocation shrink at its unreversed portion, dry-run shares an in-memory invoice
+      overlay across candidates (multi-legacy chain matches the real run), and
+      `reversePaymentAcrossInvoices` routes any clamped reversal excess to customer credit;
+      tests cover empty-allocation refunds, prior partial refunds across two payments, and a
+      post-migration chargeback.
+- [x] Verification: server typecheck + full serial suite (234 tests); client lint/test/build; PR update.

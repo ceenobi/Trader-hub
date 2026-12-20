@@ -351,9 +351,14 @@ export default function Dashboard() {
       ? { label: "Paid", className: "bg-status-healthy-bg text-status-healthy" }
       : status === "partial"
         ? { label: "Part-paid", className: "bg-brand-soft text-status-healthy" }
-        : status === "void"
-          ? { label: "Cancelled", className: "bg-surface-subtle text-softGray" }
-          : { label: "Owing", className: "bg-status-low-bg text-status-low" };
+        : status === "carried"
+          ? {
+              label: "Carried forward",
+              className: "bg-surface-subtle text-softGray",
+            }
+          : status === "void"
+            ? { label: "Cancelled", className: "bg-surface-subtle text-softGray" }
+            : { label: "Owing", className: "bg-status-low-bg text-status-low" };
 
   const hasPayments = (paymentsQuery.data?.body.pagination.total ?? 0) > 0;
   // Any of these still loading means a zero or empty state would be a lie, so
