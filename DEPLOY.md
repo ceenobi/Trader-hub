@@ -126,7 +126,59 @@ Skip `/cron-email` only if you accept slower email delivery and no retention cle
 6. The bell and sidebar badges update (SSE works on Render).
 7. Trigger each cron endpoint once with the secret.
 
-## 7. Rollback
+## 7. Staging environment
+
+Staging mirrors production with its own API and client, so a change can be
+tested at a real URL instead of `localhost` pointed at the staging API.
+
+| Piece | Staging | Production |
+| --- | --- | --- |
+| API (Render) | `https://ownashop-staging.onrender.com` | `https://ownashop-api.onrender.com` |
+| Client (Vercel) | `https://ownashop-staging.vercel.app` | `https://ownashop.vercel.app` |
+| Mongo database | `ownashop_staging` (same Atlas cluster) | `ownashop-prod` |
+
+Both Render services and both Vercel projects deploy the `main` branch, so a
+push updates staging and production together (staging first if you want a
+check).
+
+Staging API environment (only the values that differ from production):
+
+```
+CLIENT_URL=https://ownashop-staging.vercel.app   # exact origin: CORS, trusted origins, email links, Paystack callback
+PUBLIC_API_URL=https://ownashop-staging.onrender.com
+SERVER_URL=https://ownashop-staging.onrender.com
+ALLOWED_ORIGINS=                                  # optional extra origins, e.g. http://localhost:3900 for local dev
+NODE_ENV=production                               # SameSite=None cookies; without it cross-site login silently fails
+PAYSTACK_SECRET_KEY=...                            # Paystack TEST key
+PAYSTACK_PLAN_MONTHLY=...                          # test-mode plan codes
+PAYSTACK_PLAN_SIX_MONTHS=...
+PAYSTACK_PLAN_ANNUAL=...
+SENTRY_ENVIRONMENT=staging
+```
+
+Staging Vercel project (`ownashop-staging`, root directory `client`):
+
+```
+VITE_API_URL=https://ownashop-staging.onrender.com/v1
+```
+
+`VITE_*` values are baked in at build time; change them in the project settings
+and redeploy. The production project keeps its own `VITE_API_URL` pointing at
+the production API - never point one client at the other environment's API.
+
+Provider dashboards for staging:
+
+- **Google Cloud Console:** add `https://ownashop-staging.vercel.app` to the
+  authorized JavaScript origins. The redirect URI stays on the API origin
+  (`https://ownashop-staging.onrender.com/api/auth/callback/google`).
+- **Paystack:** webhook `https://ownashop-staging.onrender.com/webhooks/paystack`.
+  The checkout callback is built from `CLIENT_URL`, so it returns to the staging
+  client automatically.
+
+To run the local Vite client against the staging API instead:
+`API_PROXY_TARGET=https://ownashop-staging.onrender.com npm run dev` in `client/`.
+
+## 8. Rollback
 
 Render keeps previous deploys ("Rollback" in the service menu); Vercel can promote an older
 deployment instantly. Database changes are additive (Better Auth collections), so rolling the
