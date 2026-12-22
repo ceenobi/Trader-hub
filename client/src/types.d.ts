@@ -1300,6 +1300,7 @@ export type TenantSummary = {
   paymentsSuspendedAt: string | null;
   paymentsSuspendedReason: string | null;
   lostChargebackCount: number;
+  aiEnabled: boolean;
 };
 
 export type PayoutAccount = {
@@ -1314,6 +1315,54 @@ export type TenantBanksResponse = ApiSuccessResponse<
 >;
 
 export type TenantSummaryResponse = ApiSuccessResponse<TenantSummary>;
+
+export type AiOrderDraftCustomerCandidate = {
+  id: string;
+  name: string;
+  phone: string;
+  score: number;
+};
+
+export type AiOrderDraftProductCandidate = {
+  id: string;
+  name: string;
+  category: string;
+  sellingUnit: string;
+  score: number;
+};
+
+export type AiOrderDraftLine = {
+  rawName: string;
+  quantity: number;
+  unit?: string;
+  match: AiOrderDraftProductCandidate | null;
+  candidates: AiOrderDraftProductCandidate[];
+};
+
+export type AiOrderDraft = {
+  customer: {
+    match: AiOrderDraftCustomerCandidate | null;
+    candidates: AiOrderDraftCustomerCandidate[];
+    rawName?: string;
+    rawPhone?: string;
+  };
+  items: AiOrderDraftLine[];
+  unmatched: string[];
+  carryHintKobo?: number;
+  note?: string;
+};
+
+export type AiOrderDraftResponse = ApiSuccessResponse<AiOrderDraft>;
+
+export type AiOrderDraftRequest = {
+  text: string;
+  storeId: string;
+};
+
+export type SetAiOrderCaptureRequest = { enabled: boolean };
+export type SetAiOrderCaptureResponse = ApiSuccessResponse<{
+  aiEnabled: boolean;
+}>;
 
 export type TenantMember = {
   _id: string;

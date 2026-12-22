@@ -153,11 +153,19 @@ wrong match is worse than one extra tap. Recall is already perfect on clean
 names, so Vector's Phase 1 value is scale and messy spelling, not basic recall.
 
 ### Phase 1 - text capture with Vector
-- [ ] Upstash Vector index, tenant namespaces, re-index worker + backfill script.
-- [ ] Customer and product resolution (exact → alias → Vector → candidate).
-- [ ] `POST /v1/ai/order-draft` with scope, limiter, cap, audit.
-- [ ] Client sheet on the invoice form; fills the form; offline outbox entry.
-- [ ] Owner toggle + "AI is off" degradation; docs.
+- [x] Upstash Vector index, tenant namespaces, re-index worker + backfill script.
+- [x] Customer and product resolution (exact → alias → Vector → candidate).
+- [x] `POST /v1/ai/order-draft` with scope, limiter, cap, audit.
+- [x] Client sheet on the invoice form; fills the form.
+- [x] Owner toggle + "AI is off" degradation; docs.
+
+**Phase 1 status (2026-12-22):** the server side and the client sheet are built
+and tested (service tests cover matching, cap, disabled tenant, provider
+failure, scope; the client builds and lints). The offline-parse part of the
+outbox entry is deliberately deferred: the sheet keeps its text while it is
+open and the invoice form still works offline, but a durable "parse this when
+the connection returns" queue needs a place to surface the finished draft.
+Alias learning remains Phase 4.
 
 ### Phase 2 - photo capture
 - [ ] Camera/photo picker; downscale before upload; size cap.

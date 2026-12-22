@@ -24,6 +24,13 @@ export interface ITenant extends Document {
   paymentsSuspendedReason?: string;
   /** Lifetime count of lost chargebacks, for support. */
   lostChargebackCount: number;
+  /** Owner switch for AI order capture; off by default. */
+  aiEnabled: boolean;
+  /** This month's order-capture usage, for the per-tenant cap. */
+  aiUsage?: {
+    month?: string;
+    count: number;
+  };
 }
 
 const TenantSchema: Schema<ITenant> = new Schema(
@@ -84,6 +91,11 @@ const TenantSchema: Schema<ITenant> = new Schema(
     paymentsSuspendedAt: Date,
     paymentsSuspendedReason: { type: String, trim: true, maxlength: 300 },
     lostChargebackCount: { type: Number, default: 0, min: 0, required: true },
+    aiEnabled: { type: Boolean, default: false, required: true },
+    aiUsage: {
+      month: { type: String, trim: true, maxlength: 7 },
+      count: { type: Number, min: 0, default: 0 },
+    },
   },
   {
     timestamps: true,

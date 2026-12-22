@@ -1,6 +1,13 @@
 import { Types } from "mongoose";
+import logger from "../config/logger.js";
 import customerModel from "../models/customer.model.js";
 import productModel from "../models/product.model.js";
+import tenantModel from "../models/tenant.model.js";
+import {
+  AiProviderError,
+  getAiProvider,
+  type AiProvider,
+} from "../libs/ai/provider.js";
 import {
   adjustScoreForUnit,
   AUTO_MATCH_SCORE,
@@ -9,19 +16,29 @@ import {
   phoneTail,
   scoreNameMatch,
 } from "../libs/ai/order-parser.js";
+import {
+  getVectorIndex,
+  tenantVectorNamespace,
+  type VectorIndex,
+} from "../libs/ai/vector.js";
+import { isStoreInScope, type StoreScope } from "../libs/store-scope.js";
+import { recordAudit } from "./audit.service.js";
 
 /**
- * Name resolution for order capture (Phase 0, Mongo only).
+ * Name resolution for order capture.
  *
- * Deliberately conservative: a single match is only offered above
- * AUTO_MATCH_SCORE, everything else becomes a "did you mean?" candidate, and a
- * line with no plausible product is reported as unmatched instead of guessed.
- * The vector index (Phase 1) replaces the bounded scans below; the scoring and
- * thresholds stay the same.
+ * The chain is exact-ish first, then "did you mean?" candidates: MongoDB always
+ * answers (name anchors + in-memory scoring), and Upstash Vector widens the
+ * candidate pool when it is configured. A single match is only offered above
+ * AUTO_MATCH_SCORE with no near-tie; everything else becomes a candidate and a
+ * line with no plausible product is reported unmatched instead of guessed.
  */
 
 const CUSTOMER_SCAN_LIMIT = 500;
 const PRODUCT_CANDIDATE_LIMIT = 30;
+const VECTOR_TOP_K = 8;
+/** Drafts a business can parse per calendar month before the cap answers 429. */
+export const AI_ORDER_DRAFT_MONTHLY_LIMIT = 500;
 
 export type CustomerCandidate = {
   id: string;
@@ -55,20 +72,69 @@ const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Phase 0 reads one bounded page of the tenant's customers and scores it in
- * memory, because phone formats vary and a regex over them is unreliable. A
- * tenant with more than the limit falls back to the vector index in Phase 1.
+ * Ids the vector index ranks for this text. Failures (unset, down, slow) are a
+ * logged no-op: MongoDB matching is the reliable path.
+ */
+const vectorCandidateIds = async (
+  vector: VectorIndex | null,
+  namespace: string,
+  data: string,
+): Promise<string[]> => {
+  if (!vector) return [];
+  try {
+    const matches = await vector.query(namespace, data, VECTOR_TOP_K);
+    return matches.flatMap((match) =>
+      typeof match.metadata?.entityId === "string"
+        ? [match.metadata.entityId]
+        : [],
+    );
+  } catch (error) {
+    logger.warn({ err: error }, "Vector matching skipped");
+    return [];
+  }
+};
+
+/**
+ * Phase 0 read one bounded page of customers and scored it in memory, because
+ * phone formats vary and a regex over them is unreliable. The vector index
+ * widens the pool by name; a tenant larger than the limit still falls back to
+ * the page plus vector hits.
  */
 export const resolveCustomer = async (
   tenantId: string,
   input: { rawName?: string; rawPhone?: string },
+  vectorIndex: VectorIndex | null = getVectorIndex(),
 ): Promise<CustomerResolution> => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
   const rows = await customerModel
-    .find({ tenantId: new Types.ObjectId(tenantId), isActive: true })
+    .find({ tenantId: tenantObjectId, isActive: true })
     .sort({ updatedAt: -1 })
     .limit(CUSTOMER_SCAN_LIMIT)
     .select("name phone")
     .lean();
+
+  const extraIds = input.rawName
+    ? await vectorCandidateIds(
+        vectorIndex,
+        tenantVectorNamespace(tenantId),
+        input.rawName,
+      )
+    : [];
+  const known = new Set(rows.map((row) => row._id.toString()));
+  const missing = extraIds.filter(
+    (id) => !known.has(id) && Types.ObjectId.isValid(id),
+  );
+  if (missing.length > 0) {
+    const extra = await customerModel
+      .find({
+        _id: { $in: missing.map((id) => new Types.ObjectId(id)) },
+        tenantId: tenantObjectId,
+        isActive: true,
+      })
+      .select("name phone")
+      .lean();
+    rows.push(...extra);
+  }
 
   const wantedPhone = input.rawPhone ? phoneTail(input.rawPhone) : "";
   const scored: CustomerCandidate[] = rows.map((row) => {
@@ -104,12 +170,12 @@ export const resolveCustomer = async (
 /**
  * Finds products by anchoring each significant token at the start of a name
  * (the name index can serve those), plus a substring query for names where the
- * token is not first ("milk" in "Peak Milk"). Candidates are then scored with
- * the same pure matcher the vector search will use.
+ * token is not first ("milk" in "Peak Milk"), then widens with vector hits.
  */
 export const resolveProductLine = async (
   tenantId: string,
   input: { rawName: string; unit?: string },
+  vectorIndex: VectorIndex | null = getVectorIndex(),
 ): Promise<ProductResolution> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const normalized = normalizeName(input.rawName);
@@ -135,6 +201,27 @@ export const resolveProductLine = async (
     .limit(PRODUCT_CANDIDATE_LIMIT)
     .select("name category sellingUnit")
     .lean();
+
+  const extraIds = await vectorCandidateIds(
+    vectorIndex,
+    tenantVectorNamespace(tenantId),
+    input.rawName,
+  );
+  const known = new Set(rows.map((row) => row._id.toString()));
+  const missing = extraIds.filter(
+    (id) => !known.has(id) && Types.ObjectId.isValid(id),
+  );
+  if (missing.length > 0) {
+    const extra = await productModel
+      .find({
+        _id: { $in: missing.map((id) => new Types.ObjectId(id)) },
+        tenantId: tenantObjectId,
+        archivedAt: { $exists: false },
+      })
+      .select("name category sellingUnit")
+      .lean();
+    rows.push(...extra);
+  }
 
   const scored: ProductCandidate[] = rows.map((row) => ({
     id: row._id.toString(),
@@ -163,4 +250,214 @@ export const resolveProductLine = async (
         : null,
     candidates,
   };
+};
+
+// ---------------------------------------------------------------------------
+// Draft
+// ---------------------------------------------------------------------------
+
+export type OrderDraftLine = {
+  rawName: string;
+  quantity: number;
+  unit?: string;
+  match: ProductCandidate | null;
+  candidates: ProductCandidate[];
+};
+
+export type OrderDraft = {
+  customer: CustomerResolution & {
+    rawName?: string;
+    rawPhone?: string;
+  };
+  items: OrderDraftLine[];
+  /** Lines no candidate could explain: the trader picks them by hand. */
+  unmatched: string[];
+  carryHintKobo?: number;
+  note?: string;
+};
+
+export type OrderDraftResult =
+  | { success: true; draft: OrderDraft }
+  | { success: false; status: number; message: string };
+
+const monthKey = (date: Date): string => date.toISOString().slice(0, 7);
+
+/**
+ * Claims one draft from this month's allowance. Atomic so two requests cannot
+ * both slip past the cap; the month rollover retries the guarded update once.
+ */
+const reserveDraftSlot = async (
+  tenantId: Types.ObjectId,
+  month: string,
+): Promise<boolean> => {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const within = await tenantModel.findOneAndUpdate(
+      {
+        _id: tenantId,
+        aiEnabled: true,
+        "aiUsage.month": month,
+        "aiUsage.count": { $lt: AI_ORDER_DRAFT_MONTHLY_LIMIT },
+      },
+      { $inc: { "aiUsage.count": 1 } },
+      { returnDocument: "after" },
+    );
+    if (within) return true;
+
+    const rolled = await tenantModel.findOneAndUpdate(
+      { _id: tenantId, aiEnabled: true, "aiUsage.month": { $ne: month } },
+      { $set: { aiUsage: { month, count: 1 } } },
+      { returnDocument: "after" },
+    );
+    if (rolled) return true;
+    // The rollover lost a race: retry the guarded increment against the new month.
+  }
+  return false;
+};
+
+const releaseDraftSlot = async (
+  tenantId: Types.ObjectId,
+  month: string,
+): Promise<void> => {
+  await tenantModel.updateOne(
+    { _id: tenantId, "aiUsage.month": month, "aiUsage.count": { $gt: 0 } },
+    { $inc: { "aiUsage.count": -1 } },
+  );
+};
+
+/**
+ * Turns a trader's message into a reviewed draft. It never creates an invoice:
+ * the client fills the normal form and the existing issue endpoint revalidates
+ * stock, credit and pricing.
+ */
+export const buildOrderDraftService = async ({
+  tenantId,
+  actorId,
+  actorRole,
+  text,
+  storeId,
+  scope,
+  provider = getAiProvider(),
+  vectorIndex = getVectorIndex(),
+  now = new Date(),
+}: {
+  tenantId: string;
+  actorId: string;
+  actorRole: "owner" | "manager" | "staff";
+  text: string;
+  storeId: string;
+  scope: StoreScope;
+  provider?: AiProvider | null;
+  vectorIndex?: VectorIndex | null;
+  now?: Date;
+}): Promise<OrderDraftResult> => {
+  if (!isStoreInScope(scope, storeId)) {
+    return {
+      success: false,
+      status: 403,
+      message: "You do not have access to this location.",
+    };
+  }
+
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const tenant = await tenantModel
+    .findById(tenantObjectId)
+    .select("aiEnabled")
+    .lean();
+  if (!tenant?.aiEnabled) {
+    return {
+      success: false,
+      status: 403,
+      message: "Order capture is turned off for this business.",
+    };
+  }
+  if (!provider) {
+    return {
+      success: false,
+      status: 503,
+      message: "Order capture is not configured on this server.",
+    };
+  }
+
+  const month = monthKey(now);
+  if (!(await reserveDraftSlot(tenantObjectId, month))) {
+    return {
+      success: false,
+      status: 429,
+      message:
+        "This business has reached its monthly order-capture limit. Try again next month or type the invoice by hand.",
+    };
+  }
+
+  let draft: OrderDraft;
+  try {
+    const extraction = await provider.extractOrder(text);
+    const customer = await resolveCustomer(
+      tenantId,
+      extraction.customer,
+      vectorIndex,
+    );
+    const items: OrderDraftLine[] = [];
+    for (const item of extraction.items) {
+      const resolved = await resolveProductLine(
+        tenantId,
+        { rawName: item.rawName, unit: item.unit },
+        vectorIndex,
+      );
+      items.push({
+        rawName: item.rawName,
+        quantity: item.quantity,
+        ...(item.unit && { unit: item.unit }),
+        match: resolved.match,
+        candidates: resolved.candidates,
+      });
+    }
+    draft = {
+      customer: { ...customer, ...extraction.customer },
+      items,
+      unmatched: items
+        .filter((item) => !item.match && item.candidates.length === 0)
+        .map((item) => item.rawName),
+      ...(extraction.carryHintKobo !== undefined && {
+        carryHintKobo: extraction.carryHintKobo,
+      }),
+      ...(extraction.note && { note: extraction.note }),
+    };
+  } catch (error) {
+    await releaseDraftSlot(tenantObjectId, month);
+    logger.warn(
+      {
+        err:
+          error instanceof AiProviderError
+            ? { name: error.name, message: error.message, status: error.status }
+            : error,
+      },
+      "Order capture failed",
+    );
+    return {
+      success: false,
+      status: 502,
+      message:
+        "The order could not be read. Try again, or type the invoice by hand.",
+    };
+  }
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    actorRole,
+    storeId,
+    action: "ai_order_capture",
+    targetType: "tenant",
+    targetId: tenantId,
+    summary: "Parsed an order into an invoice draft",
+    metadata: {
+      lines: draft.items.length,
+      matched: draft.items.filter((item) => item.match).length,
+      unmatched: draft.unmatched.length,
+      customerMatched: draft.customer.match ? 1 : 0,
+      provider: provider.name,
+    },
+  });
+
+  return { success: true, draft };
 };

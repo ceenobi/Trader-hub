@@ -22,6 +22,7 @@ import productModel from "../models/product.model.js";
 import purchaseOrderModel from "../models/purchase-order.model.js";
 import StockAdjustment from "../models/stock-adjustment.model.js";
 import supplierModel from "../models/supplier.model.js";
+import { deleteTenantCatalogueIndex } from "./catalogue-index.service.js";
 import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel from "../models/store.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
@@ -115,6 +116,7 @@ export const deleteTenantData = async (
     // The trail is tenant data: deleting the business deletes what it did.
     // Platform rows (`admin_*`) carry no tenantId and survive.
     AuditLog.deleteMany({ tenantId }),
+    deleteTenantCatalogueIndex(tenantKey),
     EmailQueue.deleteMany({
       $or: [
         { tenantId },

@@ -1126,6 +1126,22 @@ export const updateTenantMemberSchema = z
     { message: "Choose a role or at least one location to update." },
   );
 
+export const setAiOrderCaptureSchema = z.strictObject({
+  enabled: z.boolean({ message: "Choose whether order capture is on" }),
+});
+
+/** Trader's message for the AI order draft. The model never receives ids. */
+export const orderDraftSchema = z.strictObject({
+  text: z
+    .string({ message: "Paste the order first" })
+    .trim()
+    .min(1, { message: "Paste the order first" })
+    .max(2000, { message: "Keep the order under 2000 characters" }),
+  storeId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid location" }),
+});
+
 export const UploadSchema = z.strictObject({
   draftId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, {
     message: "Invalid upload session.",

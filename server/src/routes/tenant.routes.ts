@@ -8,6 +8,7 @@ import {
   revokeTenantInviteController,
   clearPayoutAccountController,
   listBanksController,
+  setAiOrderCaptureController,
   setPayoutAccountController,
   updateBusinessProfileController,
   updateTenantMemberRoleController,
@@ -16,6 +17,7 @@ import {
   updateTenantMemberSchema,
   createTenantInviteSchema,
   payoutAccountSchema,
+  setAiOrderCaptureSchema,
   updateBusinessProfileSchema,
 } from "../libs/validations.js";
 import {
@@ -50,6 +52,13 @@ router.get(
   "/banks",
   requireTenantRole("owner"),
   listBanksController,
+);
+
+router.patch(
+  "/ai",
+  requireTenantRole("owner"),
+  validateFormData(setAiOrderCaptureSchema),
+  setAiOrderCaptureController,
 );
 
 router.delete(

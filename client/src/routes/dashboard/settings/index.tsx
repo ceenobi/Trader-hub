@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ImagePlus } from "lucide-react";
+import { ImagePlus, Sparkles } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type z from "zod";
@@ -20,6 +20,8 @@ import {
 } from "@/lib/constants";
 import { businessProfileFormSchema } from "@/lib/validations";
 import { getSessionQuery } from "@/middlewares/auth";
+import { getTenantSummaryQuery } from "@/features/tenant/api";
+import { useSetAiOrderCapture } from "@/features/ai/api";
 import type { StoreSummary } from "@/types";
 
 type BusinessProfileFormData = z.infer<typeof businessProfileFormSchema>;
@@ -257,6 +259,62 @@ function BusinessProfileReadOnly({ business }: { business: StoreSummary }) {
   );
 }
 
+function AiOrderCaptureSettings() {
+  const sessionQuery = useQuery(getSessionQuery());
+  const tenantQuery = useQuery(getTenantSummaryQuery());
+  const toggle = useSetAiOrderCapture();
+  const isOwner = sessionQuery.data?.tenantRole === "owner";
+  const enabled = Boolean(tenantQuery.data?.body.aiEnabled);
+
+  return (
+    <section className="mt-5 space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime-soft text-ink-950">
+          <Sparkles aria-hidden="true" className="size-5" />
+        </span>
+        <div>
+          <h2 className="text-title font-semibold text-mainBlack">
+            AI order capture
+          </h2>
+          <p className="mt-1 text-body text-softGray">
+            Paste a customer&apos;s message on a new invoice and we fill in the
+            customer and items for you to check. Nothing is issued without you.
+          </p>
+        </div>
+      </div>
+
+      {tenantQuery.isPending ? (
+        <Skeleton className="h-11 w-full rounded-full" />
+      ) : isOwner ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-body text-mainBlack">
+            {enabled ? "On for this business" : "Off for this business"}
+          </p>
+          <Button
+            className="h-11 rounded-full px-5"
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate({ enabled: !enabled })}
+            type="button"
+            variant={enabled ? "outline" : "default"}
+          >
+            {toggle.isPending ? "Saving…" : enabled ? "Turn off" : "Turn on"}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-caption text-softGray">
+          Only the business owner can change this setting.
+        </p>
+      )}
+
+      {toggle.isError && (
+        <p className="text-caption text-status-out" role="alert">
+          {toggle.error.message}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function BusinessProfileSettings() {
   const storesQuery = useStores();
   const sessionQuery = useQuery(getSessionQuery());
@@ -264,7 +322,8 @@ export default function BusinessProfileSettings() {
   const canEdit = sessionQuery.data?.tenantRole === "owner";
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
+    <>
+      <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
       <div>
         <h2 className="text-title font-semibold text-mainBlack">
           Business profile
@@ -293,6 +352,8 @@ export default function BusinessProfileSettings() {
       ) : (
         <BusinessProfileReadOnly business={business} />
       )}
-    </section>
+      </section>
+      <AiOrderCaptureSettings />
+    </>
   );
 }

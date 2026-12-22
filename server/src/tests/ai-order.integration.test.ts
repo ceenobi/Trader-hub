@@ -119,4 +119,183 @@ test("order capture resolves fixture lines against a seeded catalogue", async (t
   assert.equal(falsePositives, 0, "a confident wrong match is the one failure that matters");
   assert.ok(recallRate >= 0.9, `recall was ${recallRate}`);
   assert.ok(autoRate >= 0.5, `auto-match rate was ${autoRate}`);
+
+  await t.test("the vector index widens matching when Mongo misses", async () => {
+    const peak = await productModel
+      .findOne({ tenantId, name: "Peak Milk Powder" })
+      .select("_id")
+      .lean();
+    assert.ok(peak);
+
+    const fakeVector = {
+      upsert: async () => {},
+      query: async () => [
+        {
+          id: `product:${peak._id.toString()}`,
+          score: 0.9,
+          metadata: { entityId: peak._id.toString() },
+        },
+      ],
+      deleteIds: async () => {},
+      deleteNamespace: async () => {},
+    };
+
+    // "powder milk": no token anchors the name and the whole string is not a
+    // substring, so MongoDB alone finds nothing.
+    const withoutVector = await resolveProductLine(
+      tenantId.toString(),
+      { rawName: "powder milk" },
+      null,
+    );
+    assert.equal(withoutVector.candidates.length, 0);
+
+    const withVector = await resolveProductLine(
+      tenantId.toString(),
+      { rawName: "powder milk" },
+      fakeVector,
+    );
+    assert.ok(
+      withVector.candidates.some(
+        (candidate) => candidate.name === "Peak Milk Powder",
+      ),
+      "a vector hit should become a scored candidate",
+    );
+  });
+
+  await t.test("a draft matches, is capped and is audited", async () => {
+    const [
+      { buildOrderDraftService, AI_ORDER_DRAFT_MONTHLY_LIMIT },
+      { default: tenantModel },
+      { default: AuditLog },
+    ] = await Promise.all([
+      import("../services/ai-order.service.js"),
+      import("../models/tenant.model.js"),
+      import("../models/audit-log.model.js"),
+    ]);
+
+    const ownerId = new Types.ObjectId();
+    await tenantModel.collection.insertOne({
+      _id: tenantId,
+      name: "Draft business",
+      owner: ownerId,
+      isActive: true,
+      aiEnabled: true,
+      aiUsage: { month: "2026-12", count: 0 },
+    });
+
+    const provider = {
+      name: "fake",
+      extractOrder: async () => ({
+        customer: { rawName: "Mama Ngozi" },
+        items: [{ rawName: "indomie", quantity: 3, unit: "carton" }],
+      }),
+      embed: async () => [],
+    };
+    const now = new Date("2026-12-22T10:00:00Z");
+    const base = {
+      tenantId: tenantId.toString(),
+      actorId: ownerId.toString(),
+      actorRole: "owner" as const,
+      text: "3 carton indomie for Mama Ngozi",
+      storeId: new Types.ObjectId().toString(),
+      scope: null,
+      provider,
+      vectorIndex: null,
+      now,
+    };
+
+    const result = await buildOrderDraftService(base);
+    assert.ok(result.success);
+    assert.equal(result.draft.customer.match?.name, "Mama Ngozi");
+    assert.equal(
+      result.draft.items[0].match?.name,
+      "Indomie Instant Noodles",
+    );
+    assert.equal(
+      await AuditLog.countDocuments({ tenantId, action: "ai_order_capture" }),
+      1,
+      "one audit row per parse, without the raw text",
+    );
+    let tenant = await tenantModel.findById(tenantId).select("aiUsage").lean();
+    assert.equal(tenant?.aiUsage?.count, 1);
+
+    // Owner switch off.
+    await tenantModel.collection.updateOne(
+      { _id: tenantId },
+      { $set: { aiEnabled: false } },
+    );
+    const disabled = await buildOrderDraftService(base);
+    assert.equal(disabled.success, false);
+    if (!disabled.success) assert.equal(disabled.status, 403);
+
+    // Monthly cap.
+    await tenantModel.collection.updateOne(
+      { _id: tenantId },
+      {
+        $set: {
+          aiEnabled: true,
+          aiUsage: { month: "2026-12", count: AI_ORDER_DRAFT_MONTHLY_LIMIT },
+        },
+      },
+    );
+    const capped = await buildOrderDraftService(base);
+    assert.equal(capped.success, false);
+    if (!capped.success) assert.equal(capped.status, 429);
+
+    // Provider failure releases the claimed slot.
+    await tenantModel.collection.updateOne(
+      { _id: tenantId },
+      { $set: { "aiUsage.count": 0 } },
+    );
+    const failing = {
+      ...provider,
+      extractOrder: async () => {
+        throw new Error("model down");
+      },
+    };
+    const failed = await buildOrderDraftService({ ...base, provider: failing });
+    assert.equal(failed.success, false);
+    if (!failed.success) assert.equal(failed.status, 502);
+    tenant = await tenantModel.findById(tenantId).select("aiUsage").lean();
+    assert.equal(tenant?.aiUsage?.count, 0);
+
+    // Location scope is checked before anything else.
+    const denied = await buildOrderDraftService({
+      ...base,
+      storeId: new Types.ObjectId().toString(),
+      scope: [new Types.ObjectId().toString()],
+    });
+    assert.equal(denied.success, false);
+    if (!denied.success) assert.equal(denied.status, 403);
+  });
+
+  await t.test("the owner switch flips the flag and is audited", async () => {
+    const [{ setAiOrderCaptureService }, { default: tenantModel }, { default: AuditLog }] =
+      await Promise.all([
+        import("../services/tenant.service.js"),
+        import("../models/tenant.model.js"),
+        import("../models/audit-log.model.js"),
+      ]);
+    const actorId = new Types.ObjectId().toString();
+
+    const off = await setAiOrderCaptureService({
+      tenantId: tenantId.toString(),
+      actorId,
+      enabled: false,
+    });
+    assert.ok(off.success);
+    assert.equal(off.aiEnabled, false);
+    const tenant = await tenantModel
+      .findById(tenantId)
+      .select("aiEnabled")
+      .lean();
+    assert.equal(tenant?.aiEnabled, false);
+    assert.equal(
+      await AuditLog.countDocuments({
+        tenantId,
+        action: "ai_settings_changed",
+      }),
+      1,
+    );
+  });
 });
