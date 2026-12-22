@@ -41,6 +41,12 @@ import { bumpListGeneration } from "../libs/cache.js";
 import { captureServerEvent } from "../config/analytics.js";
 import { cancelWorkflow, triggerWorkflow } from "../workflows/client.js";
 import { runInTransaction, txOptions } from "../libs/transaction.js";
+import {
+  isStoreInScope,
+  scopeStoreFilter,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -441,6 +447,7 @@ export const createInvoiceService = async (
   userId: string,
   actorRole: "owner" | "manager" | "staff",
   input: z.infer<typeof createInvoiceSchema>,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -453,6 +460,10 @@ export const createInvoiceService = async (
 > => {
   const tenantObjectId = new Types.ObjectId(tenantId);
 
+  if (!isStoreInScope(scope, input.storeId)) {
+    return storeAccessDenied();
+  }
+
   // Fast path for a replay: the first attempt already issued this offline
   // invoice. Checked before stock, credit, or numbering so nothing runs twice.
   if (input.idempotencyKey) {
@@ -460,7 +471,12 @@ export const createInvoiceService = async (
       tenantId: tenantObjectId,
       idempotencyKey: input.idempotencyKey,
     });
-    if (existing) return invoiceResult(existing, actorRole, true);
+    if (existing) {
+      if (!isStoreInScope(scope, existing.storeId.toString())) {
+        return storeAccessDenied();
+      }
+      return invoiceResult(existing, actorRole, true);
+    }
   }
 
   const store = await storeModel.findOne({
@@ -560,6 +576,7 @@ export const createInvoiceService = async (
               customerId: customer._id,
               status: { $in: OPEN_INVOICE_STATUSES },
               balanceKobo: { $gt: 0 },
+              ...scopeStoreFilter(scope),
             })
             .sort({ createdAt: 1, _id: 1 })
             .session(session ?? null)
@@ -716,6 +733,7 @@ export const createInvoiceService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: input.storeId,
     action: "invoice_issued",
     targetType: "invoice",
     targetId: invoiceId.toString(),
@@ -791,9 +809,35 @@ export const createInvoiceService = async (
   tenantId: string,
   query: z.infer<typeof listInvoicesQuerySchema>,
   canSeeCost = false,
-) => {
+  scope: StoreScope = null,
+): Promise<
+  | {
+      items: Array<ReturnType<typeof serializeInvoice>>;
+      summary: {
+        invoiceCount: number;
+        totalBilledKobo: number;
+        totalCollectedKobo: number;
+        openInvoices: number;
+      };
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+        hasNext: boolean;
+        hasPrev: boolean;
+      };
+    }
+  | ServiceError
+> => {
+  if (query.storeId && !isStoreInScope(scope, query.storeId)) {
+    return storeAccessDenied();
+  }
   const tenantObjectId = new Types.ObjectId(tenantId);
-  const filter: Record<string, unknown> = { tenantId: tenantObjectId };
+  const filter: Record<string, unknown> = {
+    tenantId: tenantObjectId,
+    ...scopeStoreFilter(scope),
+  };
 
   if (query.customerId) {
     filter.customerId = new Types.ObjectId(query.customerId);
@@ -826,7 +870,13 @@ export const createInvoiceService = async (
     openInvoices: number;
     invoiceCount: number;
   }>([
-    { $match: { tenantId: tenantObjectId, status: { $ne: "void" } } },
+    {
+      $match: {
+        tenantId: tenantObjectId,
+        status: { $ne: "void" },
+        ...scopeStoreFilter(scope),
+      },
+    },
     {
       $group: {
         _id: null,
@@ -872,6 +922,7 @@ export const getInvoiceService = async (
   tenantId: string,
   invoiceId: string,
   canSeeCost = false,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -892,7 +943,7 @@ export const getInvoiceService = async (
     _id: new Types.ObjectId(invoiceId),
     tenantId: tenantObjectId,
   });
-  if (!invoice) {
+  if (!invoice || !isStoreInScope(scope, invoice.storeId.toString())) {
     return { success: false, status: 404, message: "Invoice not found." };
   }
 
@@ -947,6 +998,7 @@ export const getInvoiceService = async (
 export const rotateInvoiceTokenService = async (
   tenantId: string,
   invoiceId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; token: string; payUrl: string } | ServiceError> => {
   if (!Types.ObjectId.isValid(invoiceId)) {
     return { success: false, status: 400, message: "Invalid invoice." };
@@ -955,7 +1007,7 @@ export const rotateInvoiceTokenService = async (
     _id: new Types.ObjectId(invoiceId),
     tenantId: new Types.ObjectId(tenantId),
   });
-  if (!invoice) {
+  if (!invoice || !isStoreInScope(scope, invoice.storeId.toString())) {
     return { success: false, status: 404, message: "Invoice not found." };
   }
 
@@ -979,6 +1031,7 @@ export const voidInvoiceService = async (
   tenantId: string,
   userId: string,
   invoiceId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; message: string } | ServiceError> => {
   if (!Types.ObjectId.isValid(invoiceId)) {
     return { success: false, status: 400, message: "Invalid invoice." };
@@ -999,7 +1052,7 @@ export const voidInvoiceService = async (
     const fresh = await invoiceModel
       .findOne({ _id: invoiceObjectId, tenantId: tenantObjectId })
       .session(session ?? null);
-    if (!fresh) {
+    if (!fresh || !isStoreInScope(scope, fresh.storeId.toString())) {
       return {
         kind: "error",
         error: { success: false, status: 404, message: "Invoice not found." },
@@ -1142,6 +1195,7 @@ export const voidInvoiceService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: voided.storeId.toString(),
     action: "invoice_voided",
     targetType: "invoice",
     targetId: voided._id.toString(),

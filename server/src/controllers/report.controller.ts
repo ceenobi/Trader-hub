@@ -17,6 +17,7 @@ export const getProfitReportController = tryCatchFn(
     const report = await getProfitReportService(
       tenant.id,
       (req.query.range as PaymentRange | undefined) ?? "month",
+      tenant.storeIds,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -40,6 +41,7 @@ export const exportReportCsvController = tryCatchFn(
       tenantId: tenant.id,
       dataset,
       range,
+      scope: tenant.storeIds,
     });
 
     res.set({

@@ -10,6 +10,7 @@ import invoiceModel from "../models/invoice.model.js";
 import paymentModel, { type IPayment } from "../models/payment.model.js";
 import { reversePaymentAcrossInvoices } from "./payment-reversal.service.js";
 import { recordAudit } from "./audit.service.js";
+import { isStoreInScope, type StoreScope } from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -22,6 +23,7 @@ type RefundOutcome =
         number: string;
         status: string;
         balanceKobo: number;
+        storeId: string;
       } | null;
     };
 
@@ -39,6 +41,7 @@ export const recordPaymentRefundService = async (
   userId: string,
   paymentId: string,
   input: z.infer<typeof recordRefundSchema>,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -70,6 +73,23 @@ export const recordPaymentRefundService = async (
         kind: "error",
         error: { success: false, status: 404, message: "Payment not found." },
       };
+    }
+
+    if (scope !== null) {
+      const scopedInvoice = await invoiceModel
+        .findOne({ _id: payment.invoiceId, tenantId: tenantObjectId })
+        .select("storeId")
+        .session(session ?? null)
+        .lean();
+      if (
+        !scopedInvoice ||
+        !isStoreInScope(scope, scopedInvoice.storeId.toString())
+      ) {
+        return {
+          kind: "error",
+          error: { success: false, status: 404, message: "Payment not found." },
+        };
+      }
     }
 
     if (payment.status === "reversed") {
@@ -169,7 +189,7 @@ export const recordPaymentRefundService = async (
 
     const invoice = await invoiceModel
       .findOne({ _id: updated.invoiceId, tenantId: tenantObjectId })
-      .select("number status balanceKobo")
+      .select("number status balanceKobo storeId")
       .session(session ?? null)
       .lean();
 
@@ -181,6 +201,7 @@ export const recordPaymentRefundService = async (
             number: invoice.number,
             status: invoice.status,
             balanceKobo: invoice.balanceKobo,
+            storeId: invoice.storeId.toString(),
           }
         : null,
     };
@@ -205,6 +226,7 @@ export const recordPaymentRefundService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: invoice?.storeId,
     action: "refund_recorded",
     targetType: "payment",
     targetId: updated._id.toString(),

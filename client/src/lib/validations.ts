@@ -545,6 +545,22 @@ export const purchaseOrderItemFormSchema = z.strictObject({
     ),
 });
 
+export const teamInviteFormSchema = z.strictObject({
+  email: z.email({ message: "Enter a valid email address" }),
+  role: z.enum(["manager", "staff"]),
+  storeIds: z
+    .array(z.string().min(1))
+    .min(1, { message: "Choose at least one location" })
+    .max(100),
+});
+
+export const teamMemberAccessSchema = z.strictObject({
+  storeIds: z
+    .array(z.string().min(1))
+    .min(1, { message: "Choose at least one location" })
+    .max(100),
+});
+
 export const purchaseOrderFormSchema = z.strictObject({
   supplierId: z
     .string()

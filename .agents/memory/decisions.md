@@ -3,6 +3,35 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Store-scoped team access — 2026-12-22
+
+- **Context:** A trader can own several locations, but team roles were business-wide: a staff
+  member hired for one shop could read and write every other location's stock, invoices,
+  payments and reports. Assigning people per location had to be enforced server-side, not just
+  hidden in the UI.
+- **Decision:** `member` and `invitation` rows carry `storeIds` (ObjectId array). `requireTenant`
+  resolves `req.tenant.storeIds` on every request: `null` for the owner (unrestricted), the
+  assigned ids for everyone else, and every active location for legacy non-owner rows until
+  `npm run migrate:member-store-scope` pins them. Services receive a `StoreScope` and filter
+  lists (`scopeStoreFilter`), check explicit ids (`isStoreInScope` → 403), and treat scoped
+  resource ids as not found (404). Cache keys include the scope. Product defaults confirmed with
+  the owner: multi-location per person; shared customer directory and product catalogue with
+  scoped balances/stock; scoped managers invite/manage staff only inside their locations; only
+  the owner invites managers or changes assignments; staff do stock work but cannot edit prices
+  or costs. Location create/archive/restore/delete/set-default are owner-only; managers edit
+  assigned location details. Customer delete and statement-link rotation stay owner (or
+  unrestricted manager) because statement links are business-wide. Transfers need both ends in
+  scope to create, the source to dispatch/cancel, and the destination to receive. Notifications
+  and audit rows gain an optional `storeId`; scoped members only see rows tagged with their
+  locations (tenant-wide rows stay owner/unrestricted-manager only).
+- **Consequences:** The whole feature ships in one PR because partial enforcement leaks. Every
+  new endpoint touching location data must take the scope or it defaults to unrestricted
+  (`StoreScope = null`), so service signatures default to `null` and callers must pass
+  `tenant.storeIds` deliberately. Product/customer/invite/tenant audits stay tenant-wide by
+  design. A location cannot be archived or deleted while members or pending invites reference
+  it. The client hides controls it cannot use, but the server is the enforcement point; it also
+  receives `storeIds` on `/v1/auth/me` for that purpose.
+
 ## Offline capture polish and local query network mode — 2026-12-21
 
 - **Context:** Offline e2e review found failed queued payments only said "Could not send" with

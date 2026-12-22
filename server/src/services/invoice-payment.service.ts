@@ -27,6 +27,7 @@ import { recordAudit } from "./audit.service.js";
 import { captureServerEvent } from "../config/analytics.js";
 import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import { paystackProvider } from "./paystack.provider.js";
+import { isStoreInScope, type StoreScope } from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -126,6 +127,7 @@ const notifyPayment = (
   });
   return createNotification({
     tenantId: invoice.tenantId,
+    storeId: invoice.storeId.toString(),
     type: "payment_received",
     title: `${formatNairaFromKobo(amountKobo)} received`,
     message: `${invoice.number} · ${invoice.customerSnapshot.name}`,
@@ -139,6 +141,7 @@ export const recordInvoicePaymentService = async (
   userId: string,
   invoiceId: string,
   input: z.infer<typeof recordInvoicePaymentSchema>,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -164,6 +167,18 @@ export const recordInvoicePaymentService = async (
       idempotencyKey: input.idempotencyKey,
     });
     if (existing) {
+      if (scope !== null) {
+        const replayInvoice = await invoiceModel
+          .findOne({ _id: existing.invoiceId, tenantId: tenantObjectId })
+          .select("storeId")
+          .lean();
+        if (
+          !replayInvoice ||
+          !isStoreInScope(scope, replayInvoice.storeId.toString())
+        ) {
+          return { success: false, status: 404, message: "Invoice not found." };
+        }
+      }
       return {
         success: true,
         message: "Payment recorded.",
@@ -195,7 +210,7 @@ export const recordInvoicePaymentService = async (
       const invoice = await invoiceModel
         .findOne({ _id: invoiceObjectId, tenantId: tenantObjectId })
         .session(session ?? null);
-      if (!invoice) {
+      if (!invoice || !isStoreInScope(scope, invoice.storeId.toString())) {
         return {
           kind: "error",
           error: { success: false, status: 404, message: "Invoice not found." },
@@ -290,6 +305,7 @@ export const recordInvoicePaymentService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: invoice.storeId.toString(),
     action: "payment_recorded",
     targetType: "payment",
     targetId: payment._id.toString(),
@@ -439,6 +455,7 @@ export const processInvoicePaymentEvent = async (
     tenantId: invoice.tenantId.toString(),
     actorId: payment.recordedBy?.toString() ?? null,
     ...(payment.recordedBy ? {} : { actorRole: "system" as const }),
+    storeId: invoice.storeId.toString(),
     action: "payment_recorded",
     targetType: "payment",
     targetId: payment._id.toString(),

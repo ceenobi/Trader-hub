@@ -100,6 +100,14 @@ describe("offline device storage", () => {
     expect(await getCachedCatalogue("")).toBeNull();
   });
 
+  it("ignores a cached catalogue saved under a different location scope", async () => {
+    await saveCachedCatalogue({ ...catalogue("user-a"), scopeKey: "store-1" });
+    expect((await getCachedCatalogue("user-a", "store-1"))?.scopeKey).toBe(
+      "store-1",
+    );
+    expect(await getCachedCatalogue("user-a", "store-1,store-2")).toBeNull();
+  });
+
   it("queues an invoice once per key, lists it, and estimates totals", async () => {
     expect(await queueInvoice({ ...queuedInvoice(), userId: "user-a" })).toBe(
       true,

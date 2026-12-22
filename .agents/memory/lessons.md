@@ -3,6 +3,11 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## One test database connection per process (2026-12-22)
+
+- **Keep integration files to a single `connectTestDb()` (one top-level test with subtests).** Better Auth's native client (`authDb` in `config/auth.ts`) is bound when the module is first imported, while Mongoose connects per call; repeated connect/disconnect cycles in one process can leave them pointing at different databases, so a test user verified through Mongoose looked unverified to Better Auth (403 "Verify your email address"). One connection for the whole file keeps both on the same database and matches the existing suites.
+- **Never import anything that loads `config/keys` before `connectTestDb()` in a test file.** `env` reads `process.env` live, but services that capture values at import time (the Better Auth Mongo client) would capture the developer's `.env` database. Put pure-library tests in `misc-libs.test.ts`, which never touches a database.
+
 ## Local device queries need networkMode "always" (2026-12-21)
 
 - **TanStack Query pauses queries while `navigator.onLine` is false by default.** A query that reads IndexedDB/localStorage (cached catalogue, offline outbox) never ran offline, so saved invoices did not appear even though storage held them; `staleTime: 0` and invalidation alone do not fix it. Set `networkMode: "always"` on local-only queries.

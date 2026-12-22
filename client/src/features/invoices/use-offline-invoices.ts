@@ -44,13 +44,20 @@ const useLiveCatalogue = (enabled: boolean) => {
   };
 };
 
-const useCachedCatalogue = (userId: string | undefined) =>
+const catalogueScopeKey = (
+  storeIds: string[] | null | undefined,
+): string => {
+  if (storeIds === null || storeIds === undefined) return "all";
+  return [...storeIds].sort().join(",") || "none";
+};
+
+const useCachedCatalogue = (userId: string | undefined, scopeKey: string) =>
   useQuery({
-    queryKey: ["offline-catalogue", userId],
+    queryKey: ["offline-catalogue", userId, scopeKey],
     queryFn: async () => {
       if (!userId) return null;
       await ensureOfflineUser(userId);
-      return getCachedCatalogue(userId);
+      return getCachedCatalogue(userId, scopeKey);
     },
     enabled: Boolean(userId),
     staleTime: Infinity,
@@ -60,6 +67,7 @@ const useCachedCatalogue = (userId: string | undefined) =>
 
 const catalogueRecord = (
   userId: string,
+  scopeKey: string,
   live: {
     liveCustomers: CachedCatalogue["customers"] | undefined;
     liveStores: CachedCatalogue["stores"] | undefined;
@@ -71,6 +79,7 @@ const catalogueRecord = (
   }
   return {
     userId,
+    scopeKey,
     customers: live.liveCustomers,
     stores: live.liveStores,
     products: live.liveProducts,
@@ -85,6 +94,7 @@ const catalogueRecord = (
 export const useWarmOfflineCatalogue = (): void => {
   const { data: session } = useQuery(getSessionQuery());
   const userId = session?._id;
+  const scopeKey = catalogueScopeKey(session?.storeIds);
   const isOnline = useOnlineStatus();
   const live = useLiveCatalogue(isOnline && Boolean(userId));
   const {
@@ -99,13 +109,13 @@ export const useWarmOfflineCatalogue = (): void => {
 
   useEffect(() => {
     if (!userId) return;
-    const record = catalogueRecord(userId, {
+    const record = catalogueRecord(userId, scopeKey, {
       liveCustomers,
       liveStores,
       liveProducts,
     });
     if (record) void saveCachedCatalogue(record);
-  }, [userId, liveCustomers, liveStores, liveProducts]);
+  }, [userId, scopeKey, liveCustomers, liveStores, liveProducts]);
 };
 
 /**
@@ -115,22 +125,23 @@ export const useWarmOfflineCatalogue = (): void => {
 export const useOfflineCatalogue = () => {
   const { data: session } = useQuery(getSessionQuery());
   const userId = session?._id;
+  const scopeKey = catalogueScopeKey(session?.storeIds);
   const isOnline = useOnlineStatus();
   const live = useLiveCatalogue(isOnline && Boolean(userId));
-  const cachedQuery = useCachedCatalogue(userId);
+  const cachedQuery = useCachedCatalogue(userId, scopeKey);
   const cached = cachedQuery.data ?? null;
   const { liveCustomers, liveStores, liveProducts } = live;
 
   useEffect(() => {
     if (!userId) return;
-    const record = catalogueRecord(userId, {
+    const record = catalogueRecord(userId, scopeKey, {
       liveCustomers,
       liveStores,
       liveProducts,
     });
     if (!record) return;
     void saveCachedCatalogue(record);
-  }, [userId, liveCustomers, liveStores, liveProducts]);
+  }, [userId, scopeKey, liveCustomers, liveStores, liveProducts]);
 
   const hasLive = Boolean(liveCustomers && liveStores && liveProducts);
   const customers = liveCustomers ?? cached?.customers ?? [];

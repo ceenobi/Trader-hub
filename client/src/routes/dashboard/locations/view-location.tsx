@@ -163,7 +163,9 @@ export default function ViewLocation() {
   const location = storesQuery.data?.body.find(
     (store) => store._id === locationId,
   );
-  const isOwner = sessionQuery.data?.tenantRole === "owner";
+  const tenantRole = sessionQuery.data?.tenantRole;
+  const isOwner = tenantRole === "owner";
+  const canEditProducts = tenantRole === "owner" || tenantRole === "manager";
   const [showAdjust, setShowAdjust] = useState(false);
   const [showCount, setShowCount] = useState(false);
   const [onlyAttention, setOnlyAttention] = useState(false);
@@ -462,13 +464,15 @@ export default function ViewLocation() {
             <p className="mt-1 text-body text-softGray">
               Add products and assign their opening stock to this location.
             </p>
-            <ButtonLink
-              className="mt-5 h-11 rounded-full"
-              to="/dashboard/products/add"
-              variant="outline"
-            >
-              Add a product
-            </ButtonLink>
+            {canEditProducts && (
+              <ButtonLink
+                className="mt-5 h-11 rounded-full"
+                to="/dashboard/products/add"
+                variant="outline"
+              >
+                Add a product
+              </ButtonLink>
+            )}
           </div>
         ) : (
           <DataTable

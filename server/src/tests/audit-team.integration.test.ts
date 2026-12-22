@@ -74,7 +74,11 @@ test("a role change, a removal and a new location each leave exactly one row", a
 
     const roleRows = await AuditLog.find({ action: "member_role_changed" }).lean();
     assert.equal(roleRows.length, 1, "exactly one row for one role change");
-    assert.deepEqual(roleRows[0].metadata, { from: "staff", to: "manager" });
+    assert.deepEqual(roleRows[0].metadata, {
+      from: "staff",
+      to: "manager",
+      storeIds: "",
+    });
     assert.equal(roleRows[0].actorRole, "owner");
 
     // Removing the person again must not touch the role-change row.
@@ -82,6 +86,7 @@ test("a role change, a removal and a new location each leave exactly one row", a
       tenantId: tenantId.toString(),
       actorId: ownerId.toString(),
       actorRole: "owner",
+      actorScope: null,
       targetUserId: staffId.toString(),
     });
     assert.equal(removed.success, true);

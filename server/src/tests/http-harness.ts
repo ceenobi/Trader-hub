@@ -205,6 +205,7 @@ export const moveActorToTenant = async (
   actor: TestActor,
   tenantId: string,
   role: "owner" | "manager" | "staff",
+  storeIds?: string[],
 ): Promise<void> => {
   const [{ default: memberModel }, { authDb }] = await Promise.all([
     import("../models/member.model.js"),
@@ -218,6 +219,9 @@ export const moveActorToTenant = async (
         organizationId: new Types.ObjectId(tenantId),
         role,
         status: "active",
+        ...(storeIds !== undefined && {
+          storeIds: storeIds.map((id) => new Types.ObjectId(id)),
+        }),
       },
     },
   );

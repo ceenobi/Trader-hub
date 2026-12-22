@@ -63,13 +63,14 @@ const announceOpened = async (
 ): Promise<void> => {
   const invoice = await invoiceModel
     .findById(payment.invoiceId)
-    .select("number")
+    .select("number storeId")
     .lean();
   const number = invoice?.number ?? "your invoice";
   const amount = formatNairaFromKobo(availableKobo(dispute));
 
   await createNotification({
     tenantId: payment.tenantId,
+    ...(invoice?.storeId && { storeId: invoice.storeId.toString() }),
     type: "chargeback_opened",
     title: `${amount} payment disputed`,
     message: `${number} · the customer's bank is reviewing it`,
@@ -104,13 +105,14 @@ const announceResolved = async (
 ): Promise<void> => {
   const invoice = await invoiceModel
     .findById(payment.invoiceId)
-    .select("number")
+    .select("number storeId")
     .lean();
   const number = invoice?.number ?? "your invoice";
   const amount = formatNairaFromKobo(availableKobo(dispute));
 
   await createNotification({
     tenantId: payment.tenantId,
+    ...(invoice?.storeId && { storeId: invoice.storeId.toString() }),
     type: outcome === "won" ? "chargeback_won" : "chargeback_lost",
     title:
       outcome === "won"
@@ -221,8 +223,15 @@ export const processChargebackEvent = async (
 
     // Invoice totals feed the product and report views.
     await bumpListGeneration("products");
+    const reversedInvoice = await invoiceModel
+      .findById(applied.payment.invoiceId)
+      .select("storeId")
+      .lean();
     await recordAudit({
       tenantId: applied.payment.tenantId.toString(),
+      ...(reversedInvoice?.storeId && {
+        storeId: reversedInvoice.storeId.toString(),
+      }),
       actorRole: "system",
       action: "payment_reversed",
       targetType: "payment",

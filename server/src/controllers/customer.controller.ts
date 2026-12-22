@@ -24,6 +24,7 @@ export const listCustomersController = tryCatchFn(
     const result = await listCustomersService(
       tenant.id,
       req.query as unknown as Parameters<typeof listCustomersService>[1],
+      tenant.storeIds,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -63,6 +64,7 @@ export const getCustomerController = tryCatchFn(
     const result = await getCustomerService(
       tenant.id,
       req.params.customerId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -113,6 +115,7 @@ export const deleteCustomerController = tryCatchFn(
       tenant.id,
       req.params.customerId as string,
       req.session.userId,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -136,6 +139,7 @@ export const rotateCustomerStatementLinkController = tryCatchFn(
       tenant.id,
       req.params.customerId as string,
       req.session.userId,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -155,7 +159,7 @@ export const getReceivablesAgingController = tryCatchFn(
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
 
-    const aging = await getReceivablesAgingService(tenant.id);
+    const aging = await getReceivablesAgingService(tenant.id, tenant.storeIds);
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Receivables aging retrieved.",

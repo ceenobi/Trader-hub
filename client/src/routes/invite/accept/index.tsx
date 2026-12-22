@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Loader2,
   LogIn,
+  MapPin,
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -226,6 +227,17 @@ export default function AcceptInvitePage() {
         </span>{" "}
         for <span className="font-semibold text-mainBlack">{invite.email}</span>.
       </p>
+      {invite.storeNames?.length > 0 && (
+        <p className="mt-2 flex items-start gap-2 text-sm leading-6 text-softGray">
+          <MapPin aria-hidden="true" className="mt-1 size-4 shrink-0 text-mainGreen" />
+          <span>
+            Your locations:{" "}
+            <span className="font-semibold text-mainBlack">
+              {invite.storeNames.join(", ")}
+            </span>
+          </span>
+        </p>
+      )}
 
       <ul className="mt-5 space-y-2 rounded-2xl bg-muted/50 p-4 text-sm text-softGray">
         <li className="flex items-center gap-2">
@@ -234,7 +246,7 @@ export default function AcceptInvitePage() {
         </li>
         <li className="flex items-center gap-2">
           <CheckCircle2 aria-hidden="true" className="size-4 text-mainGreen" />
-          Your access follows the role you were invited to
+          Your access is limited to your assigned locations
         </li>
       </ul>
 

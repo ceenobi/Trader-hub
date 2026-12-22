@@ -24,7 +24,11 @@ export const listPaymentsController = tryCatchFn(
     const result = await listPaymentsService(
       tenant.id,
       req.query as unknown as Parameters<typeof listPaymentsService>[1],
+      tenant.storeIds,
     );
+    if ("success" in result) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Payments retrieved.",
@@ -41,7 +45,11 @@ export const getPaymentRangeSummaryController = tryCatchFn(
     }
 
     const { range } = req.query as { range: PaymentRange };
-    const summary = await getPaymentRangeSummaryService(tenant.id, range);
+    const summary = await getPaymentRangeSummaryService(
+      tenant.id,
+      range,
+      tenant.storeIds,
+    );
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Payment summary retrieved.",
@@ -60,6 +68,7 @@ export const getPaymentController = tryCatchFn(
     const result = await getPaymentService(
       tenant.id,
       req.params.paymentId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -82,6 +91,7 @@ export const downloadPaymentReceiptController = tryCatchFn(
     const result = await getPaymentReceiptService(
       tenant.id,
       req.params.paymentId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -116,6 +126,7 @@ export const recordPaymentRefundController = tryCatchFn(
       userId,
       req.params.paymentId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

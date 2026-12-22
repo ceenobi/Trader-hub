@@ -7,6 +7,11 @@ import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
 import type { TenantRole } from "../types/tenant.js";
 import { summariseStockAttention } from "../libs/stock-attention.js";
 import { getTenantSubscription } from "./subscription.service.js";
+import {
+  isStoreInScope,
+  scopeStoreFilter,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 export type NotificationTone = "urgent" | "warning" | "info";
 
@@ -38,16 +43,33 @@ type StockProduct = {
 
 const countStockAttention = async (
   tenantId: Types.ObjectId,
+  scope: StoreScope,
 ): Promise<{ attention: number; out: number; low: number }> => {
   const [stores, products] = await Promise.all([
     storeModel
-      .find({ tenantId, archivedAt: { $exists: false } })
+      .find({
+        tenantId,
+        archivedAt: { $exists: false },
+        ...scopeStoreFilter(scope, "_id"),
+      })
       .select("_id lowStockThreshold")
       .lean(),
     productModel
       .find({ tenantId, archivedAt: { $exists: false } })
       .select("stockByLocation reorderPoints")
-      .lean<StockProduct[]>(),
+      .lean<StockProduct[]>()
+      .then((rows) =>
+        scope === null
+          ? rows
+          : rows.map((product) => ({
+              stockByLocation: product.stockByLocation?.filter((row) =>
+                isStoreInScope(scope, row.storeId.toString()),
+              ),
+              reorderPoints: product.reorderPoints?.filter((point) =>
+                isStoreInScope(scope, point.storeId.toString()),
+              ),
+            })),
+      ),
   ]);
   const thresholds = new Map(
     stores.map((store) => [
@@ -70,9 +92,16 @@ const countStockAttention = async (
 export const listNotificationsService = async (
   tenantId: string,
   actorRole: TenantRole,
+  scope: StoreScope = null,
 ): Promise<AppNotification[]> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const now = new Date();
+  const scopedStoreObjectIds =
+    scope === null
+      ? null
+      : scope
+          .filter((id) => Types.ObjectId.isValid(id))
+          .map((id) => new Types.ObjectId(id));
 
   const [overdueInvoices, openTransfers, stock, subscription] =
     await Promise.all([
@@ -81,12 +110,19 @@ export const listNotificationsService = async (
         status: { $in: ["sent", "partial"] },
         dueDate: { $lt: now },
         balanceKobo: { $gt: 0 },
+        ...scopeStoreFilter(scope),
       }),
       stockTransferModel.countDocuments({
         tenantId: tenantObjectId,
         status: { $in: ["requested", "in_transit"] },
+        ...(scopedStoreObjectIds !== null && {
+          $or: [
+            { fromStoreId: { $in: scopedStoreObjectIds } },
+            { toStoreId: { $in: scopedStoreObjectIds } },
+          ],
+        }),
       }),
-      countStockAttention(tenantObjectId),
+      countStockAttention(tenantObjectId, scope),
       getTenantSubscription(tenantId),
     ]);
 

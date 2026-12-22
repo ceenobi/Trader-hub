@@ -154,12 +154,18 @@ export const tenantInviteTemplate = (
   inviterName: string,
   tenantName: string,
   role: string,
+  storeNames?: string[],
 ) => {
   const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+  const locations =
+    storeNames && storeNames.length > 0
+      ? `<p style="margin:12px 0 0;"><strong>Location${storeNames.length > 1 ? "s" : ""}:</strong> ${storeNames.map((name) => escapeHtml(name)).join(", ")}</p>`
+      : "";
   return baseLayout(
     "You’re invited to join a team",
     "Hello,",
     `<p style="margin:0;"><strong>${escapeHtml(inviterName)}</strong> invited you to join <strong>${escapeHtml(tenantName)}</strong> on Ownashop as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
+      ${locations}
       <p style="margin:16px 0 0;">Accept the invitation to work with your team. If you don’t have an Ownashop account yet, you’ll create one in the same step.</p>`,
     inviteLink,
     "Accept invitation",

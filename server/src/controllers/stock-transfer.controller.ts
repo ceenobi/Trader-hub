@@ -21,7 +21,7 @@ const requireActor = (req: Request, res: Response) => {
     sendErrorResponse(res, 401, "Access denied. Please log in.");
     return null;
   }
-  return { tenantId: tenant.id, actorId };
+  return { tenantId: tenant.id, actorId, scope: tenant.storeIds };
 };
 
 export const listTransfersController = tryCatchFn(
@@ -29,7 +29,10 @@ export const listTransfersController = tryCatchFn(
     const context = requireActor(req, res);
     if (!context) return;
 
-    const transfers = await listTransfersService(context.tenantId);
+    const transfers = await listTransfersService(
+      context.tenantId,
+      context.scope,
+    );
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Transfers retrieved.",
@@ -43,7 +46,10 @@ export const listTransferSuggestionsController = tryCatchFn(
     const context = requireActor(req, res);
     if (!context) return;
 
-    const result = await listTransferSuggestionsService(context.tenantId);
+    const result = await listTransferSuggestionsService(
+      context.tenantId,
+      context.scope,
+    );
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Transfer suggestions retrieved.",
@@ -60,6 +66,7 @@ export const getTransferController = tryCatchFn(
     const result = await getTransferService(
       context.tenantId,
       req.params.transferId as string,
+      context.scope,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -81,6 +88,7 @@ export const createTransferController = tryCatchFn(
       context.tenantId,
       context.actorId,
       req.body,
+      context.scope,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -103,6 +111,7 @@ export const dispatchTransferController = tryCatchFn(
       req.params.transferId as string,
       context.actorId,
       req.body,
+      context.scope,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -125,6 +134,7 @@ export const receiveTransferController = tryCatchFn(
       req.params.transferId as string,
       context.actorId,
       req.body,
+      context.scope,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -147,6 +157,7 @@ export const cancelTransferController = tryCatchFn(
       req.params.transferId as string,
       context.actorId,
       req.body,
+      context.scope,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

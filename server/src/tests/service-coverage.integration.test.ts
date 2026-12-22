@@ -1011,6 +1011,8 @@ test("service coverage: sales velocity, product/location performance, reports an
       const existingFree = await fixtures.makeUser();
       const suspendedUser = await fixtures.makeUser();
       const tenant = await fixtures.makeTenant({ owner: owner._id });
+      const store = await baseStore(tenant._id, owner._id);
+      const storeId = store._id.toString();
       const otherTenant = await fixtures.makeTenant({ owner: existingOther._id });
       await memberModel.create({
         organizationId: tenant._id,
@@ -1033,8 +1035,10 @@ test("service coverage: sales velocity, product/location performance, reports an
         tenantId: tenant._id.toString(),
         invitedById: owner._id.toString(),
         actorRole: "staff",
+        actorScope: null,
         email: "new@example.com",
         role: "staff",
+        storeIds: [storeId],
       });
       assert.equal(staffCannotInvite.success, false);
       if (!staffCannotInvite.success) assert.equal(staffCannotInvite.status, 403);
@@ -1044,8 +1048,10 @@ test("service coverage: sales velocity, product/location performance, reports an
           tenantId: tenant._id.toString(),
           invitedById: managerUser._id.toString(),
           actorRole: "manager",
+          actorScope: null,
           email: "new@example.com",
           role: "manager",
+          storeIds: [storeId],
         });
       assert.equal(managerCannotInviteManager.success, false);
       if (!managerCannotInviteManager.success) {
@@ -1056,8 +1062,10 @@ test("service coverage: sales velocity, product/location performance, reports an
         tenantId: new Types.ObjectId().toString(),
         invitedById: owner._id.toString(),
         actorRole: "owner",
+        actorScope: null,
         email: "new@example.com",
         role: "staff",
+        storeIds: [storeId],
       });
       assert.equal(missingTenant.success, false);
       if (!missingTenant.success) assert.equal(missingTenant.status, 404);
@@ -1066,8 +1074,10 @@ test("service coverage: sales velocity, product/location performance, reports an
         tenantId: tenant._id.toString(),
         invitedById: owner._id.toString(),
         actorRole: "owner",
+        actorScope: null,
         email: owner.email,
         role: "staff",
+        storeIds: [storeId],
       });
       assert.equal(alreadyMember.success, false);
       if (!alreadyMember.success) {
@@ -1079,8 +1089,10 @@ test("service coverage: sales velocity, product/location performance, reports an
         tenantId: tenant._id.toString(),
         invitedById: owner._id.toString(),
         actorRole: "owner",
+        actorScope: null,
         email: existingOther.email,
         role: "staff",
+        storeIds: [storeId],
       });
       assert.equal(belongsElsewhere.success, false);
       if (!belongsElsewhere.success) assert.equal(belongsElsewhere.status, 409);
@@ -1089,21 +1101,27 @@ test("service coverage: sales velocity, product/location performance, reports an
         tenantId: tenant._id.toString(),
         invitedById: owner._id.toString(),
         actorRole: "owner",
+        actorScope: null,
         email: "invitee@example.com",
         role: "staff",
+        storeIds: [storeId],
       });
       assert.equal(created.success, true);
       if (!created.success) return;
       assert.equal(created.invite.resent, false);
       assert.equal(created.invite.email, "invitee@example.com");
       assert.equal(created.invite.role, "staff");
+      assert.deepEqual(created.invite.storeIds, [storeId]);
+      assert.deepEqual(created.invite.storeNames, ["Main Shop"]);
 
       const resent = await inviteService.createTenantInviteService({
         tenantId: tenant._id.toString(),
         invitedById: owner._id.toString(),
         actorRole: "owner",
+        actorScope: null,
         email: "invitee@example.com",
         role: "manager",
+        storeIds: [storeId],
       });
       assert.equal(resent.success, true);
       if (!resent.success) return;
@@ -1123,6 +1141,8 @@ test("service coverage: sales velocity, product/location performance, reports an
       });
       const listed = await inviteService.listTenantInvitesService(
         tenant._id.toString(),
+        "owner",
+        null,
       );
       assert.equal(listed.success, true);
       if (!listed.success) return;
@@ -1144,23 +1164,31 @@ test("service coverage: sales velocity, product/location performance, reports an
       const invalidRevoke = await inviteService.revokeTenantInviteService({
         tenantId: tenant._id.toString(),
         inviteId: "bad",
+        actorRole: "owner",
+        actorScope: null,
       });
       assert.equal(invalidRevoke.success, false);
       if (!invalidRevoke.success) assert.equal(invalidRevoke.status, 400);
       const missingRevoke = await inviteService.revokeTenantInviteService({
         tenantId: tenant._id.toString(),
         inviteId: new Types.ObjectId().toString(),
+        actorRole: "owner",
+        actorScope: null,
       });
       assert.equal(missingRevoke.success, false);
       if (!missingRevoke.success) assert.equal(missingRevoke.status, 404);
       const revoked = await inviteService.revokeTenantInviteService({
         tenantId: tenant._id.toString(),
         inviteId: created.invite._id,
+        actorRole: "owner",
+        actorScope: null,
       });
       assert.equal(revoked.success, true);
       const revokedAgain = await inviteService.revokeTenantInviteService({
         tenantId: tenant._id.toString(),
         inviteId: created.invite._id,
+        actorRole: "owner",
+        actorScope: null,
       });
       assert.equal(revokedAgain.success, false);
       if (!revokedAgain.success) assert.equal(revokedAgain.status, 404);
@@ -1196,6 +1224,7 @@ test("service coverage: sales velocity, product/location performance, reports an
           expiresAt: new Date(Date.now() + 60_000),
           inviterId: owner._id,
           tokenHash: hashToken(token),
+          storeIds: [store._id],
         });
 
       await makeInvite(existingOther.email, "other-tenant-token");
@@ -1239,6 +1268,10 @@ test("service coverage: sales velocity, product/location performance, reports an
       const member = await memberModel.findOne({ userId: existingFree._id }).lean();
       assert.equal(member?.organizationId.toString(), tenant._id.toString());
       assert.equal(member?.status, "active");
+      assert.deepEqual(
+        member?.storeIds?.map((id) => id.toString()),
+        [storeId],
+      );
       assert.equal(
         await auditLogModel.countDocuments({
           tenantId: tenant._id,

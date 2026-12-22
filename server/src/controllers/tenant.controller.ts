@@ -59,6 +59,8 @@ export const listTenantMembersController = tryCatchFn(
     const result = await listTenantMembersService(
       context.tenant.id,
       context.userId,
+      context.tenant.role,
+      context.tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -90,6 +92,7 @@ export const updateTenantMemberRoleController = tryCatchFn(
       actorRole: context.tenant.role,
       targetUserId,
       role: req.body.role,
+      storeIds: req.body.storeIds,
     });
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -97,7 +100,7 @@ export const updateTenantMemberRoleController = tryCatchFn(
 
     return sendSuccessResponse(res, 200, {
       success: true,
-      message: "Team member role updated.",
+      message: "Team member updated.",
       body: result.member,
     });
   },
@@ -119,6 +122,7 @@ export const removeTenantMemberController = tryCatchFn(
       tenantId: context.tenant.id,
       actorId: context.userId,
       actorRole: context.tenant.role,
+      actorScope: context.tenant.storeIds,
       targetUserId,
     });
     if (!result.success) {
@@ -140,7 +144,11 @@ export const listTenantInvitesController = tryCatchFn(
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
 
-    const result = await listTenantInvitesService(context.tenant.id);
+    const result = await listTenantInvitesService(
+      context.tenant.id,
+      context.tenant.role,
+      context.tenant.storeIds,
+    );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }
@@ -164,8 +172,10 @@ export const createTenantInviteController = tryCatchFn(
       tenantId: context.tenant.id,
       invitedById: context.userId,
       actorRole: context.tenant.role,
+      actorScope: context.tenant.storeIds,
       email: req.body.email,
       role: req.body.role,
+      storeIds: req.body.storeIds,
     });
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -196,6 +206,8 @@ export const revokeTenantInviteController = tryCatchFn(
     const result = await revokeTenantInviteService({
       tenantId: context.tenant.id,
       inviteId,
+      actorRole: context.tenant.role,
+      actorScope: context.tenant.storeIds,
     });
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

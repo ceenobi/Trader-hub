@@ -7,6 +7,7 @@ import { env } from "../config/keys.js";
 import { Receiver } from "@upstash/qstash";
 import { auth } from "../config/auth.js";
 import memberModel from "../models/member.model.js";
+import storeModel from "../models/store.model.js";
 import { getTenantSubscription } from "../services/subscription.service.js";
 import { canWriteWithSubscription } from "../libs/subscription-access.js";
 import { timingSafeStringEqual } from "../libs/utils.js";
@@ -27,6 +28,11 @@ declare global {
       tenant?: {
         id: string;
         role: TenantRole;
+        /**
+         * Locations this member may access. `null` means all locations (the
+         * owner); an array limits every query and write to those store ids.
+         */
+        storeIds: string[] | null;
       };
     }
   }
@@ -138,6 +144,26 @@ export const requireTenant = async (
   }
 
   const tenantId = member.organizationId.toString();
+
+  // Resolve the location scope fresh on every request so reassignment takes
+  // effect on the next click. Owners are always unrestricted; legacy members
+  // without `storeIds` fall back to every active location until backfilled.
+  let storeIds: string[] | null = null;
+  if (member.role !== "owner") {
+    if (Array.isArray(member.storeIds)) {
+      storeIds = member.storeIds.map((id) => id.toString());
+    } else {
+      const stores = await storeModel
+        .find({
+          tenantId: member.organizationId,
+          archivedAt: { $exists: false },
+        })
+        .select("_id")
+        .lean();
+      storeIds = stores.map((store) => store._id.toString());
+    }
+  }
+
   req.session = {
     ...req.session,
     tenantId,
@@ -153,7 +179,7 @@ export const requireTenant = async (
     tenantId,
     tenantRole: member.role,
   };
-  req.tenant = { id: tenantId, role: member.role };
+  req.tenant = { id: tenantId, role: member.role, storeIds };
 
   next();
 };

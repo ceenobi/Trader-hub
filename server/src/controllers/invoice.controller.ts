@@ -26,6 +26,7 @@ export const createInvoiceController = tryCatchFn(
       userId,
       tenant.role,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -53,7 +54,11 @@ export const listInvoicesController = tryCatchFn(
       tenant.id,
       req.query as unknown as Parameters<typeof listInvoicesService>[1],
       tenant.role !== "staff",
+      tenant.storeIds,
     );
+    if ("success" in result) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Invoices retrieved.",
@@ -73,6 +78,7 @@ export const getInvoiceController = tryCatchFn(
       tenant.id,
       req.params.invoiceId as string,
       tenant.role !== "staff",
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -103,6 +109,7 @@ export const voidInvoiceController = tryCatchFn(
       tenant.id,
       userId,
       req.params.invoiceId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -125,6 +132,7 @@ export const rotateInvoiceTokenController = tryCatchFn(
     const result = await rotateInvoiceTokenService(
       tenant.id,
       req.params.invoiceId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -150,6 +158,7 @@ export const recordInvoicePaymentController = tryCatchFn(
       userId,
       req.params.invoiceId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

@@ -3,6 +3,7 @@ import { env } from "../config/keys.js";
 import { auth, authDb } from "../config/auth.js";
 import authUserModel from "../models/auth-user.model.js";
 import memberModel from "../models/member.model.js";
+import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
 import { UserRole } from "../types/auth.js";
 import logger from "../config/logger.js";
@@ -82,6 +83,11 @@ type GetUserResult =
         tenantRole: TenantRole;
         membershipStatus: TenantMembershipStatus;
         tenantName?: string;
+        /**
+         * Locations the signed-in member may access: `null` means every
+         * location (the owner); an array is the assigned set.
+         */
+        storeIds: string[] | null;
         isSuspended?: boolean;
         twoFactorEnabled?: boolean;
         lastLoginAt?: Date;
@@ -427,6 +433,24 @@ export const getUserService = async (
     ? await tenantModel.findById(member.organizationId).select("name").lean()
     : null;
 
+  // Same scope resolution as `requireTenant`: the client uses this only to
+  // hide controls the server would refuse.
+  let storeIds: string[] | null = null;
+  if (member && member.role !== "owner") {
+    if (Array.isArray(member.storeIds)) {
+      storeIds = member.storeIds.map((id) => id.toString());
+    } else {
+      const stores = await storeModel
+        .find({
+          tenantId: member.organizationId,
+          archivedAt: { $exists: false },
+        })
+        .select("_id")
+        .lean();
+      storeIds = stores.map((store) => store._id.toString());
+    }
+  }
+
   return {
     success: true,
     user: {
@@ -441,6 +465,7 @@ export const getUserService = async (
       tenantRole: member?.role ?? "staff",
       membershipStatus: member?.status === "removed" ? "removed" : "active",
       tenantName: tenant?.name,
+      storeIds,
       isSuspended: user.isSuspended,
       twoFactorEnabled: user.twoFactorEnabled ?? false,
       lastLoginAt: user.lastLoginAt,

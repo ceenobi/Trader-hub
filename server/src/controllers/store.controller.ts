@@ -24,6 +24,7 @@ export const listStoresController = tryCatchFn(
     const stores = await listTenantStoresService(
       tenant.id,
       (req.query as { archived?: boolean }).archived === true,
+      tenant.storeIds,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -45,6 +46,7 @@ export const updateStoreController = tryCatchFn(
       req.params.storeId as string,
       req.body,
       req.session.userId,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -161,6 +163,7 @@ export const getStorePerformanceController = tryCatchFn(
     const result = await getLocationPerformanceService(
       tenant.id,
       req.params.storeId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

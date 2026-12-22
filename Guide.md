@@ -64,8 +64,11 @@ session → `globalLimiter` on `/v1` → body parsers → compression → routes
   the response is sent.
 - Tenant-scoped routes run `verifySession` → `requireVerifiedEmail` → `requireTenant`, which
   re-reads the membership from MongoDB on every request so role changes and removals take
-  effect immediately. `requireTenantRole(...)` adds a tenant-role check; `requireAdmin(...)` is
-  only for the platform role.
+  effect immediately. `requireTenant` also resolves the caller's location scope into
+  `req.tenant.storeIds` (`null` for the owner, otherwise the assigned store ids; a legacy
+  non-owner row without `storeIds` falls back to every active location until the backfill
+  runs). `requireTenantRole(...)` adds a tenant-role check; `requireAdmin(...)` is only for the
+  platform role.
 - Errors from services are returned as `{ success: false, status, message }` and mapped by
   controllers. Unexpected exceptions reach `appErrorHandler`.
 
@@ -191,7 +194,8 @@ the migration history.
 Returns the tenant's stores ordered with the default location first, then by
 creation date, with `_id`, `businessName`, `category`, `address`, `store`,
 `lowStockThreshold`, `isDefault`, `archivedAt`, and `createdAt`. Pass
-`?archived=true` to list archived locations instead of active ones. Tenants that
+`?archived=true` to list archived locations instead of active ones. A scoped
+member only sees the locations assigned to them. Tenants that
 predate the flag treat their oldest active location as the default until an
 owner explicitly chooses one. Used by onboarding to restore step 3/4 when local
 progress is missing, such as after a failed payment or from the dashboard's
@@ -220,19 +224,23 @@ and accepts any subset of `businessName`, `category`, `address`, `store`, `lowSt
 `leadTimeDays`.
 `isDefault` is not accepted here; use the `/default` route.
 
-`DELETE` returns `409` while any product stock row or transfer references the location, preventing
-orphaned stock. The dashboard **Locations** page uses these endpoints; it shows only location fields
-(type, name, landmark, threshold) and inherits business fields from the first store.
+A manager can only edit locations inside their assignment (`403` otherwise); the owner is
+unrestricted. `DELETE` is owner-only and returns `409` while any product stock row, transfer,
+active member, or pending invitation references the location, preventing orphaned stock or
+dangling access. The dashboard **Locations** page uses these endpoints; it shows only location
+fields (type, name, landmark, threshold) and inherits business fields from the first store.
 
 ### PATCH `/v1/stores/:storeId/archive`
 
-**Middleware:** session → verified email → tenant → owner/manager →
+**Middleware:** session → verified email → tenant → owner →
 `requireActiveSubscription` → `validateParams` → `validateFormData(archiveStoreSchema)`
 
 Body: `{ "archived": true }` (or `false` to restore). Archiving hides the location
 from the default list and transfer/product pickers, clears its default flag (the
 oldest remaining active location is promoted), and keeps all stock history.
 Restoring brings it back and makes it default only if the business has none.
+A location cannot be archived while active members or pending invitations are
+assigned to it (`409`); reassign them first.
 
 ### POST `/v1/stores/:storeId/adjustments`
 
@@ -242,7 +250,8 @@ Restoring brings it back and makes it default only if the business has none.
 Body: `{ productId, variantKey?, newQuantity, reason, note? }` where `reason` is
 `correction`, `damaged`, `lost`, or `expired`. Sets the sellable quantity at the
 location, records a `StockAdjustment`, and (for `damaged`) moves the removed units
-into the damaged row. `damaged`/`lost`/`expired` can only reduce stock.
+into the damaged row. `damaged`/`lost`/`expired` can only reduce stock. The
+location must be inside the caller's scope (`403` otherwise).
 
 ### POST `/v1/stores/:storeId/stocktake`
 
@@ -256,12 +265,13 @@ Returns `{ checked, changed }`.
 
 Returns the latest activity entries for the location (adjustments, counts,
 archive/restore, default and threshold changes, transfers in/out). `limit` is
-1–100 (default 30). Entries live in the `location_activities` collection.
+1–100 (default 30). Entries live in the `location_activities` collection. The
+location must be inside the caller's scope (`403` otherwise).
 
 ### GET `/v1/stores/:storeId/performance`
 
-Read-only (any tenant role). 30-day sales performance for one location, from issued (non-void)
-invoices:
+Read-only (any tenant role, for a location inside their scope). 30-day sales
+performance for one location, from issued (non-void) invoices:
 
 - `totals` (`unitsSold`, `revenueKobo`, `invoiceCount`) and `previous` for the 30 days before,
   so the client can show a delta.
@@ -278,7 +288,7 @@ run-out column in the stock table.
 ### POST `/v1/stores`
 
 **Controller:** `createStoreController` · **Middleware:** `verifySession` →
-`requireVerifiedEmail` → `requireTenant` → `requireTenantRole("owner", "manager")` →
+`requireVerifiedEmail` → `requireTenant` → `requireTenantRole("owner")` →
 `requireActiveSubscription` → `validateFormData(createStoreSchema)`
 
 ```json
@@ -1160,24 +1170,49 @@ All `/v1/tenant` endpoints use `verifySession` → `requireVerifiedEmail` → `r
 | `PATCH /v1/tenant/profile` | owner | Business profile: any of `businessName`, `category`, `address`, `logo` (`{ url, publicId }` or `null`). Cascades to every store and the tenant name; a replaced logo asset is deleted; each change is recorded in every location's activity feed. |
 | `PATCH /v1/tenant/payout-account` | owner | Body `{ bankName, bankCode?, accountNumber (10 digits), accountName }`. The account customers transfer to; shown on the public bill and in the invoice email. |
 | `DELETE /v1/tenant/payout-account` | owner | Removes the transfer account. |
-| `GET /v1/tenant/members` | owner, manager | Active members, sorted by rank then join date. |
-| `PATCH /v1/tenant/members/:userId` | owner | Body `{ "role": "manager" \| "staff" }`. |
-| `DELETE /v1/tenant/members/:userId` | owner, manager | Owner cannot be removed; managers can only remove staff. |
-| `GET /v1/tenant/invites` | owner, manager | Pending invitations (expired ones are marked expired first). |
-| `POST /v1/tenant/invites` | owner, manager | Body `{ "email", "role": "manager" \| "staff" }`. Only an owner can invite managers. |
-| `DELETE /v1/tenant/invites/:inviteId` | owner, manager | Revoke a pending invitation. |
+| `GET /v1/tenant/members` | owner, manager | Active members, sorted by rank then join date. A scoped manager sees the owner and only teammates who share at least one location. Each row has `storeIds` and `storeNames`. |
+| `PATCH /v1/tenant/members/:userId` | owner | Body `{ "role"?: "manager" \| "staff", "storeIds"?: string[] }` (at least one field). Changes roles or location assignments; the owner only. |
+| `DELETE /v1/tenant/members/:userId` | owner, manager | Owner cannot be removed; managers can only remove staff assigned entirely inside their own locations. |
+| `GET /v1/tenant/invites` | owner, manager | Pending invitations (expired ones are marked expired first), with `storeIds`/`storeNames`. Scoped managers only see invites inside their locations. |
+| `POST /v1/tenant/invites` | owner, manager | Body `{ "email", "role": "manager" \| "staff", "storeIds": string[] }`. Only an owner can invite managers, and a manager can only grant locations they have. |
+| `DELETE /v1/tenant/invites/:inviteId` | owner, manager | Revoke a pending invitation (scoped managers only inside their locations). |
 
 The service layer enforces the rules: the owner's role cannot be changed, nobody can change or
 remove themselves, managers cannot promote/remove managers, and an email already active in
-another tenant is rejected. Re-inviting a pending email rotates its token and resends the email
-(the response has `resent: true`).
+another tenant is rejected. Re-inviting a pending email updates its role and locations, rotates
+its token and resends the email (the response has `resent: true`).
 
 Invitation tokens are 32-byte hex strings; only their SHA-256 hash is stored. Pending invites are
 unique per `(tenant, email)` and expire after 7 days.
 
+### Location scope
+
+Every member except the owner is assigned one or more locations (`storeIds` on the Better
+Auth `member` row; invitations carry the same field and acceptance copies it onto the
+membership, including when a removed member rejoins). The owner is unrestricted. Requests
+resolve the scope fresh in `requireTenant`, and services receive it as a `StoreScope`
+(`string[] | null`, `null` = unrestricted) from `src/libs/store-scope.ts`:
+
+- Lists and summaries filter to the scope (stores, products' stock rows, invoices, payments,
+  transfers, purchase orders, supplier order history, reports/exports, notifications, audit).
+- An explicitly supplied store id outside the scope is refused with `403`
+  ("You do not have access to this location."); a scoped resource id (invoice, purchase
+  order, payment, ...) behaves like a missing one (`404`).
+- Nested resources inherit the location: a payment or refund is scoped through its invoice.
+- Customer records are shared across the business (identity, credit limit, credit balance),
+  while their invoice history, derived balances and aging are scoped. Deleting a customer or
+  rotating their statement link is owner-only (or an unrestricted manager) because the
+  statement link is business-wide.
+- Cache keys include the location scope (`all` or the sorted store ids), so two members with
+  different access never share a cached response.
+
+`npm run migrate:member-store-scope` (`server/src/scripts/backfill-member-store-scope.ts`)
+pins legacy non-owner members and pending invitations to every active location; it is
+idempotent and supports `-- --dry-run`.
+
 Public endpoints (rate-limited with `strictLimiter`):
 
-- `GET /v1/invites/:token` → `{ email, role, tenantName, inviterName, expiresAt, accountExists }`.
+- `GET /v1/invites/:token` → `{ email, role, tenantName, inviterName, storeNames, expiresAt, accountExists }`.
 - `POST /v1/invites/accept` → body `{ token, name?, phone?, password? }`.
   - No account for the email: `name`, `phone`, and a valid `password` are required; a verified
     user is created, joined to the tenant, and the session is regenerated.

@@ -9,6 +9,10 @@ import {
   type ProfitGroupRow,
   type ProfitReport,
 } from "../libs/profit-report.js";
+import {
+  scopeStoreFilter,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type GroupAggregate = {
   _id: { id: Types.ObjectId | null; label: string };
@@ -42,6 +46,7 @@ const groupRows = (
 export const getProfitReportService = async (
   tenantId: string,
   range: PaymentRange,
+  scope: StoreScope = null,
 ): Promise<ProfitReport & { range: PaymentRange; from: Date; to: Date }> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const { start, end } = getRangeWindow(range);
@@ -49,6 +54,7 @@ export const getProfitReportService = async (
     tenantId: tenantObjectId,
     status: { $ne: "void" as const },
     createdAt: { $gte: start, $lte: end },
+    ...scopeStoreFilter(scope),
   };
 
   const groupStage = (id: unknown, label: unknown) => ({
@@ -103,7 +109,10 @@ export const getProfitReportService = async (
       { $sort: { costedRevenueKobo: -1 } },
     ]),
     storeModel
-      .find({ tenantId: tenantObjectId }, { "store.location": 1 })
+      .find(
+        { tenantId: tenantObjectId, ...scopeStoreFilter(scope, "_id") },
+        { "store.location": 1 },
+      )
       .lean(),
     invoiceModel.countDocuments(match),
   ]);
@@ -159,10 +168,12 @@ export const exportReportCsvService = async ({
   tenantId,
   dataset,
   range,
+  scope = null,
 }: {
   tenantId: string;
   dataset: CsvDataset;
   range: PaymentRange;
+  scope?: StoreScope;
 }): Promise<{ csv: string; filename: string }> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const { start, end } = getRangeWindow(range);
@@ -170,7 +181,11 @@ export const exportReportCsvService = async ({
 
   if (dataset === "invoices") {
     const invoices = await invoiceModel
-      .find({ ...match, status: { $ne: "void" } })
+      .find({
+        ...match,
+        status: { $ne: "void" },
+        ...scopeStoreFilter(scope),
+      })
       .sort({ createdAt: 1, _id: 1 })
       .select(
         "number createdAt status customerSnapshot totalKobo carriedBalanceKobo amountPaidKobo balanceKobo dueDate",
@@ -208,6 +223,13 @@ export const exportReportCsvService = async ({
     };
   }
 
+  const scopeInvoiceIds =
+    scope === null
+      ? null
+      : await invoiceModel.distinct("_id", {
+          tenantId: tenantObjectId,
+          ...scopeStoreFilter(scope),
+        });
   const payments = await paymentModel.aggregate<{
     reference: string;
     provider: string;
@@ -217,7 +239,14 @@ export const exportReportCsvService = async ({
     createdAt: Date;
     invoiceNumber?: string;
   }>([
-    { $match: match },
+    {
+      $match: {
+        ...match,
+        ...(scopeInvoiceIds !== null && {
+          invoiceId: { $in: scopeInvoiceIds },
+        }),
+      },
+    },
     { $sort: { createdAt: 1, _id: 1 } },
     {
       $lookup: {

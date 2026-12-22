@@ -31,6 +31,8 @@ import {
 } from "./response-handlers.js";
 import { forwardAuthCookies } from "./session.js";
 import { compressionOptions, helmetOptions } from "./options.js";
+import { generateCacheKey } from "./cache.js";
+import type { Request } from "express";
 
 test("billing periods clamp end-of-month dates and reject invalid lengths", () => {
   const jan31 = new Date("2026-01-31T12:00:00.000Z");
@@ -263,4 +265,28 @@ test("helmet options lock down framing and cross-origin policies", () => {
   assert.equal(helmetOptions.xssFilter, true);
   assert.equal(helmetOptions.referrerPolicy.policy, "strict-origin-when-cross-origin");
   assert.ok(helmetOptions.contentSecurityPolicy.directives.formAction.includes("'self'"));
+});
+
+test("cache keys separate members by location scope", () => {
+  const fakeRequest = (storeIds: string[] | null, role = "manager") =>
+    ({
+      baseUrl: "/v1",
+      path: "/products",
+      query: { page: "1" },
+      tenant: { id: "tenant-1", role, storeIds },
+      session: {},
+    }) as unknown as Request;
+
+  const owner = generateCacheKey(fakeRequest(null, "owner"));
+  const managerA = generateCacheKey(fakeRequest(["store-a"]));
+  const managerAB = generateCacheKey(fakeRequest(["store-b", "store-a"]));
+  const managerBA = generateCacheKey(fakeRequest(["store-a", "store-b"]));
+
+  // Two members with different location access must never share a response.
+  assert.match(owner, /:s:all$/);
+  assert.notEqual(owner, managerA);
+  assert.notEqual(managerA, managerAB);
+  assert.notEqual(managerA, generateCacheKey(fakeRequest(["store-b"])));
+  // Assignment order does not fragment the cache.
+  assert.equal(managerAB, managerBA);
 });

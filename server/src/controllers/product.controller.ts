@@ -14,6 +14,7 @@ import {
   type ListProductsQuery,
 } from "../services/product.service.js";
 import { getProductSalesService } from "../services/product-sales.service.js";
+import { isStoreInScope, storeAccessDenied } from "../libs/store-scope.js";
 
 export const listProductsController = tryCatchFn(
   async (req: Request, res: Response) => {
@@ -22,10 +23,17 @@ export const listProductsController = tryCatchFn(
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
 
+    const query = req.query as unknown as ListProductsQuery;
+    if (query.storeId && !isStoreInScope(tenant.storeIds, query.storeId)) {
+      const denied = storeAccessDenied();
+      return sendErrorResponse(res, denied.status, denied.message);
+    }
+
     const result = await getProductsService(
       tenant.id,
-      req.query as unknown as ListProductsQuery,
+      query,
       tenant.role !== "staff",
+      tenant.storeIds,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -46,6 +54,7 @@ export const getProductController = tryCatchFn(
       tenant.id,
       req.params.productId as string,
       tenant.role !== "staff",
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -69,6 +78,7 @@ export const getProductSalesController = tryCatchFn(
     const result = await getProductSalesService(
       tenant.id,
       req.params.productId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -93,6 +103,8 @@ export const updateProductController = tryCatchFn(  async (req: Request, res: Re
       req.params.productId as string,
       req.body,
       tenant.role !== "staff",
+      undefined,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -165,6 +177,8 @@ export const createProductController = tryCatchFn(
       tenant.id,
       req.body,
       tenant.role !== "staff",
+      undefined,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
