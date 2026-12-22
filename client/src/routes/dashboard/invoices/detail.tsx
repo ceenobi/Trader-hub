@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ArrowLeft, Copy, MessageCircle, ReceiptText, WifiOff } from "lucide-react";
+import {
+  ArrowLeft,
+  Copy,
+  MessageCircle,
+  ReceiptText,
+  RefreshCw,
+  WifiOff,
+} from "lucide-react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -24,7 +31,12 @@ import {
 } from "@/features/invoices/use-offline-payments";
 import PickList from "@/features/pick-list/pick-list";
 import { ApiError } from "@/lib/api";
-import { formatDate, formatKobo } from "@/lib/utils";
+import { requestOfflineSync } from "@/lib/offline-db";
+import {
+  removeQueuedPayment,
+  type QueuedPayment,
+} from "@/lib/offline-payments";
+import { formatDate, formatDateTime, formatKobo } from "@/lib/utils";
 import { INVOICE_STATUS_CLASSES, INVOICE_STATUS_LABELS } from "@/lib/status";
 import { invoicePaymentFormSchema } from "@/lib/validations";
 
@@ -41,6 +53,8 @@ export default function InvoiceDetail() {
   const savePaymentOffline = useSavePaymentOffline();
 
   const [confirmVoid, setConfirmVoid] = useState(false);
+  const [paymentToDiscard, setPaymentToDiscard] =
+    useState<QueuedPayment | null>(null);
   const {
     register: registerPayment,
     handleSubmit: handlePaymentSubmit,
@@ -149,6 +163,13 @@ export default function InvoiceDetail() {
         },
       },
     );
+  };
+
+  const discardSavedPayment = () => {
+    if (!paymentToDiscard) return;
+    removeQueuedPayment(paymentToDiscard.key);
+    toast.success("Saved payment discarded.");
+    setPaymentToDiscard(null);
   };
 
   return (
@@ -500,29 +521,74 @@ export default function InvoiceDetail() {
               </p>
               <p className="mt-1 text-micro leading-5 text-softGray">
                 {isOnline
-                  ? "Payments saved on this phone are sent automatically."
+                  ? pendingPayments.some((entry) => entry.lastError)
+                    ? "Payments that could not send stay here until you retry or discard them."
+                    : "Payments saved on this phone are sent automatically."
                   : "Payments recorded now are saved on this phone and sent when you're back online."}
               </p>
               {pendingPayments.length > 0 && (
-                <ul className="mt-2 space-y-1.5 border-t border-border-soft pt-2">
-                  {pendingPayments.map((entry) => (
-                    <li
-                      key={entry.key}
-                      className="flex items-center justify-between gap-2 text-micro"
-                    >
-                      <span className="text-mainBlack">
-                        {formatKobo(entry.amountKobo)} ·{" "}
-                        {entry.method === "cash" ? "Cash" : "Bank transfer"}
-                      </span>
-                      <span
-                        className={
-                          entry.lastError ? "text-status-out" : "text-softGray"
-                        }
+                <ul className="mt-3 space-y-2 border-t border-border-soft pt-3">
+                  {pendingPayments.map((entry) => {
+                    const failed = Boolean(entry.lastError);
+                    return (
+                      <li
+                        key={entry.key}
+                        className="rounded-xl border border-border-soft bg-card p-3"
                       >
-                        {entry.lastError ? "Could not send" : "Waiting to sync"}
-                      </span>
-                    </li>
-                  ))}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-body font-medium text-mainBlack">
+                              {formatKobo(entry.amountKobo)} ·{" "}
+                              {entry.method === "cash"
+                                ? "Cash"
+                                : "Bank transfer"}
+                            </p>
+                            <p className="mt-0.5 text-micro text-softGray">
+                              Saved {formatDateTime(entry.createdAt)}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-1 text-micro font-medium ${
+                              failed
+                                ? "bg-status-out-bg text-status-out"
+                                : "bg-surface-subtle text-softGray"
+                            }`}
+                          >
+                            {failed ? "Could not send" : "Waiting to sync"}
+                          </span>
+                        </div>
+                        {entry.lastError && (
+                          <p
+                            className="mt-2 text-micro font-medium text-status-out"
+                            role="alert"
+                          >
+                            {entry.lastError}
+                          </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                          {isOnline && failed && (
+                            <Button
+                              className="h-11 rounded-full px-3 text-micro"
+                              onClick={() => requestOfflineSync()}
+                              type="button"
+                              variant="outline"
+                            >
+                              <RefreshCw aria-hidden="true" />
+                              Try again
+                            </Button>
+                          )}
+                          <Button
+                            className="h-11 rounded-full px-3 text-micro text-status-out"
+                            onClick={() => setPaymentToDiscard(entry)}
+                            type="button"
+                            variant="ghost"
+                          >
+                            Discard
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>
@@ -634,6 +700,36 @@ export default function InvoiceDetail() {
             type="button"
           >
             Cancel invoice
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        description={
+          paymentToDiscard
+            ? `This removes the ${formatKobo(paymentToDiscard.amountKobo)} ${paymentToDiscard.method === "cash" ? "cash" : "bank transfer"} payment saved on this phone. It was not sent to the business and cannot be undone.`
+            : undefined
+        }
+        isOpen={Boolean(paymentToDiscard)}
+        setIsOpen={(open) => {
+          if (!open) setPaymentToDiscard(null);
+        }}
+        title="Discard saved payment?"
+      >
+        <div className="flex flex-wrap justify-end gap-2 pt-4">
+          <Button
+            onClick={() => setPaymentToDiscard(null)}
+            type="button"
+            variant="outline"
+          >
+            Keep payment
+          </Button>
+          <Button
+            className="bg-status-out text-white hover:bg-status-out/90 dark:text-lime-ink"
+            onClick={discardSavedPayment}
+            type="button"
+          >
+            Discard payment
           </Button>
         </div>
       </Modal>

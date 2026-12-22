@@ -3,6 +3,26 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Offline capture polish and local query network mode — 2026-12-21
+
+- **Context:** Offline e2e review found failed queued payments only said "Could not send" with
+  no retry/discard, saved invoices discarded instantly, and — while adding e2e — that TanStack
+  Query paused local IndexedDB reads while offline (`networkMode` defaults to `online`), so the
+  catalogue/outbox could stay empty with no connection. Saving from the invoice form also left a
+  cached outbox query stale for 30s. At the same time, the discard action needed a confirmation.
+- **Decision:** Queries that read device storage (`offline-catalogue`, `offline-outbox`) use
+  `networkMode: "always"`; outbox reads have `staleTime: 0` and `useQueueInvoice` invalidates the
+  outbox so the saved list shows immediately. Queued payments rejected with 4xx show their
+  server `lastError` plus explicit Try again (dispatch offline sync, same idempotency key) and
+  Discard; 0/401/408/429/5xx stop the sync and stay pending. Both saved-invoice and saved-payment
+  discard ask for confirmation. Playwright smoke covers offline invoice capture/sync, stock
+  conflict resolve, and discard confirmation; e2e seed tops stock up to 50 for repeat runs.
+- **Consequences:** Any future query reading IndexedDB/localStorage must set
+  `networkMode: "always"` or it will silently pause offline. Offline invoice e2e specs open the
+  form from the invoices list while online so the lazy list route chunk is loaded before the
+  browser goes offline in dev. Transient payment failures still retry automatically; rejected
+  ones remain visible until the trader discards them.
+
 ## Money writes run in MongoDB transactions — 2026-12-16
 
 - **Context:** Payments, refunds, chargebacks and subscription activation each updated several

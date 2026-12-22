@@ -33,12 +33,14 @@ Scores and reasoning are in the conversation; this file is the working checklist
 
 - **Offline capture.** Payment capture while offline is now implemented
   (queue + idempotent replay) and a service worker caches the app shell, so a
-  reload with no connection still opens the app. Still missing: the cached
-  data itself, so an invoice page opened fresh offline shows an error instead
-  of its records. Query persistence is the next step and is a privacy decision
-  (customer records would sit on the device), so it needs the owner's call.
-  The marketing page's "works offline" claim is true for the loaded app and
-  the saved payment queue.
+  reload with no connection still opens the app. The offline invoice form and
+  outbox list now load from device storage with no connection (local queries
+  use TanStack Query `networkMode: "always"`). Still missing: cached server
+  list data, so pages such as the invoice list or detail opened fresh offline
+  cannot show server records. Query persistence is the next step and is a
+  privacy decision (customer records would sit on the device), so it needs the
+  owner's call. The marketing page's "works offline" claim is true for the
+  loaded app, the offline invoice form/outbox, and the saved payment queue.
 - Integration tests: **done** - `src/tests/` now covers tenant deletion
   (including Better Auth rows and another tenant's data) and payment reversal
   against a real MongoDB. They run in CI against a `mongo` service container

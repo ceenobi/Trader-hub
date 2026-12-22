@@ -27,6 +27,7 @@ export default function PendingInvoices() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [quantities, setQuantities] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Derived from the live outbox so a synced or discarded invoice closes the
   // dialog without an extra state-sync effect.
   const editing = editingKey
@@ -40,9 +41,15 @@ export default function PendingInvoices() {
   ).length;
   const attentionCount = items.length - pendingCount;
 
+  const closeModal = () => {
+    setEditingKey(null);
+    setConfirmDiscard(false);
+  };
+
   const openResolve = (item: QueuedInvoice) => {
     setEditingKey(item.key);
     setQuantities(item.lines.map((line) => String(line.quantity)));
+    setConfirmDiscard(false);
   };
 
   const previewTotal = editing
@@ -71,7 +78,7 @@ export default function PendingInvoices() {
         toast.error("Could not update this saved invoice. Try again.");
         return;
       }
-      setEditingKey(null);
+      closeModal();
       toast.success(
         isOnline
           ? "Invoice updated. Sending it now."
@@ -92,7 +99,7 @@ export default function PendingInvoices() {
         toast.error("Could not discard this saved invoice. Try again.");
         return;
       }
-      setEditingKey(null);
+      closeModal();
       toast.success("Saved invoice discarded.");
     } finally {
       setSaving(false);
@@ -185,89 +192,125 @@ export default function PendingInvoices() {
 
       <Modal
         description={
-          editing?.status === "needs_attention"
-            ? "Adjust the quantities and try again, or discard this saved invoice."
-            : "Change quantities or retry sending this saved invoice."
+          confirmDiscard
+            ? "This removes the invoice saved on this phone. It has not been sent to the business and cannot be undone."
+            : editing?.status === "needs_attention"
+              ? "Adjust the quantities and try again, or discard this saved invoice."
+              : "Change quantities or retry sending this saved invoice."
         }
         isOpen={Boolean(editing)}
         setIsOpen={(open) => {
-          if (!open) setEditingKey(null);
+          if (!open) closeModal();
         }}
         title={
-          editing?.status === "needs_attention"
-            ? "Saved invoice needs attention"
-            : "Saved invoice"
+          confirmDiscard
+            ? "Discard saved invoice?"
+            : editing?.status === "needs_attention"
+              ? "Saved invoice needs attention"
+              : "Saved invoice"
         }
       >
-        {editing && (
-          <div className="space-y-4">
-            {editing.status === "needs_attention" && editing.lastError && (
-              <Alert variant="destructive">
-                <TriangleAlert />
-                <AlertTitle>Could not sync</AlertTitle>
-                <AlertDescription>{editing.lastError}</AlertDescription>
-              </Alert>
-            )}
-            <p className="text-body text-softGray">
-              {editing.customerName} · {editing.storeName}
-            </p>
-            <div className="space-y-3">
-              {editing.lines.map((line, index) => (
-                <div
-                  className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-3"
-                  key={`${line.productId}-${line.variantKey ?? "default"}-${index}`}
+        {editing &&
+          (confirmDiscard ? (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border-soft bg-surface-subtle p-3">
+                <p className="truncate text-body font-semibold text-mainBlack">
+                  {editing.customerName}
+                </p>
+                <p className="mt-0.5 truncate text-micro text-softGray">
+                  {editing.storeName} ·{" "}
+                  {formatKobo(estimateQueuedInvoiceTotalKobo(editing))}
+                </p>
+              </div>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  className="h-11 rounded-full"
+                  disabled={saving}
+                  onClick={() => setConfirmDiscard(false)}
+                  type="button"
+                  variant="outline"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-body font-medium text-mainBlack">
-                      {line.name}
-                    </p>
-                    <p className="text-micro text-softGray">
-                      {formatKobo(line.unitPriceKobo)} each
-                    </p>
+                  Keep invoice
+                </Button>
+                <Button
+                  className="h-11 rounded-full bg-status-out px-5 text-white hover:bg-status-out/90 dark:text-lime-ink"
+                  disabled={saving}
+                  onClick={() => void discard()}
+                  type="button"
+                >
+                  {saving ? "Discarding…" : "Discard invoice"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {editing.status === "needs_attention" && editing.lastError && (
+                <Alert variant="destructive">
+                  <TriangleAlert />
+                  <AlertTitle>Could not sync</AlertTitle>
+                  <AlertDescription>{editing.lastError}</AlertDescription>
+                </Alert>
+              )}
+              <p className="text-body text-softGray">
+                {editing.customerName} · {editing.storeName}
+              </p>
+              <div className="space-y-3">
+                {editing.lines.map((line, index) => (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-3"
+                    key={`${line.productId}-${line.variantKey ?? "default"}-${index}`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-body font-medium text-mainBlack">
+                        {line.name}
+                      </p>
+                      <p className="text-micro text-softGray">
+                        {formatKobo(line.unitPriceKobo)} each
+                      </p>
+                    </div>
+                    <label className="space-y-1 text-micro font-medium text-softGray">
+                      Quantity
+                      <Input
+                        aria-label={`Quantity for ${line.name}`}
+                        inputMode="numeric"
+                        min={1}
+                        onChange={(event) => {
+                          const next = [...quantities];
+                          next[index] = event.currentTarget.value;
+                          setQuantities(next);
+                        }}
+                        type="number"
+                        value={quantities[index] ?? ""}
+                      />
+                    </label>
                   </div>
-                  <label className="space-y-1 text-micro font-medium text-softGray">
-                    Quantity
-                    <Input
-                      aria-label={`Quantity for ${line.name}`}
-                      inputMode="numeric"
-                      min={1}
-                      onChange={(event) => {
-                        const next = [...quantities];
-                        next[index] = event.currentTarget.value;
-                        setQuantities(next);
-                      }}
-                      type="number"
-                      value={quantities[index] ?? ""}
-                    />
-                  </label>
-                </div>
-              ))}
+                ))}
+              </div>
+              <div className="flex items-center justify-between border-t border-border-soft pt-3 text-body font-semibold text-mainBlack">
+                <span>Estimated total</span>
+                <span className="tabular-nums">{formatKobo(previewTotal)}</span>
+              </div>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  className="h-11 rounded-full text-status-out"
+                  disabled={saving}
+                  onClick={() => setConfirmDiscard(true)}
+                  type="button"
+                  variant="ghost"
+                >
+                  Discard invoice
+                </Button>
+                <Button
+                  className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
+                  disabled={saving}
+                  onClick={() => void saveAndRetry()}
+                  type="button"
+                >
+                  {saving ? "Saving…" : "Save & retry"}
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center justify-between border-t border-border-soft pt-3 text-body font-semibold text-mainBlack">
-              <span>Estimated total</span>
-              <span className="tabular-nums">{formatKobo(previewTotal)}</span>
-            </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button
-                className="h-11 rounded-full text-status-out"
-                disabled={saving}
-                onClick={() => void discard()}
-                type="button"
-                variant="ghost"
-              >
-                Discard invoice
-              </Button>
-              <Button
-                className="h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
-                disabled={saving}
-                onClick={() => void saveAndRetry()}
-                type="button"
-              >
-                {saving ? "Saving…" : "Save & retry"}
-              </Button>
-            </div>
-          </div>
-        )}
+          ))}
       </Modal>
     </section>
   );
