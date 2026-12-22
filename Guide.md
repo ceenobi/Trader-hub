@@ -1243,6 +1243,10 @@ feature and the endpoint answers `503`. Any OpenAI-compatible endpoint works
   supplier receipt, and returns the same draft shape. The client downscales before
   sending; the server passes the image to the provider and never stores it. An
   authenticated 4 MB JSON parser is mounted for this path before the global 1 MB one.
+- `POST /v1/ai/order-draft/voice` takes `{ audio, storeId }` where `audio` is a
+  MediaRecorder data URL (webm/mp4/ogg/wav/mp3, capped at ~3.7 MB), transcribes it with
+  `AI_TRANSCRIPTION_MODEL`, then runs the same extraction. The draft includes
+  `transcript` so the trader can check what was heard. The recording is not stored.
 - The extraction contract is `orderExtractionSchema` in
   `src/libs/ai/order-parser.ts`; the model returns raw names and quantities only.
   Name matching is a pure scorer (`scoreNameMatch`, unit and phone helpers), fed by

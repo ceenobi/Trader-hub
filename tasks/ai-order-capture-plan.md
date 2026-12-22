@@ -173,8 +173,8 @@ Alias learning remains Phase 4.
 - [x] Privacy copy: the image is not stored server-side.
 
 ### Phase 3 - voice capture
-- [ ] Record audio; transcription provider; same pipeline.
-- [ ] Language note: Pidgin/English first, then local-language terms via the alias table.
+- [x] Record audio; transcription provider; same pipeline.
+- [x] Language note: Pidgin/English first; local-language terms wait for the Phase 4 alias table.
 
 ### Phase 4 - learning and reuse
 - [ ] `productAliases` from confirmed drafts.

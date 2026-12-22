@@ -1350,6 +1350,8 @@ export type AiOrderDraft = {
   unmatched: string[];
   carryHintKobo?: number;
   note?: string;
+  /** What was heard, for a voice order. */
+  transcript?: string;
 };
 
 export type AiOrderDraftResponse = ApiSuccessResponse<AiOrderDraft>;

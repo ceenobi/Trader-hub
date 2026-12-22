@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ImagePlus,
   Loader2,
+  Mic,
   Package,
   Sparkles,
+  Square,
   TriangleAlert,
   UserRound,
   X,
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { FormSelect } from "@/components/ui/form-select";
-import { useOrderDraft, useOrderPhotoDraft } from "./api";
+import { useOrderDraft, useOrderPhotoDraft, useOrderVoiceDraft } from "./api";
 import type { AiOrderDraft } from "@/types";
 
 /** What the invoice form receives after the trader reviews the draft. */
@@ -69,25 +71,58 @@ export default function OrderDraftSheet({
 }) {
   const textDraft = useOrderDraft();
   const photoDraft = useOrderPhotoDraft();
+  const voiceDraft = useOrderVoiceDraft();
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  // Local message for a photo that never left the device.
-  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [audio, setAudio] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  // Local message for a photo or recording that never left the device.
+  const [inputError, setInputError] = useState<string | null>(null);
   const [result, setResult] = useState<AiOrderDraft | null>(null);
   const [customerChoice, setCustomerChoice] = useState<string>(NONE);
   const [lineChoices, setLineChoices] = useState<Record<number, string>>({});
 
-  const pending = textDraft.isPending || photoDraft.isPending || photoBusy;
-  const error = textDraft.error ?? photoDraft.error;
+  const pending =
+    textDraft.isPending || photoDraft.isPending || voiceDraft.isPending || photoBusy;
+  const error = textDraft.error ?? photoDraft.error ?? voiceDraft.error;
+
+  // Recording timer; the callback runs from the interval, not during render.
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  // Stops an active recording without producing a clip (sheet closed/reset).
+  const discardRecorder = () => {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    recorder.onstop = null;
+    if (recorder.state !== "inactive") recorder.stop();
+    recorder.stream.getTracks().forEach((track) => track.stop());
+    recorderRef.current = null;
+  };
+
+  // Never leave the microphone capturing after the sheet closes.
+  useEffect(() => () => discardRecorder(), []);
 
   const reset = () => {
+    discardRecorder();
     textDraft.reset();
     photoDraft.reset();
+    voiceDraft.reset();
     setResult(null);
     setText("");
     setPhoto(null);
+    setAudio(null);
+    setRecording(false);
+    setSeconds(0);
+    setInputError(null);
     setCustomerChoice(NONE);
     setLineChoices({});
   };
@@ -109,19 +144,20 @@ export default function OrderDraftSheet({
 
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
+    setInputError(null);
     if (!PHOTO_TYPES.includes(file.type)) {
-      setPhotoError("Choose a JPEG, PNG, or WebP photo.");
+      setInputError("Choose a JPEG, PNG, or WebP photo.");
       return;
     }
     if (file.size > MAX_PHOTO_BYTES) {
-      setPhotoError("The photo must be 8 MB or smaller.");
+      setInputError("The photo must be 8 MB or smaller.");
       return;
     }
     setPhotoBusy(true);
     try {
       setPhoto(await downscalePhoto(file));
     } catch (photoError) {
-      setPhotoError(
+      setInputError(
         photoError instanceof Error
           ? photoError.message
           : "Could not read this photo.",
@@ -131,8 +167,57 @@ export default function OrderDraftSheet({
     }
   };
 
+  const startRecording = async () => {
+    setInputError(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setInputError("This browser cannot record audio.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        const reader = new FileReader();
+        reader.onload = () => {
+          setAudio(String(reader.result));
+          setPhoto(null);
+        };
+        reader.onerror = () => setInputError("Could not read the recording.");
+        reader.readAsDataURL(blob);
+        recorderRef.current = null;
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setAudio(null);
+      setSeconds(0);
+      setRecording(true);
+    } catch {
+      setInputError("Microphone access is needed to record an order.");
+    }
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+    setRecording(false);
+  };
+
   const submit = () => {
     if (!storeId || pending) return;
+    if (audio) {
+      voiceDraft.mutate(
+        { audio, storeId },
+        { onSuccess: (response) => showResult(response.body) },
+      );
+      return;
+    }
     if (photo) {
       photoDraft.mutate(
         { photo, storeId },
@@ -190,7 +275,8 @@ export default function OrderDraftSheet({
       }));
   };
 
-  const canSubmit = Boolean(photo) || text.trim().length >= 3;
+  const canSubmit =
+    Boolean(photo || audio) || text.trim().length >= 3;
 
   return (
     <Dialog
@@ -204,12 +290,12 @@ export default function OrderDraftSheet({
         <div className="pr-10">
           <h2 className="flex items-center gap-2 font-heading text-title font-bold text-mainBlack">
             <Sparkles aria-hidden="true" className="size-5 text-lime-ink" />
-            Paste an order
+            Read an order
           </h2>
           <p className="mt-1 text-caption text-softGray">
-            Paste the message the customer sent, or pick a photo of the order.
-            We match it to your products and customers, then fill the form for
-            you to check.
+            Paste the message the customer sent, choose a photo, or record what
+            they asked for. We match it to your products and customers, then
+            fill the form for you to check.
           </p>
         </div>
 
@@ -221,7 +307,7 @@ export default function OrderDraftSheet({
             The order
           </label>
           <Textarea
-            disabled={pending || Boolean(photo)}
+            disabled={pending || Boolean(photo) || Boolean(audio)}
             id="order-draft-text"
             maxLength={MAX_TEXT}
             onChange={(event) => setText(event.target.value)}
@@ -229,7 +315,7 @@ export default function OrderDraftSheet({
             value={text}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-softGray">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 accept={PHOTO_TYPES.join(",")}
                 capture="environment"
@@ -245,13 +331,35 @@ export default function OrderDraftSheet({
               />
               <Button
                 className="h-11 rounded-full px-3 text-micro"
-                disabled={pending || Boolean(photo)}
+                disabled={pending || Boolean(photo) || Boolean(audio)}
                 onClick={() => photoInputRef.current?.click()}
                 type="button"
                 variant="outline"
               >
                 <ImagePlus aria-hidden="true" />
                 Photo
+              </Button>
+              <Button
+                aria-pressed={recording}
+                className="h-11 rounded-full px-3 text-micro"
+                disabled={pending || Boolean(photo)}
+                onClick={() =>
+                  recording ? stopRecording() : void startRecording()
+                }
+                type="button"
+                variant={recording ? "default" : "outline"}
+              >
+                {recording ? (
+                  <>
+                    <Square aria-hidden="true" />
+                    Stop · {seconds}s
+                  </>
+                ) : (
+                  <>
+                    <Mic aria-hidden="true" />
+                    Record
+                  </>
+                )}
               </Button>
               <span>{text.length}/{MAX_TEXT}</span>
             </div>
@@ -303,9 +411,33 @@ export default function OrderDraftSheet({
             </div>
           )}
 
-          {photoError && (
+          {audio && (
+            <div className="flex items-center gap-3 rounded-xl border border-border-soft p-2">
+              <audio
+                aria-label="Your recorded order"
+                className="h-10 min-w-0 flex-1"
+                controls
+                src={audio}
+              />
+              <Button
+                aria-label="Remove the recording"
+                className="size-11 shrink-0 rounded-full"
+                disabled={pending}
+                onClick={() => setAudio(null)}
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+          <p className="text-micro text-softGray">
+            A photo or recording is read once and not stored.
+          </p>
+
+          {inputError && (
             <p className="text-caption text-status-out" role="alert">
-              {photoError}
+              {inputError}
             </p>
           )}
         </div>
@@ -322,6 +454,11 @@ export default function OrderDraftSheet({
 
         {result && (
           <div className="space-y-4">
+            {result.transcript && (
+              <p className="rounded-xl bg-surface-subtle px-3 py-2 text-caption text-softGray">
+                Heard: “{result.transcript}”
+              </p>
+            )}
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-micro font-semibold uppercase tracking-wide text-softGray">
                 <UserRound aria-hidden="true" className="size-4" />

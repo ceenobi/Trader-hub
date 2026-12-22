@@ -15,6 +15,7 @@ import {
   normalizeName,
   phoneTail,
   scoreNameMatch,
+  type OrderExtraction,
 } from "../libs/ai/order-parser.js";
 import {
   getVectorIndex,
@@ -274,6 +275,8 @@ export type OrderDraft = {
   unmatched: string[];
   carryHintKobo?: number;
   note?: string;
+  /** What was heard, for a voice order; shown so the trader can check it. */
+  transcript?: string;
 };
 
 export type OrderDraftResult =
@@ -335,6 +338,7 @@ export const buildOrderDraftService = async ({
   actorRole,
   text,
   photo,
+  audio,
   storeId,
   scope,
   provider = getAiProvider(),
@@ -344,23 +348,25 @@ export const buildOrderDraftService = async ({
   tenantId: string;
   actorId: string;
   actorRole: "owner" | "manager" | "staff";
-  /** Exactly one of text / photo is required. */
+  /** Exactly one of text / photo / audio is required. */
   text?: string;
   photo?: string;
+  audio?: string;
   storeId: string;
   scope: StoreScope;
   provider?: AiProvider | null;
   vectorIndex?: VectorIndex | null;
   now?: Date;
 }): Promise<OrderDraftResult> => {
-  if (!text && !photo) {
+  const provided = [text, photo, audio].filter(Boolean).length;
+  if (provided === 0) {
     return { success: false, status: 400, message: "Add an order to read." };
   }
-  if (text && photo) {
+  if (provided > 1) {
     return {
       success: false,
       status: 400,
-      message: "Send either a message or a photo, not both.",
+      message: "Send one of a message, a photo or a recording.",
     };
   }
   if (!isStoreInScope(scope, storeId)) {
@@ -403,9 +409,16 @@ export const buildOrderDraftService = async ({
 
   let draft: OrderDraft;
   try {
-    const extraction = photo
-      ? await provider.extractOrderFromImage(photo)
-      : await provider.extractOrder(text as string);
+    let extraction: OrderExtraction;
+    let transcript: string | undefined;
+    if (audio) {
+      transcript = await provider.transcribe(audio);
+      extraction = await provider.extractOrder(transcript);
+    } else if (photo) {
+      extraction = await provider.extractOrderFromImage(photo);
+    } else {
+      extraction = await provider.extractOrder(text as string);
+    }
     const customer = await resolveCustomer(
       tenantId,
       extraction.customer,
@@ -436,6 +449,7 @@ export const buildOrderDraftService = async ({
         carryHintKobo: extraction.carryHintKobo,
       }),
       ...(extraction.note && { note: extraction.note }),
+      ...(transcript && { transcript }),
     };
   } catch (error) {
     await releaseDraftSlot(tenantObjectId, month);
@@ -471,6 +485,7 @@ export const buildOrderDraftService = async ({
       unmatched: draft.unmatched.length,
       customerMatched: draft.customer.match ? 1 : 0,
       provider: provider.name,
+      input: audio ? "voice" : photo ? "photo" : "text",
     },
   });
 

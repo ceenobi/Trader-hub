@@ -17,6 +17,8 @@ export type AiProvider = {
   extractOrder(text: string): Promise<OrderExtraction>;
   /** Reads a photo of an order (notebook, chat screenshot, receipt). */
   extractOrderFromImage(photoDataUrl: string): Promise<OrderExtraction>;
+  /** Speech to text for a recorded order note. */
+  transcribe(audioDataUrl: string): Promise<string>;
   /** Dense vectors for the catalogue index (used from Phase 1). */
   embed(texts: string[]): Promise<number[][]>;
 };
@@ -37,18 +39,45 @@ export const isAiConfigured = (): boolean =>
 
 type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+const AUDIO_FILE_EXTENSIONS: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/mp4": "m4a",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mpeg": "mp3",
+};
+
+/** Decodes a data URL into the file part the transcription endpoint expects. */
+const audioFileFromDataUrl = (
+  value: string,
+): { blob: Blob; filename: string } => {
+  const match = /^data:(audio\/[a-z0-9.+-]+);base64,(.+)$/i.exec(value);
+  const extension = match ? AUDIO_FILE_EXTENSIONS[match[1].toLowerCase()] : undefined;
+  if (!match || !extension) {
+    throw new AiProviderError("Unsupported audio format", 400);
+  }
+  const bytes = Buffer.from(match[2], "base64");
+  return {
+    blob: new Blob([bytes], { type: match[1] }),
+    filename: `order.${extension}`,
+  };
+};
+
 export const createOpenAiCompatibleProvider = ({
   fetchImpl = fetch,
   apiKey = env.AI_API_KEY,
   baseUrl = env.AI_BASE_URL || "https://api.openai.com/v1",
   model = env.AI_MODEL,
   embeddingModel = env.AI_EMBEDDING_MODEL,
+  transcriptionModel = env.AI_TRANSCRIPTION_MODEL,
 }: {
   fetchImpl?: FetchLike;
   apiKey?: string;
   baseUrl?: string;
   model?: string;
   embeddingModel?: string;
+  transcriptionModel?: string;
 } = {}): AiProvider => {
   const root = baseUrl.replace(/\/$/, "");
 
@@ -134,6 +163,37 @@ export const createOpenAiCompatibleProvider = ({
           ],
         }),
       );
+    },
+
+    async transcribe(audioDataUrl: string): Promise<string> {
+      if (!apiKey) throw new AiProviderError("AI is not configured", 503);
+      if (!transcriptionModel) {
+        throw new AiProviderError("No transcription model is configured", 503);
+      }
+      const { blob, filename } = audioFileFromDataUrl(audioDataUrl);
+      const form = new FormData();
+      form.append("file", blob, filename);
+      form.append("model", transcriptionModel);
+
+      const response = await fetchImpl(`${root}/audio/transcriptions`, {
+        method: "POST",
+        // No Content-Type: the runtime adds the multipart boundary.
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body: form,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new AiProviderError(
+          `AI provider answered ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+          response.status,
+        );
+      }
+      const payload = (await response.json()) as { text?: string };
+      const transcript = payload.text?.trim();
+      if (!transcript) {
+        throw new AiProviderError("AI provider returned no transcript");
+      }
+      return transcript;
     },
 
     async embed(texts: string[]): Promise<number[][]> {

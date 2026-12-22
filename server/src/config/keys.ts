@@ -47,6 +47,7 @@ const ENV_VARS: EnvSpec[] = [
   { key: "AI_BASE_URL", required: false },
   { key: "AI_MODEL", required: false },
   { key: "AI_EMBEDDING_MODEL", required: false },
+  { key: "AI_TRANSCRIPTION_MODEL", required: false },
   { key: "UPSTASH_VECTOR_REST_URL", required: false },
   { key: "UPSTASH_VECTOR_REST_TOKEN", required: false },
 ];

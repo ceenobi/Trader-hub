@@ -546,7 +546,7 @@ export default function NewInvoice() {
                   variant="outline"
                 >
                   <Sparkles aria-hidden="true" />
-                  Paste order
+                  Read order
                 </Button>
                 <Button
                   className="h-11 rounded-full px-3 text-micro"

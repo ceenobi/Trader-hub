@@ -24,6 +24,15 @@ export const requestOrderPhotoDraft = (input: {
 export const useOrderPhotoDraft = () =>
   useMutation({ mutationFn: requestOrderPhotoDraft });
 
+/** Same draft, from a recorded note (transcribed server-side, not stored). */
+export const requestOrderVoiceDraft = (input: {
+  audio: string;
+  storeId: string;
+}) => api.post<AiOrderDraftResponse["body"]>("/ai/order-draft/voice", input);
+
+export const useOrderVoiceDraft = () =>
+  useMutation({ mutationFn: requestOrderVoiceDraft });
+
 export const setAiOrderCapture = (input: SetAiOrderCaptureRequest) =>
   api.patch<SetAiOrderCaptureResponse["body"]>("/tenant/ai", input);
 

@@ -193,6 +193,7 @@ test("order capture resolves fixture lines against a seeded catalogue", async (t
         customer: { rawName: "Mama Ngozi" },
         items: [{ rawName: "indomie", quantity: 3, unit: "carton" }],
       }),
+      transcribe: async () => "3 carton indomie for Mama Ngozi",
       embed: async () => [],
     };
     const now = new Date("2026-12-22T10:00:00Z");
@@ -231,6 +232,18 @@ test("order capture resolves fixture lines against a seeded catalogue", async (t
     });
     assert.ok(fromPhoto.success);
     assert.equal(fromPhoto.draft.items[0].match?.name, "Indomie Instant Noodles");
+
+    // The voice path transcribes first and returns what was heard.
+    const fromVoice = await buildOrderDraftService({
+      ...base,
+      text: undefined,
+      audio: "data:audio/webm;base64,AAAA",
+    });
+    assert.ok(fromVoice.success);
+    assert.equal(
+      fromVoice.draft.transcript,
+      "3 carton indomie for Mama Ngozi",
+    );
 
     // Exactly one input, never both.
     const both = await buildOrderDraftService({

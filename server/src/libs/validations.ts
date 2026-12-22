@@ -1160,6 +1160,34 @@ export const orderPhotoDraftSchema = z.strictObject({
     .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid location" }),
 });
 
+/**
+ * A recorded order note (MediaRecorder output). Also read once and never
+ * stored; the cap keeps a long recording from becoming a large request.
+ */
+const orderAudioDataUrlSchema = z
+  .string()
+  .max(5_000_000, { message: "Keep the recording under about 3 minutes." })
+  .refine(
+    (value) =>
+      [
+        "data:audio/webm;base64,",
+        "data:audio/mp4;base64,",
+        "data:audio/ogg;base64,",
+        "data:audio/wav;base64,",
+        "data:audio/x-wav;base64,",
+        "data:audio/mpeg;base64,",
+      ].some((prefix) => value.startsWith(prefix)) &&
+      /^[A-Za-z\d+/]+={0,2}$/.test(value.slice(value.indexOf(",") + 1)),
+    { message: "Record the order again (unsupported audio)." },
+  );
+
+export const orderVoiceDraftSchema = z.strictObject({
+  audio: orderAudioDataUrlSchema,
+  storeId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid location" }),
+});
+
 export const UploadSchema = z.strictObject({
   draftId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, {
     message: "Invalid upload session.",

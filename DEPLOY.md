@@ -64,6 +64,7 @@ AI_API_KEY=...                  # optional; order capture is hidden without it
 AI_MODEL=...
 AI_BASE_URL=https://api.openai.com/v1
 AI_EMBEDDING_MODEL=...          # optional; only if the app embeds text itself
+AI_TRANSCRIPTION_MODEL=...      # optional; voice order capture uses it
 UPSTASH_VECTOR_REST_URL=...     # optional; fuzzy matching falls back to MongoDB
 UPSTASH_VECTOR_REST_TOKEN=...
 POSTHOG_KEY=...                 # optional
