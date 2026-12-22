@@ -810,9 +810,17 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
   `5xx` failures stay pending; other `4xx` answers (stock shortfall, credit limit, validation,
   lapsed subscription) mark the invoice "Needs attention" with the server message and the
   invoices page shows it under "Saved on this phone" with a resolve dialog to adjust quantities,
-  retry, or discard. Device data (IndexedDB catalogue/outbox, the active-user marker, and
+  retry, or discard; discarding asks for confirmation. The outbox and cached catalogue are read
+  from device storage even while offline, and saving an invoice marks the outbox stale so the
+  list shows it immediately. Cash/manual payments are queued in
+  `ownashop.pending-payments.v1`; a payment the server rejects (for example on a voided bill)
+  stays on the invoice page with the server's reason and explicit Try again / Discard actions
+  (discard asks first), while network, auth and transient server failures leave it pending for
+  automatic retry. Device data (IndexedDB catalogue/outbox, the active-user marker, and
   `ownashop.pending-payments.v1`) is cleared on logout, account deletion, and when another user
-  signs in on the same device. Card payments and online checkout remain online-only.
+  signs in on the same device. Card payments and online checkout remain online-only. Playwright
+  smoke tests cover offline invoice capture and sync, resolving a stock conflict, and the discard
+  confirmation.
 
 ### Public invoice page
 `GET /pay/:token` (no session) serves a small server-rendered HTML bill: business logo and

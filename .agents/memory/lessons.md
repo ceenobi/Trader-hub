@@ -3,6 +3,11 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Local device queries need networkMode "always" (2026-12-21)
+
+- **TanStack Query pauses queries while `navigator.onLine` is false by default.** A query that reads IndexedDB/localStorage (cached catalogue, offline outbox) never ran offline, so saved invoices did not appear even though storage held them; `staleTime: 0` and invalidation alone do not fix it. Set `networkMode: "always"` on local-only queries.
+- **In dev Playwright tests, warm lazy route chunks before going offline.** Vite dev serves route modules on demand and has no service worker; navigating to the invoices list before opening the new-invoice form keeps its route loaded so offline save can navigate back.
+
 ## Verify an architecture claim in the code before rebuilding (2026-12-16)
 
 - **Read the implementation behind a reported weakness before scoping a fix; if it is already handled, prove it with a test and correct the report.** A backend review called SSE notifications single-instance, but `notification-stream.ts` already fanned out through a MongoDB change stream, which is multi-instance safe; only an unused helper was local. Rebuilding it would have added a Redis pub/sub that was not needed. The fix became removing the dead helper and adding a cross-connection integration test.

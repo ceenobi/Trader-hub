@@ -1,3 +1,27 @@
+# Offline capture polish + e2e (2026-12-21)
+
+Scope: close the offline UX gaps found in review (stuck failed payments, instant discard) and add
+Playwright coverage for offline invoice capture including a stock-conflict resolve flow.
+
+- [x] Local-only queries (`offline-catalogue`, `offline-outbox`) set TanStack Query
+      `networkMode: "always"` so cached catalogue and saved invoices load while offline; queueing
+      an invoice invalidates the outbox and outbox reads are always fresh on mount.
+- [x] Invoice detail saved-payment list shows amount, method, saved time, server `lastError`,
+      and Try again (requests offline sync) + Discard with a confirmation modal; 4xx payment
+      failures are marked failed, while network/401/408/429/5xx stop the run and stay pending.
+      Successful replays also invalidate customer queries.
+- [x] Pending saved invoices require confirmation before discard (`Keep invoice` returns to the
+      edit dialog); the save-offline flow marks outbox stale and new invoice shows the offline
+      banner regardless of cached-catalogue state.
+- [x] `seed-e2e.ts` tops product stock back up to 50 so repeat smoke runs and the stock-conflict
+      conflict scenario have stock; Playwright smoke adds offline invoice save/sync, stock
+      conflict resolve with adjusted quantity and retry, and discard confirmation specs.
+- [x] Docs/memory: `Guide.md`, Help FAQ, `tasks/beta-readiness.md`, decisions/lessons.
+- [x] Verification: client `npm test` (89/89, 19 files), `npm run lint` (0 errors, 2 pre-existing
+      warnings), `npm run build`; server `npx tsc --noEmit -p src/tsconfig.json`; Playwright smoke
+      against local API + seeded data (10/10 pass, ~2.4m) after restarting stale dev servers.
+- [ ] PR, CI green, squash merge.
+
 # Test coverage completion (2026-12-16)
 
 ## Goal

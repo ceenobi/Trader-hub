@@ -164,6 +164,16 @@ const run = async () => {
     ).body._id;
   const customerName = customers[0]?.name ?? "E2E Customer";
 
+  // Top up stock so repeat smoke runs keep enough units to create invoices
+  // and to resolve an offline stock conflict down to one unit.
+  await request(`/v1/products/${productId}`, {
+    method: "PATCH",
+    cookie,
+    body: {
+      stockByLocation: [{ storeId, quantity: 50 }],
+    },
+  });
+
   const invoice = await request("/v1/invoices", {
     method: "POST",
     cookie,

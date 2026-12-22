@@ -54,6 +54,8 @@ const useCachedCatalogue = (userId: string | undefined) =>
     },
     enabled: Boolean(userId),
     staleTime: Infinity,
+    // Reads device storage, not the network: it must run while offline.
+    networkMode: "always",
   });
 
 const catalogueRecord = (
@@ -172,14 +174,24 @@ export const useQueueInvoice = (): ((
 ) => Promise<boolean>) => {
   const { data: session } = useQuery(getSessionQuery());
   const userId = session?._id;
+  const queryClient = useQueryClient();
 
   return useCallback(
     async (input) => {
       if (!userId) return false;
       await ensureOfflineUser(userId);
-      return queueInvoice({ ...input, userId });
+      const queued = await queueInvoice({ ...input, userId });
+      if (queued) {
+        // The invoices page may already be cached and unmounted while the
+        // trader is on the form; mark its outbox stale so navigating back
+        // shows the saved invoice straight away.
+        void queryClient.invalidateQueries({
+          queryKey: ["offline-outbox", userId],
+        });
+      }
+      return queued;
     },
-    [userId],
+    [userId, queryClient],
   );
 };
 
@@ -196,6 +208,11 @@ export const usePendingInvoices = (): QueuedInvoice[] => {
       return listQueuedInvoices(userId);
     },
     enabled: Boolean(userId),
+    // Device storage can change while this list is unmounted (for example
+    // saving an invoice from the form); always read the current device queue,
+    // even with no connection.
+    staleTime: 0,
+    networkMode: "always",
   });
 
   useEffect(() => {

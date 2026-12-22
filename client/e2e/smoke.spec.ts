@@ -52,6 +52,51 @@ const storedConsent = (page: Page) =>
     return raw ? (JSON.parse(raw) as { analytics?: boolean }) : null;
   }, CONSENT_KEY);
 
+/** Waits until the customer, location and product options are loaded. */
+const waitForInvoiceOptions = async (page: Page, data: Seed) => {
+  const fields: Array<[string, string]> = [
+    ["Customer", data.customerName],
+    ["Stock leaves from", data.storeLocation],
+    ["Product", data.productName],
+  ];
+  for (const [label, option] of fields) {
+    await page.getByRole("combobox", { name: label }).click();
+    await expect(
+      page.getByRole("option", { name: option }).first(),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("option", { name: option }).first(),
+    ).toBeHidden();
+  }
+};
+
+const fillInvoiceForm = async (page: Page, data: Seed, quantity = "1") => {
+  await page.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByRole("option", { name: data.customerName }).click();
+  await page
+    .getByRole("combobox", { name: "Stock leaves from" })
+    .click();
+  await page.getByRole("option", { name: data.storeLocation }).click();
+  await page.getByRole("combobox", { name: "Product" }).click();
+  await page.getByRole("option", { name: data.productName }).click();
+  if (quantity !== "1") {
+    await page.getByLabel("Quantity").fill(quantity);
+  }
+};
+
+/**
+ * Opens the invoice form from the invoices page, like a trader would. This
+ * keeps the lazy invoices-list route loaded in the SPA before a spec goes
+ * offline, so saving a captured invoice can navigate back offline.
+ */
+const openNewInvoiceFromList = async (page: Page) => {
+  await page.goto("/dashboard/invoices");
+  await dismissConsent(page);
+  await page.getByRole("link", { name: "New invoice" }).first().click();
+  await expect(page).toHaveURL(/\/dashboard\/invoices\/new$/);
+};
+
 /** Tabs forward until the locator owns focus, like a keyboard-only user. */
 const tabUntilFocused = async (
   page: Page,
@@ -165,17 +210,150 @@ test.describe("sign in", () => {
 
     await signIn(page, data.email, data.password);
     await page.goto("/dashboard/invoices/new");
-
-    await page.getByRole("combobox", { name: "Customer" }).click();
-    await page.getByRole("option", { name: data.customerName }).click();
-    await page.getByRole("combobox", { name: "Stock leaves from" }).click();
-    await page.getByRole("option", { name: data.storeLocation }).click();
-    await page.getByRole("combobox", { name: "Product" }).click();
-    await page.getByRole("option", { name: data.productName }).click();
+    await dismissConsent(page);
+    await fillInvoiceForm(page, data);
 
     await page.getByRole("button", { name: "Create invoice" }).click();
     await expect(page).toHaveURL(/\/dashboard\/invoices\/[a-f0-9]{24}/);
     await expect(page.getByText(data.customerName).first()).toBeVisible();
+  });
+
+  test("an offline invoice is saved on the phone and sent when back online", async ({
+    page,
+    context,
+  }) => {
+    test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
+    const data = seed as Seed;
+
+    await signIn(page, data.email, data.password);
+    await openNewInvoiceFromList(page);
+    await waitForInvoiceOptions(page, data);
+
+    await context.setOffline(true);
+    await expect(page.getByText("You're offline")).toBeVisible();
+    await fillInvoiceForm(page, data);
+    await page
+      .getByRole("button", { name: "Save invoice on this phone" })
+      .click();
+
+    await expect(page).toHaveURL(/\/dashboard\/invoices$/);
+    await expect(
+      page.getByRole("heading", { name: /Saved on this phone/ }),
+    ).toBeVisible();
+
+    const sent = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/v1/invoices") &&
+        response.request().method() === "POST" &&
+        response.ok(),
+    );
+    await context.setOffline(false);
+    await sent;
+    await expect(
+      page.getByRole("heading", { name: /Saved on this phone/ }),
+    ).toBeHidden();
+  });
+
+  test("a stock-conflicted offline invoice is resolved and retried", async ({
+    page,
+    context,
+  }) => {
+    test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
+    const data = seed as Seed;
+
+    await signIn(page, data.email, data.password);
+    await openNewInvoiceFromList(page);
+    await waitForInvoiceOptions(page, data);
+
+    await context.setOffline(true);
+    await expect(page.getByText("You're offline")).toBeVisible();
+    await fillInvoiceForm(page, data, "500");
+    await expect(
+      page.getByText("Stock may be short at this location"),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Save invoice on this phone" })
+      .click();
+
+    await expect(page).toHaveURL(/\/dashboard\/invoices$/);
+    await expect(
+      page.getByRole("heading", { name: /Saved on this phone/ }),
+    ).toBeVisible();
+
+    const rejected = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/v1/invoices") &&
+        response.request().method() === "POST" &&
+        response.status() === 400,
+    );
+    await context.setOffline(false);
+    await rejected;
+
+    await expect(page.getByText("Needs attention")).toBeVisible();
+    await expect(
+      page
+        .getByText(/Only \d+ unit\(s\) of .* are available at this location\./)
+        .first(),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Resolve" }).click();
+    await expect(
+      page.getByText("Saved invoice needs attention", { exact: true }),
+    ).toBeVisible();
+    await page.getByLabel(`Quantity for ${data.productName}`).fill("1");
+
+    const retried = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/v1/invoices") &&
+        response.request().method() === "POST" &&
+        response.ok(),
+    );
+    await page.getByRole("button", { name: "Save & retry" }).click();
+    await retried;
+    await expect(
+      page.getByRole("heading", { name: /Saved on this phone/ }),
+    ).toBeHidden();
+  });
+
+  test("discarding a saved offline invoice asks first", async ({
+    page,
+    context,
+  }) => {
+    test.skip(!seed, "Run server/src/scripts/seed-e2e.ts first.");
+    const data = seed as Seed;
+
+    await signIn(page, data.email, data.password);
+    await openNewInvoiceFromList(page);
+    await waitForInvoiceOptions(page, data);
+
+    await context.setOffline(true);
+    await fillInvoiceForm(page, data);
+    await page
+      .getByRole("button", { name: "Save invoice on this phone" })
+      .click();
+
+    await expect(page).toHaveURL(/\/dashboard\/invoices$/);
+    await expect(
+      page.getByRole("heading", { name: /Saved on this phone/ }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByText("Saved invoice", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Discard invoice" }).click();
+    await expect(
+      page.getByText("Discard saved invoice?", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep invoice" }).click();
+    await expect(page.getByText("Saved invoice", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Discard invoice" }).click();
+    await expect(
+      page.getByText("Discard saved invoice?", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Discard invoice" }).click();
+    await expect(
+      page.getByRole("heading", { name: /Saved on this phone/ }),
+    ).toBeHidden();
   });
 
   test("an offline payment is saved on the phone and replayed once", async ({

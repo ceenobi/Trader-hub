@@ -350,17 +350,19 @@ export default function NewInvoice() {
             </Alert>
           )}
 
-          {!isOnline && catalogue.isUsingCached && (
+          {!isOnline && (
             <Alert className="border-border-soft bg-surface-subtle">
               <WifiOff />
               <AlertTitle>You&apos;re offline</AlertTitle>
               <AlertDescription>
-                Showing the customers, products and locations saved on this
-                phone
-                {catalogue.cachedAt
-                  ? ` (last updated ${formatDateTime(catalogue.cachedAt)})`
-                  : ""}
-                . This invoice is saved here and sent when you&apos;re back
+                {catalogue.isUsingCached
+                  ? `Showing the customers, products and locations saved on this phone${
+                      catalogue.cachedAt
+                        ? ` (last updated ${formatDateTime(catalogue.cachedAt)})`
+                        : ""
+                    }. `
+                  : "The connection dropped. "}
+                This invoice is saved here and sent when you&apos;re back
                 online; stock and credit are checked again then.
               </AlertDescription>
             </Alert>
