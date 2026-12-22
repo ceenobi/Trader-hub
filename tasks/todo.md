@@ -1,3 +1,26 @@
+# Global search palette (entities + pages) — 2026-12-22
+
+Goal: one search box in the navbar (⌘K / Ctrl K on desktop, icon on mobile)
+that finds customers by name/phone, products by name, invoices by number, and
+jumps to any page. Reuses the existing scoped list endpoints, so location
+access rules apply automatically.
+
+- [x] `lib/global-search.ts`: pure helpers (nav pages from `sideBarLinks` with
+      the staff reports rule, page filtering, grouped results, keyboard-order
+      flattening).
+- [x] `components/ui/global-search.tsx`: dialog palette, debounced queries
+      (min 2 chars, previous results kept while loading), ⌘K shortcut,
+      arrow/enter keyboard nav, grouped rows with icons, loading/empty/error
+      states, mobile icon trigger.
+- [x] Mount it in `components/ui/navbar.tsx`.
+- [x] Unit tests for the helpers; client lint, test, build.
+
+
+## Review
+- Verified in the running app: Ctrl+K opens, arrows move the highlight, Enter and click open the result, Esc closes, empty state reads well, mobile icon opens the same palette.
+- Results are kept on screen while the next search loads (`keepPreviousData`), important on slow connections.
+- Client: lint 0 errors, build passes, 102/102 tests (11 new).
+
 # Email template facelift (Ink & Lime) — 2026-12-22
 
 Goal: transactional email matches the app's Ink & Lime theme instead of the

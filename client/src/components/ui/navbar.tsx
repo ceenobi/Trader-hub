@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import GlobalSearch from "@/components/ui/global-search";
 import RoleBadge from "@/components/ui/role-badge";
 import NotificationsDialog from "@/features/notifications/notifications-dialog";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,7 @@ export default function Navbar({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <GlobalSearch tenantRole={session?.tenantRole} />
           <Button
             aria-label={
               theme === "dark"
