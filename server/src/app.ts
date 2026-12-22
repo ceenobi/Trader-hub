@@ -178,13 +178,21 @@ app.use("/v1/upload", verifySession, requireVerifiedEmail, requireTenant);
 app.use("/v1/upload", express.json({ limit: "40mb" }));
 
 // An order photo is a single downscaled data URL (capped at 3 MB of text by
-// validation). Same rule: authenticate before parsing the larger body.
+// validation); a voice note can be larger. Same rule: authenticate before
+// parsing the larger body.
 app.use(
   "/v1/ai/order-draft/photo",
   verifySession,
   requireVerifiedEmail,
   requireTenant,
   express.json({ limit: "4mb" }),
+);
+app.use(
+  "/v1/ai/order-draft/voice",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  express.json({ limit: "6mb" }),
 );
 
 app.use(

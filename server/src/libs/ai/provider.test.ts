@@ -125,6 +125,50 @@ test("extractOrderFromImage sends the photo as an image part", async () => {
   });
 });
 
+test("transcribe posts the recording as multipart", async () => {
+  const { fetchImpl, calls } = fakeFetch(() =>
+    jsonResponse({ text: "  3 carton indomie  " }),
+  );
+  const provider = createOpenAiCompatibleProvider({
+    fetchImpl,
+    apiKey: "test-key",
+    baseUrl: "https://ai.example/v1",
+    model: "small-model",
+    transcriptionModel: "whisper-small",
+  });
+
+  const transcript = await provider.transcribe("data:audio/webm;base64,AAAA");
+  assert.equal(transcript, "3 carton indomie");
+
+  assert.equal(calls[0].url, "https://ai.example/v1/audio/transcriptions");
+  const form = calls[0].init?.body;
+  assert.ok(form instanceof FormData);
+  assert.equal(form.get("model"), "whisper-small");
+  const file = form.get("file");
+  assert.ok(file instanceof Blob);
+  assert.equal(file.type, "audio/webm");
+  // The runtime must set the multipart boundary; a manual header breaks it.
+  assert.equal(
+    (calls[0].init?.headers as Record<string, string>)["Content-Type"],
+    undefined,
+  );
+});
+
+test("transcribe needs a transcription model", async () => {
+  const { fetchImpl, calls } = fakeFetch(() => jsonResponse({ text: "x" }));
+  const provider = createOpenAiCompatibleProvider({
+    fetchImpl,
+    apiKey: "test-key",
+    model: "small-model",
+  });
+  await assert.rejects(
+    () => provider.transcribe("data:audio/webm;base64,AAAA"),
+    (error: unknown) =>
+      error instanceof AiProviderError && error.status === 503,
+  );
+  assert.equal(calls.length, 0);
+});
+
 test("a provider error keeps the status", async () => {
   const { fetchImpl } = fakeFetch(
     () => new Response("rate limited", { status: 429 }),

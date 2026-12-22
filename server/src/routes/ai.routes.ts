@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { createOrderDraftController } from "../controllers/ai-order.controller.js";
-import { orderDraftSchema, orderPhotoDraftSchema } from "../libs/validations.js";
+import {
+  orderDraftSchema,
+  orderPhotoDraftSchema,
+  orderVoiceDraftSchema,
+} from "../libs/validations.js";
 import {
   requireActiveSubscription,
   requireTenant,
@@ -34,6 +38,15 @@ router.post(
   "/order-draft/photo",
   customRateLimiter(10),
   validateFormData(orderPhotoDraftSchema),
+  createOrderDraftController,
+);
+
+// A recording arrives as a data URL; app.ts mounts an authenticated, larger
+// JSON parser for this path before the global 1 MB one.
+router.post(
+  "/order-draft/voice",
+  customRateLimiter(10),
+  validateFormData(orderVoiceDraftSchema),
   createOrderDraftController,
 );
 

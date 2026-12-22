@@ -24,6 +24,7 @@ export const createOrderDraftController = tryCatchFn(
       actorRole: tenant.role,
       text: req.body.text,
       photo: req.body.photo,
+      audio: req.body.audio,
       storeId: req.body.storeId,
       scope: tenant.storeIds,
     });
