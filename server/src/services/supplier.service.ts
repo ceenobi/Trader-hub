@@ -8,6 +8,10 @@ import purchaseOrderModel from "../models/purchase-order.model.js";
 import supplierModel, { type ISupplier } from "../models/supplier.model.js";
 import { OPEN_PURCHASE_ORDER_STATUSES } from "../types/purchase-order.js";
 import { recordAudit } from "./audit.service.js";
+import {
+  scopeStoreFilter,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type CreateSupplierInput = z.infer<typeof createSupplierSchema>;
 type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>;
@@ -59,6 +63,7 @@ export const listSuppliersService = async (
     page: number;
     limit: number;
   },
+  scope: StoreScope = null,
 ) => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const filter: Record<string, unknown> = { tenantId: tenantObjectId };
@@ -93,6 +98,7 @@ export const listSuppliersService = async (
                 tenantId: tenantObjectId,
                 supplierId: { $in: ids },
                 status: { $in: OPEN_PURCHASE_ORDER_STATUSES },
+                ...scopeStoreFilter(scope),
               },
             },
             { $group: { _id: "$supplierId", count: { $sum: 1 } } },
@@ -105,7 +111,13 @@ export const listSuppliersService = async (
           _id: Types.ObjectId;
           lastOrderAt: Date;
         }>([
-          { $match: { tenantId: tenantObjectId, supplierId: { $in: ids } } },
+          {
+            $match: {
+              tenantId: tenantObjectId,
+              supplierId: { $in: ids },
+              ...scopeStoreFilter(scope),
+            },
+          },
           { $group: { _id: "$supplierId", lastOrderAt: { $max: "$createdAt" } } },
         ])
       : [];
@@ -139,6 +151,7 @@ export const listSuppliersService = async (
 export const getSupplierService = async (
   tenantId: string,
   supplierId: string,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -164,9 +177,14 @@ export const getSupplierService = async (
       tenantId: tenantObjectId,
       supplierId: supplier._id,
       status: { $in: OPEN_PURCHASE_ORDER_STATUSES },
+      ...scopeStoreFilter(scope),
     }),
     purchaseOrderModel
-      .find({ tenantId: tenantObjectId, supplierId: supplier._id })
+      .find({
+        tenantId: tenantObjectId,
+        supplierId: supplier._id,
+        ...scopeStoreFilter(scope),
+      })
       .sort({ createdAt: -1 })
       .limit(10)
       .select("reference status subtotalKobo createdAt expectedAt")

@@ -12,6 +12,14 @@ import type { UserRole } from "../types/auth.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
 import { recordAudit } from "./audit.service.js";
+import {
+  isStoreInScope,
+  storeAccessDenied,
+  storeIdStrings,
+  storeNamesFor,
+  validateStoreSelection,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -22,6 +30,8 @@ type CreateInviteResult =
         _id: string;
         email: string;
         role: InvitableTenantRole;
+        storeIds: string[];
+        storeNames: string[];
         expiresAt: Date;
         resent: boolean;
       };
@@ -35,6 +45,8 @@ type ListInvitesResult =
         _id: string;
         email: string;
         role: InvitableTenantRole;
+        storeIds: string[];
+        storeNames: string[];
         invitedByName: string;
         expiresAt: Date;
         createdAt?: Date;
@@ -52,6 +64,7 @@ type GetInviteResult =
         role: InvitableTenantRole;
         tenantName: string;
         inviterName: string;
+        storeNames: string[];
         expiresAt: Date;
         accountExists: boolean;
       };
@@ -110,14 +123,18 @@ export const createTenantInviteService = async ({
   tenantId,
   invitedById,
   actorRole,
+  actorScope,
   email,
   role,
+  storeIds,
 }: {
   tenantId: string;
   invitedById: string;
   actorRole: TenantRole;
+  actorScope: StoreScope;
   email: string;
   role: InvitableTenantRole;
+  storeIds: string[];
 }): Promise<CreateInviteResult> => {
   if (actorRole !== "owner" && actorRole !== "manager") {
     return {
@@ -144,6 +161,17 @@ export const createTenantInviteService = async ({
 
   if (!tenant || !inviter) {
     return { success: false, status: 404, message: "Business not found." };
+  }
+
+  const selection = await validateStoreSelection(tenantId, storeIds);
+  if (!selection.success) return selection;
+
+  // A scoped manager may only grant locations they can access themselves.
+  if (
+    actorRole === "manager" &&
+    selection.storeIds.some((id) => !isStoreInScope(actorScope, id))
+  ) {
+    return storeAccessDenied();
   }
 
   if (existingUser) {
@@ -187,11 +215,13 @@ export const createTenantInviteService = async ({
   const tokenHash = hashToken(token);
   const expiresAt = pendingInviteExpiry();
   const resent = Boolean(invite);
+  const storeObjectIds = selection.storeIds.map((id) => new Types.ObjectId(id));
 
   if (invite) {
     invite.role = role;
     invite.inviterId = new Types.ObjectId(invitedById);
     invite.expiresAt = expiresAt;
+    invite.storeIds = storeObjectIds;
     invite.set("tokenHash", tokenHash);
     await invite.save();
   } else {
@@ -203,6 +233,7 @@ export const createTenantInviteService = async ({
       status: "pending",
       expiresAt,
       tokenHash,
+      storeIds: storeObjectIds,
     });
   }
 
@@ -212,10 +243,17 @@ export const createTenantInviteService = async ({
     inviterName: inviter.name,
     tenantName: tenant.name,
     role,
+    storeNames: selection.storeNames,
   });
 
   logger.info(
-    { tenantId, inviteId: invite._id, role, resent },
+    {
+      tenantId,
+      inviteId: invite._id,
+      role,
+      storeIds: selection.storeIds,
+      resent,
+    },
     "Tenant invitation sent",
   );
 
@@ -227,7 +265,11 @@ export const createTenantInviteService = async ({
     targetType: "invitation",
     targetId: invite._id.toString(),
     summary: `${resent ? "Re-sent" : "Sent"} an invitation to ${normalizedEmail} as ${role}`,
-    metadata: { role, resent },
+    metadata: {
+      role,
+      resent,
+      storeIds: selection.storeIds.join(","),
+    },
   });
 
   return {
@@ -236,6 +278,8 @@ export const createTenantInviteService = async ({
       _id: invite._id.toString(),
       email: invite.email,
       role: invite.role,
+      storeIds: selection.storeIds,
+      storeNames: selection.storeNames,
       expiresAt: invite.expiresAt,
       resent,
     },
@@ -244,6 +288,8 @@ export const createTenantInviteService = async ({
 
 export const listTenantInvitesService = async (
   tenantId: string,
+  actorRole: TenantRole,
+  actorScope: StoreScope,
 ): Promise<ListInvitesResult> => {
   const now = new Date();
 
@@ -252,10 +298,23 @@ export const listTenantInvitesService = async (
     { $set: { status: "canceled" } },
   );
 
-  const invites = await invitationModel
+  const allInvites = await invitationModel
     .find({ organizationId: tenantId, status: "pending" })
     .sort({ createdAt: -1 })
     .lean();
+
+  // Scoped managers only see invitations whose locations are inside their
+  // own scope; legacy invitations without stores stay owner-visible only.
+  const invites =
+    actorRole === "owner" || actorScope === null
+      ? allInvites
+      : allInvites.filter((invite) => {
+          const assigned = storeIdStrings(invite.storeIds);
+          return (
+            assigned.length > 0 &&
+            assigned.every((id) => isStoreInScope(actorScope, id))
+          );
+        });
 
   const inviterIds = [...new Set(invites.map((invite) => invite.inviterId))];
   const inviters = await authUserModel
@@ -266,39 +325,54 @@ export const listTenantInvitesService = async (
     inviters.map((inviter) => [inviter._id.toString(), inviter.name]),
   );
 
+  const allStoreIds = [
+    ...new Set(
+      invites.flatMap((invite) => storeIdStrings(invite.storeIds)),
+    ),
+  ];
+  const storeNames = await storeNamesFor(tenantId, allStoreIds);
+
   return {
     success: true,
-    invites: invites.map((invite) => ({
-      _id: invite._id.toString(),
-      email: invite.email,
-      role: invite.role,
-      invitedByName: inviterNames.get(invite.inviterId.toString()) ?? "A team member",
-      expiresAt: invite.expiresAt,
-      createdAt: invite.createdAt,
-    })),
+    invites: invites.map((invite) => {
+      const assigned = storeIdStrings(invite.storeIds);
+      return {
+        _id: invite._id.toString(),
+        email: invite.email,
+        role: invite.role,
+        storeIds: assigned,
+        storeNames: assigned.map(
+          (id) => storeNames.get(id) ?? "Archived location",
+        ),
+        invitedByName:
+          inviterNames.get(invite.inviterId.toString()) ?? "A team member",
+        expiresAt: invite.expiresAt,
+        createdAt: invite.createdAt,
+      };
+    }),
   };
 };
 
 export const revokeTenantInviteService = async ({
   tenantId,
   inviteId,
+  actorRole,
+  actorScope,
 }: {
   tenantId: string;
   inviteId: string;
+  actorRole: TenantRole;
+  actorScope: StoreScope;
 }): Promise<RevokeInviteResult> => {
   if (!Types.ObjectId.isValid(inviteId)) {
     return { success: false, status: 400, message: "Invalid invitation." };
   }
 
-  const invite = await invitationModel.findOneAndUpdate(
-    {
-      _id: new Types.ObjectId(inviteId),
-      organizationId: tenantId,
-      status: "pending",
-    },
-    { $set: { status: "canceled" } },
-    { returnDocument: "after" },
-  );
+  const invite = await invitationModel.findOne({
+    _id: new Types.ObjectId(inviteId),
+    organizationId: tenantId,
+    status: "pending",
+  });
 
   if (!invite) {
     return {
@@ -307,6 +381,19 @@ export const revokeTenantInviteService = async ({
       message: "Invitation not found or no longer pending.",
     };
   }
+
+  if (actorRole !== "owner" && actorScope !== null) {
+    const assigned = storeIdStrings(invite.storeIds);
+    if (
+      assigned.length === 0 ||
+      assigned.some((id) => !isStoreInScope(actorScope, id))
+    ) {
+      return storeAccessDenied();
+    }
+  }
+
+  invite.status = "canceled";
+  await invite.save();
 
   return { success: true, message: "Invitation revoked." };
 };
@@ -343,10 +430,14 @@ export const getTenantInviteService = async (
     };
   }
 
-  const [tenant, inviter, existingUser] = await Promise.all([
+  const [tenant, inviter, existingUser, storeNames] = await Promise.all([
     tenantModel.findById(invite.organizationId).select("name").lean(),
     authUserModel.findById(invite.inviterId).select("name").lean(),
     findUserByEmail(invite.email).select("_id").lean(),
+    storeNamesFor(
+      invite.organizationId.toString(),
+      storeIdStrings(invite.storeIds),
+    ),
   ]);
 
   return {
@@ -356,6 +447,9 @@ export const getTenantInviteService = async (
       role: invite.role,
       tenantName: tenant?.name ?? "this business",
       inviterName: inviter?.name ?? "A team member",
+      storeNames: storeIdStrings(invite.storeIds).map(
+        (id) => storeNames.get(id) ?? "Archived location",
+      ),
       expiresAt: invite.expiresAt,
       accountExists: Boolean(existingUser),
     },
@@ -383,6 +477,7 @@ const upsertMember = async (
   organizationId: Types.ObjectId,
   userId: string,
   role: TenantRole,
+  storeIds?: Types.ObjectId[],
 ) => {
   const existing = await memberModel.findOne({ userId });
   if (existing) {
@@ -390,6 +485,7 @@ const upsertMember = async (
     existing.role = role;
     existing.status = "active";
     existing.removedAt = undefined;
+    if (storeIds !== undefined) existing.storeIds = storeIds;
     await existing.save();
     return;
   }
@@ -398,6 +494,7 @@ const upsertMember = async (
     userId,
     role,
     status: "active",
+    ...(storeIds !== undefined && { storeIds }),
   });
 };
 
@@ -501,7 +598,12 @@ export const acceptTenantInviteService = async ({
     }
 
     try {
-      await upsertMember(invite.organizationId, userId, invite.role);
+      await upsertMember(
+        invite.organizationId,
+        userId,
+        invite.role,
+        invite.storeIds,
+      );
       await authUserModel.updateOne(
         { _id: existingUser._id },
         { $set: { isOnboarded: true, emailVerified: true } },
@@ -580,7 +682,12 @@ export const acceptTenantInviteService = async ({
       },
     });
     userId = created.user.id;
-    await upsertMember(invite.organizationId, userId, invite.role);
+    await upsertMember(
+      invite.organizationId,
+      userId,
+      invite.role,
+      invite.storeIds,
+    );
     await authUserModel.updateOne(
       { _id: new Types.ObjectId(userId) },
       { $set: { emailVerified: true, isOnboarded: true } },

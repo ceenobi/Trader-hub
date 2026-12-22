@@ -51,6 +51,12 @@ import {
   estimateProductLocations,
   getSoldIndex,
 } from "./sales-velocity.service.js";
+import {
+  isStoreInScope,
+  scopeStoreFilter,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>;
@@ -303,7 +309,11 @@ export const createPurchaseOrderService = async (
   tenantId: string,
   userId: string,
   input: CreatePurchaseOrderInput,
+  scope: StoreScope = null,
 ): Promise<{ success: true; purchaseOrder: PurchaseOrderDetail } | ServiceError> => {
+  if (!isStoreInScope(scope, input.storeId)) {
+    return storeAccessDenied();
+  }
   const tenantObjectId = new Types.ObjectId(tenantId);
   const [supplier, store] = await Promise.all([
     findSupplier(tenantObjectId, input.supplierId),
@@ -346,6 +356,7 @@ export const createPurchaseOrderService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: store._id.toString(),
     action: "purchase_order_created",
     targetType: "purchase_order",
     targetId: order._id.toString(),
@@ -363,9 +374,13 @@ export const createPurchaseOrderService = async (
 export const listPurchaseOrdersService = async (
   tenantId: string,
   query: ListPurchaseOrdersQuery,
+  scope: StoreScope = null,
 ) => {
   const tenantObjectId = new Types.ObjectId(tenantId);
-  const filter: Record<string, unknown> = { tenantId: tenantObjectId };
+  const filter: Record<string, unknown> = {
+    tenantId: tenantObjectId,
+    ...scopeStoreFilter(scope),
+  };
   if (query.status) filter.status = query.status;
   if (query.supplierId) {
     filter.supplierId = new Types.ObjectId(query.supplierId);
@@ -437,6 +452,7 @@ export const listPurchaseOrdersService = async (
 export const getPurchaseOrderService = async (
   tenantId: string,
   purchaseOrderId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; purchaseOrder: PurchaseOrderDetail } | ServiceError> => {
   if (!Types.ObjectId.isValid(purchaseOrderId)) {
     return { success: false, status: 400, message: "Invalid purchase order." };
@@ -445,7 +461,7 @@ export const getPurchaseOrderService = async (
     _id: new Types.ObjectId(purchaseOrderId),
     tenantId: new Types.ObjectId(tenantId),
   });
-  if (!order) {
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
     return { success: false, status: 404, message: "Purchase order not found." };
   }
   return { success: true, purchaseOrder: await serializeDetail(order) };
@@ -456,6 +472,7 @@ export const updatePurchaseOrderService = async (
   userId: string,
   purchaseOrderId: string,
   input: UpdatePurchaseOrderInput,
+  scope: StoreScope = null,
 ): Promise<{ success: true; purchaseOrder: PurchaseOrderDetail } | ServiceError> => {
   if (!Types.ObjectId.isValid(purchaseOrderId)) {
     return { success: false, status: 400, message: "Invalid purchase order." };
@@ -465,8 +482,11 @@ export const updatePurchaseOrderService = async (
     _id: new Types.ObjectId(purchaseOrderId),
     tenantId: tenantObjectId,
   });
-  if (!order) {
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
     return { success: false, status: 404, message: "Purchase order not found." };
+  }
+  if (input.storeId && !isStoreInScope(scope, input.storeId)) {
+    return storeAccessDenied();
   }
   if (order.status !== "draft") {
     return {
@@ -513,6 +533,7 @@ export const updatePurchaseOrderService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: order.storeId.toString(),
     action: "purchase_order_updated",
     targetType: "purchase_order",
     targetId: order._id.toString(),
@@ -526,6 +547,7 @@ export const orderPurchaseOrderService = async (
   tenantId: string,
   userId: string,
   purchaseOrderId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; purchaseOrder: PurchaseOrderDetail } | ServiceError> => {
   if (!Types.ObjectId.isValid(purchaseOrderId)) {
     return { success: false, status: 400, message: "Invalid purchase order." };
@@ -534,7 +556,7 @@ export const orderPurchaseOrderService = async (
     _id: new Types.ObjectId(purchaseOrderId),
     tenantId: new Types.ObjectId(tenantId),
   });
-  if (!order) {
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
     return { success: false, status: 404, message: "Purchase order not found." };
   }
   if (order.status !== "draft") {
@@ -552,6 +574,7 @@ export const orderPurchaseOrderService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: order.storeId.toString(),
     action: "purchase_order_ordered",
     targetType: "purchase_order",
     targetId: order._id.toString(),
@@ -566,6 +589,7 @@ export const receivePurchaseOrderService = async (
   userId: string,
   purchaseOrderId: string,
   input: ReceivePurchaseOrderInput,
+  scope: StoreScope = null,
 ): Promise<{ success: true; purchaseOrder: PurchaseOrderDetail } | ServiceError> => {
   if (!Types.ObjectId.isValid(purchaseOrderId)) {
     return { success: false, status: 400, message: "Invalid purchase order." };
@@ -575,7 +599,7 @@ export const receivePurchaseOrderService = async (
     _id: new Types.ObjectId(purchaseOrderId),
     tenantId: tenantObjectId,
   });
-  if (!order) {
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
     return { success: false, status: 404, message: "Purchase order not found." };
   }
   if (order.status !== "ordered" && order.status !== "partially_received") {
@@ -709,6 +733,7 @@ export const receivePurchaseOrderService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: order.storeId.toString(),
     action: "purchase_order_received",
     targetType: "purchase_order",
     targetId: order._id.toString(),
@@ -727,6 +752,7 @@ export const cancelPurchaseOrderService = async (
   userId: string,
   purchaseOrderId: string,
   input: CancelPurchaseOrderInput,
+  scope: StoreScope = null,
 ): Promise<{ success: true; purchaseOrder: PurchaseOrderDetail } | ServiceError> => {
   if (!Types.ObjectId.isValid(purchaseOrderId)) {
     return { success: false, status: 400, message: "Invalid purchase order." };
@@ -735,7 +761,7 @@ export const cancelPurchaseOrderService = async (
     _id: new Types.ObjectId(purchaseOrderId),
     tenantId: new Types.ObjectId(tenantId),
   });
-  if (!order) {
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
     return { success: false, status: 404, message: "Purchase order not found." };
   }
   if (order.status === "received" || order.status === "cancelled") {
@@ -777,6 +803,7 @@ export const cancelPurchaseOrderService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: order.storeId.toString(),
     action: "purchase_order_cancelled",
     targetType: "purchase_order",
     targetId: order._id.toString(),
@@ -798,6 +825,7 @@ export const returnPurchaseOrderService = async (
   userId: string,
   purchaseOrderId: string,
   input: ReturnPurchaseOrderInput,
+  scope: StoreScope = null,
 ): Promise<
   | { success: true; purchaseOrder: PurchaseOrderDetail; unitsReturned: number }
   | ServiceError
@@ -810,7 +838,7 @@ export const returnPurchaseOrderService = async (
     _id: new Types.ObjectId(purchaseOrderId),
     tenantId: tenantObjectId,
   });
-  if (!order) {
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
     return { success: false, status: 404, message: "Purchase order not found." };
   }
   const hasReturnableStock = order.items.some(
@@ -967,6 +995,7 @@ export const returnPurchaseOrderService = async (
   await recordAudit({
     tenantId,
     actorId: userId,
+    storeId: order.storeId.toString(),
     action: "purchase_order_returned",
     targetType: "purchase_order",
     targetId: order._id.toString(),
@@ -993,11 +1022,16 @@ export const returnPurchaseOrderService = async (
  */
 export const listRestockSuggestionsService = async (
   tenantId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; suggestions: RestockSuggestion[] }> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const [stores, products, soldIndex, orders] = await Promise.all([
     storeModel
-      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .find({
+        tenantId: tenantObjectId,
+        archivedAt: { $exists: false },
+        ...scopeStoreFilter(scope),
+      })
       .select("_id store.location lowStockThreshold leadTimeDays")
       .lean(),
     productModel
@@ -1011,6 +1045,7 @@ export const listRestockSuggestionsService = async (
       .find({
         tenantId: tenantObjectId,
         status: { $in: ["ordered", "partially_received", "received"] },
+        ...scopeStoreFilter(scope),
       })
       .sort({ createdAt: -1 })
       .select("status storeId items supplierId supplierSnapshot createdAt")

@@ -17,6 +17,13 @@ import authUserModel from "../models/auth-user.model.js";
 import memberModel from "../models/member.model.js";
 import { authDb } from "../config/auth.js";
 import type { TenantRole } from "../types/tenant.js";
+import {
+  isStoreInScope,
+  storeIdStrings,
+  storeNamesFor,
+  validateStoreSelection,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -30,6 +37,9 @@ export type TenantMember = {
   lastLoginAt?: Date;
   createdAt?: Date;
   isSelf: boolean;
+  /** Assigned locations; empty for owners, who are always unrestricted. */
+  storeIds: string[];
+  storeNames: string[];
 };
 
 type TenantSummaryResult =
@@ -84,6 +94,8 @@ const toMember = (
   },
   role: TenantRole,
   actorId: string,
+  storeIds: string[] = [],
+  storeNameById: Map<string, string> = new Map(),
 ): TenantMember => ({
   _id: user._id.toString(),
   name: user.name,
@@ -94,6 +106,8 @@ const toMember = (
   lastLoginAt: user.lastLoginAt,
   createdAt: user.createdAt,
   isSelf: user._id.toString() === actorId,
+  storeIds,
+  storeNames: storeIds.map((id) => storeNameById.get(id) ?? "Archived location"),
 });
 
 export const getTenantSummaryService = async (
@@ -299,18 +313,54 @@ export const listBanksService = async (): Promise<
 export const listTenantMembersService = async (
   tenantId: string,
   actorId: string,
+  actorRole: TenantRole,
+  actorScope: StoreScope,
 ): Promise<ListMembersResult> => {
-  const members = await memberModel
-    .find({ organizationId: tenantId, status: "active" })
-    .lean();
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const [allMembers, allStores, activeStores] = await Promise.all([
+    memberModel
+      .find({ organizationId: tenantId, status: "active" })
+      .lean(),
+    storeModel
+      .find({ tenantId: tenantObjectId })
+      .select("_id store.location")
+      .lean(),
+    storeModel
+      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .select("_id")
+      .lean(),
+  ]);
 
-  if (members.length === 0) {
+  if (allMembers.length === 0) {
     return {
       success: false,
       status: 404,
       message: "Business not found.",
     };
   }
+
+  const allActiveStoreIds = activeStores.map((store) => store._id.toString());
+  const storeNameById = new Map(
+    allStores.map((store) => [store._id.toString(), store.store.location]),
+  );
+  const effectiveStoreIds = (member: (typeof allMembers)[number]): string[] => {
+    if (member.role === "owner") return [];
+    return Array.isArray(member.storeIds)
+      ? storeIdStrings(member.storeIds)
+      : allActiveStoreIds;
+  };
+
+  // Scoped managers only see the owner and teammates who share at least one
+  // of their locations; owners see everyone.
+  const members =
+    actorRole === "owner" || actorScope === null
+      ? allMembers
+      : allMembers.filter((member) => {
+          if (member.role === "owner") return true;
+          return effectiveStoreIds(member).some((id) =>
+            isStoreInScope(actorScope, id),
+          );
+        });
 
   const users = await authUserModel
     .find({ _id: { $in: members.map((member) => member.userId) } })
@@ -323,7 +373,17 @@ export const listTenantMembersService = async (
     members: members
       .flatMap((member) => {
         const user = usersById.get(member.userId.toString());
-        return user ? [toMember(user, member.role, actorId)] : [];
+        return user
+          ? [
+              toMember(
+                user,
+                member.role,
+                actorId,
+                effectiveStoreIds(member),
+                storeNameById,
+              ),
+            ]
+          : [];
       })
       .sort((first, second) => {
         const rankDifference =
@@ -342,18 +402,20 @@ export const updateTenantMemberRoleService = async ({
   actorRole,
   targetUserId,
   role,
+  storeIds,
 }: {
   tenantId: string;
   actorId: string;
   actorRole: TenantRole;
   targetUserId: string;
-  role: "manager" | "staff";
+  role?: "manager" | "staff";
+  storeIds?: string[];
 }): Promise<UpdateMemberRoleResult> => {
   if (actorRole !== "owner") {
     return {
       success: false,
       status: 403,
-      message: "Only the business owner can change team roles.",
+      message: "Only the business owner can change team roles or locations.",
     };
   }
 
@@ -371,6 +433,13 @@ export const updateTenantMemberRoleService = async ({
       status: 400,
       message: "Invalid team member.",
     };
+  }
+
+  let selectedStoreIds: string[] | undefined;
+  if (storeIds !== undefined) {
+    const selection = await validateStoreSelection(tenantId, storeIds);
+    if (!selection.success) return selection;
+    selectedStoreIds = selection.storeIds;
   }
 
   const target = await memberModel.findOne({
@@ -396,17 +465,55 @@ export const updateTenantMemberRoleService = async ({
   }
 
   const previousRole = target.role;
-  target.role = role;
+  const previousStoreIds = storeIdStrings(target.storeIds);
+  if (role !== undefined) target.role = role;
+  if (selectedStoreIds !== undefined) {
+    target.storeIds = selectedStoreIds.map((id) => new Types.ObjectId(id));
+  } else if (!Array.isArray(target.storeIds)) {
+    // Pin a legacy "all locations" member to today's locations so later store
+    // additions do not silently widen their access.
+    const activeStores = await storeModel
+      .find({
+        tenantId: new Types.ObjectId(tenantId),
+        archivedAt: { $exists: false },
+      })
+      .select("_id")
+      .lean();
+    target.storeIds = activeStores.map((store) => store._id);
+  }
   await target.save();
-  logger.info(
-    { tenantId, targetUserId, role, actorId },
-    "Tenant member role updated",
-  );
 
+  const finalStoreIds = storeIdStrings(target.storeIds);
+  const storeNames = await storeNamesFor(tenantId, finalStoreIds);
   const user = await authUserModel.findById(targetUserId).lean();
   if (!user) {
     return { success: false, status: 404, message: "Team member not found." };
   }
+
+  const changes: string[] = [];
+  if (role !== undefined && previousRole !== target.role) {
+    changes.push(`role from ${previousRole} to ${target.role}`);
+  }
+  if (
+    selectedStoreIds !== undefined ||
+    previousStoreIds.join(",") !== finalStoreIds.join(",")
+  ) {
+    const names = finalStoreIds
+      .map((id) => storeNames.get(id) ?? "Archived location")
+      .join(", ");
+    changes.push(`locations to ${names || "none"}`);
+  }
+
+  logger.info(
+    {
+      tenantId,
+      targetUserId,
+      role: target.role,
+      storeIds: finalStoreIds,
+      actorId,
+    },
+    "Tenant member updated",
+  );
 
   await recordAudit({
     tenantId,
@@ -415,13 +522,23 @@ export const updateTenantMemberRoleService = async ({
     action: "member_role_changed",
     targetType: "user",
     targetId: targetUserId,
-    summary: `Changed ${user.name || user.email}'s role from ${previousRole} to ${role}`,
-    metadata: { from: previousRole, to: role },
+    summary: `Updated ${user.name || user.email}'s ${changes.join(" and ") || "team access"}`,
+    metadata: {
+      from: previousRole,
+      to: target.role,
+      storeIds: finalStoreIds.join(","),
+    },
   });
 
   return {
     success: true,
-    member: toMember(user, target.role, actorId),
+    member: toMember(
+      user,
+      target.role,
+      actorId,
+      finalStoreIds,
+      storeNames,
+    ),
   };
 };
 
@@ -429,11 +546,13 @@ export const removeTenantMemberService = async ({
   tenantId,
   actorId,
   actorRole,
+  actorScope,
   targetUserId,
 }: {
   tenantId: string;
   actorId: string;
   actorRole: TenantRole;
+  actorScope: StoreScope;
   targetUserId: string;
 }): Promise<RemoveMemberResult> => {
   if (actorRole === "staff") {
@@ -482,12 +601,34 @@ export const removeTenantMemberService = async ({
     };
   }
 
-  if (actorRole === "manager" && target.role !== "staff") {
-    return {
-      success: false,
-      status: 403,
-      message: "Managers can only remove staff members.",
-    };
+  if (actorRole === "manager") {
+    if (target.role !== "staff") {
+      return {
+        success: false,
+        status: 403,
+        message: "Managers can only remove staff members.",
+      };
+    }
+    const activeStores = await storeModel
+      .find({
+        tenantId: new Types.ObjectId(tenantId),
+        archivedAt: { $exists: false },
+      })
+      .select("_id")
+      .lean();
+    const assigned = Array.isArray(target.storeIds)
+      ? storeIdStrings(target.storeIds)
+      : activeStores.map((store) => store._id.toString());
+    if (
+      assigned.length === 0 ||
+      assigned.some((id) => !isStoreInScope(actorScope, id))
+    ) {
+      return {
+        success: false,
+        status: 403,
+        message: "Managers can only remove staff assigned to their locations.",
+      };
+    }
   }
 
   target.status = "removed";

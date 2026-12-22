@@ -1,3 +1,118 @@
+# Store-scoped team access (v1) — 2026-12-22
+
+Goal: owner can invite a manager/staff and assign one or more locations; scoped
+members only read/write data for their assigned locations, enforced server-side.
+Approved product defaults: multi-location per person; shared customers & product
+catalogue (balances/stock scoped); scoped managers invite/manage staff in their
+locations, owner only invites managers and changes assignments; staff limited to
+stock actions, no cost or price edits. One PR — access control cannot ship
+partially.
+
+## Phase 1 — Scope foundation
+- [x] `member.model.ts`: add `storeIds?: ObjectId[]` (undefined = legacy/all).
+- [x] `invitation.model.ts`: add `storeIds: ObjectId[]` (default `[]`).
+- [x] `middlewares/auth.middleware.ts`: `requireTenant` resolves `req.tenant.storeIds`
+      (`null` = unrestricted/owner; explicit array = allowed; legacy non-owner
+      without field falls back to all active tenant stores).
+- [x] `libs/store-scope.ts`: `StoreScope`, `scopeFilter(scope, field)`,
+      `isStoreInScope`, `validateStoreSelection(tenantId, storeIds)` (exist,
+      tenant-owned, active), 403 helper.
+- [x] `libs/cache.ts`: `requestScope` includes sorted store scope (`all` or ids).
+- [x] `scripts/backfill-member-store-scope.ts` + `migrate:member-store-scope`
+      npm script: backfill active non-owner members and pending invites to all
+      active stores.
+- [x] `account.service.ts`: confirm export includes new fields (test only).
+
+## Phase 2 — Invites, members, team
+- [x] `validations.ts`: `createTenantInviteSchema` requires `storeIds` (1..100);
+      `updateTenantMemberSchema` accepts optional `role` and/or `storeIds`
+      (at least one, min 1 when present).
+- [x] `invite.service.ts`: validate stores; manager can invite staff only into
+      stores inside own scope; resend updates storeIds; list/get return
+      `storeIds` + `storeNames` (scoped manager sees only invites inside scope,
+      revoke same rule); accept/`upsertMember` copies invite storeIds onto the
+      member (also on reactivation); audit metadata includes storeIds.
+- [x] `email.service.ts` + `libs/email-templates.ts`: invite email lists the
+      location(s).
+- [x] `tenant.service.ts`: member list returns `storeIds` + `storeNames`
+      (scoped manager sees owner + members sharing their stores); update member
+      role/storeIds owner-only; manager removal restricted to staff whose
+      stores are inside manager scope.
+- [x] `controllers/tenant.controller.ts`, `routes/tenant.routes.ts`: pass scope,
+      handle new input.
+- [x] Invite acceptance page shows location names.
+
+## Phase 3 — Server enforcement (every surface)
+- [x] Stores: list scoped; `create`/`archive`/`restore`/`delete`/`set-default`
+      owner-only; update within scope; block archive/delete while active
+      members or pending invites reference the store; stock adjust/stocktake/
+      activity/performance require store in scope.
+- [x] Products: stock views (`stockByLocation`, totals, status, variants, sales,
+      list summary) filtered to scope; `storeId` query outside scope -> 403;
+      create/update/archive/restore owner/manager only (staff loses catalogue
+      writes); scoped manager stock edits preserve out-of-scope stock entries;
+      cost still hidden from staff.
+- [x] Invoices: list/detail/create/void/rotate-token/payments/pick-list scoped
+      by invoice `storeId`; explicit foreign `storeId` -> 403, foreign resource
+      -> 404.
+- [x] Payments: list, range summary (dashboard), detail, receipt, refunds
+      scoped through the invoice's `storeId` (aggregation lookup where needed).
+- [x] Customers: shared directory; list balances/owing filter and detail
+      invoices/balances/aging scoped to stores; delete + statement-link rotation
+      restricted to owner or unrestricted manager.
+- [x] Stock transfers: visible when either end in scope; create requires both
+      ends in scope; dispatch/cancel require source in scope; receive requires
+      destination in scope; suggestions scoped.
+- [x] Purchase orders: list/detail/suggestions/restock/create/update/order/
+      receive/return/cancel scoped by `storeId`.
+- [x] Suppliers: shared directory; order history/totals scoped to POs in scope.
+- [x] Reports: profit report + CSV exports filter invoices/payments to scope.
+- [x] Notifications: add optional `storeId`; pass at location call sites
+      (invoice paid, transfers, chargebacks, low stock derived counts); scoped
+      inbox/derived/SSE only show rows whose `storeId` is in scope; read/dismiss
+      gated by visibility.
+- [x] Audit: add optional `storeId` to model + `recordAudit`; pass at
+      store-scoped call sites; scoped manager sees only rows with storeId in
+      scope (tenant-wide rows owner-only).
+- [x] Upload: restrict product image upload/delete to owner/manager (matches
+      product edit rights).
+
+## Phase 4 — Client
+- [x] `types.d.ts`: member/invite `storeIds` + `storeNames`; invite details
+      `storeNames`; request types.
+- [x] `routes/team/index.tsx`: invite form location multi-select (required;
+      manager picker limited by scoped `/v1/stores`); member rows show
+      locations; owner edits member locations; hide role/assignment controls
+      for managers.
+- [x] `routes/invite/accept/index.tsx`: show assigned locations.
+- [x] Locations page: create/archive/delete/default owner-only UI; manager edits
+      only assigned stores; staff read-only.
+- [x] Product form/actions: staff cannot create/edit/archive products.
+- [x] Customers page: hide delete/statement actions for scoped managers.
+- [x] Location filters/pickers use scoped stores; graceful empty state.
+- [x] Offline catalogue key includes scope so removed locations don't linger.
+- [x] Surface 403 location errors via toast; client `npm run lint`/`build`.
+
+## Tests
+- [x] Server integration (`http-harness.ts`): invite storeIds validation and
+      manager scope limits; accept/reactivate copies stores; resend updates
+      stores; member list/update/remove rules; legacy fallback + backfill.
+- [x] Server integration: scoped staff vs manager vs owner on stores, products
+      (stock merge + cost), invoices, payments/summary, customers/aging, stock
+      adjustments, transfers, purchase orders, suppliers, reports/exports,
+      notifications, audit; foreign store 403/404; cache key isolation between
+      scopes.
+- [x] Update existing tests/fixtures creating invites/members.
+- [x] Client tests: validation/types updates; team invite location requirement
+      and member assignment rendering.
+- [x] Docs/memory: `Guide.md` team + locations, `.agents/memory/decisions.md`,
+      `tasks/todo.md`.
+
+## Verification
+- [x] Server: `npx tsc --noEmit -p src/tsconfig.json` and full `npm test` (239/239).
+- [x] Client: `npm test`, `npm run lint`, `npm run build`.
+- [ ] Reviewer pass, then branch + PR + CI green.
+
 # Offline capture polish + e2e (2026-12-21)
 
 Scope: close the offline UX gaps found in review (stuck failed payments, instant discard) and add

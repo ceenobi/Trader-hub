@@ -30,6 +30,12 @@ import {
 } from "../types/product.js";
 import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
 import { recordAudit } from "./audit.service.js";
+import {
+  STORE_ACCESS_DENIED_MESSAGE,
+  isStoreInScope,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
@@ -389,6 +395,7 @@ const toListedStock = (
   }>,
   thresholds: Map<string, number>,
   reorderPoints: Map<string, number>,
+  scope: StoreScope = null,
 ): ListedProductStock[] => {
   const grouped = new Map<
     string,
@@ -401,6 +408,7 @@ const toListedStock = (
   >();
   for (const stock of stockByLocation) {
     const storeId = stock.storeId.toString();
+    if (!isStoreInScope(scope, storeId)) continue;
     const entry = grouped.get(storeId) ?? {
       storeId: stock.storeId,
       quantity: 0,
@@ -443,6 +451,7 @@ const toListItem = (
   product: LeanProduct,
   thresholds: Map<string, number>,
   canSeeCost = true,
+  scope: StoreScope = null,
 ): ListedProduct => {
   const reorderPoints = new Map(
     (product.reorderPoints ?? []).map((point) => [
@@ -454,10 +463,23 @@ const toListItem = (
     product.stockByLocation ?? [],
     thresholds,
     reorderPoints,
+    scope,
   );
   const stockStatus = rollupStockStatus(
     stockByLocation.map((stock) => stock.status),
   );
+  const quantityInStock = stockByLocation.reduce(
+    (total, stock) => total + stock.quantity,
+    0,
+  );
+  const damagedQuantity = stockByLocation.reduce(
+    (total, stock) => total + stock.damagedQuantity,
+    0,
+  );
+  const primaryStoreId =
+    scope === null || isStoreInScope(scope, product.storeId.toString())
+      ? product.storeId.toString()
+      : (stockByLocation[0]?.storeId ?? "");
 
   const variants: ListedProductVariant[] = (product.variants ?? []).map(
     (variant) => {
@@ -465,6 +487,7 @@ const toListItem = (
         variant.stockByLocation ?? [],
         thresholds,
         reorderPoints,
+        scope,
       );
       return {
         key: variant.key,
@@ -509,17 +532,19 @@ const toListItem = (
     stockStatus,
     unitPriceKobo: product.unitPriceKobo,
     currency: product.currency,
-    quantityInStock: product.quantityInStock,
-    damagedQuantity: product.damagedQuantity ?? 0,
-    storeId: product.storeId.toString(),
+    quantityInStock,
+    damagedQuantity,
+    storeId: primaryStoreId,
     images: product.images ?? [],
     variantAxes: product.variantAxes ?? [],
     variants,
     hasVariants: (product.variants ?? []).length > 0,
-    reorderPoints: (product.reorderPoints ?? []).map((point) => ({
-      storeId: point.storeId.toString(),
-      value: point.value,
-    })),
+    reorderPoints: (product.reorderPoints ?? [])
+      .filter((point) => isStoreInScope(scope, point.storeId.toString()))
+      .map((point) => ({
+        storeId: point.storeId.toString(),
+        value: point.value,
+      })),
     ...(canSeeCost &&
       product.costPriceKobo !== undefined && {
         costPriceKobo: product.costPriceKobo,
@@ -569,6 +594,8 @@ type NormalizeVariantsResult =
 const normalizeProductVariants = (
   input: CreateProductInput | UpdateProductInput,
   storeIds: Types.ObjectId[],
+  validationStoreIds: Types.ObjectId[] = storeIds,
+  allowedStoreIds?: Set<string>,
 ): NormalizeVariantsResult => {
   const variantAxes = input.variantAxes ?? [];
   const variantInputs = input.variants ?? [];
@@ -579,6 +606,18 @@ const normalizeProductVariants = (
         success: false,
         status: 400,
         message: "Add prices and opening stock, or define variants.",
+      };
+    }
+    if (
+      allowedStoreIds &&
+      input.stockByLocation.some(
+        (stock) => !allowedStoreIds.has(stock.storeId.toLowerCase()),
+      )
+    ) {
+      return {
+        success: false,
+        status: 403,
+        message: STORE_ACCESS_DENIED_MESSAGE,
       };
     }
     return {
@@ -646,8 +685,20 @@ const normalizeProductVariants = (
       skus.add(item.sku);
     }
     if (
+      allowedStoreIds &&
+      item.stockByLocation.some(
+        (stock) => !allowedStoreIds.has(stock.storeId.toLowerCase()),
+      )
+    ) {
+      return {
+        success: false,
+        status: 403,
+        message: STORE_ACCESS_DENIED_MESSAGE,
+      };
+    }
+    if (
       !hasCompleteTenantStock(
-        storeIds.map((storeId) => storeId.toString()),
+        validationStoreIds.map((storeId) => storeId.toString()),
         item.stockByLocation,
       )
     ) {
@@ -714,6 +765,7 @@ export const createProductService = async (
   input: CreateProductInput,
   canSeeCost = true,
   actorId?: string,
+  scope: StoreScope = null,
 ): Promise<CreateProductResult> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const stores = await storeModel
@@ -722,8 +774,35 @@ export const createProductService = async (
     .sort({ createdAt: 1, _id: 1 })
     .lean();
   const storeIds = stores.map((store) => store._id);
+  const allowedStoreIds =
+    scope === null
+      ? undefined
+      : new Set(
+          storeIds
+            .map((id) => id.toString())
+            .filter((id) => isStoreInScope(scope, id)),
+        );
+  const scopeStoreIds = allowedStoreIds
+    ? storeIds.filter((id) => allowedStoreIds.has(id.toString()))
+    : storeIds;
+  if (scope !== null && scopeStoreIds.length === 0) {
+    return storeAccessDenied();
+  }
+  if (
+    allowedStoreIds &&
+    input.reorderPoints?.some(
+      (point) => !allowedStoreIds.has(point.storeId.toLowerCase()),
+    )
+  ) {
+    return storeAccessDenied();
+  }
 
-  const normalized = normalizeProductVariants(input, storeIds);
+  const normalized = normalizeProductVariants(
+    input,
+    storeIds,
+    scope === null ? storeIds : scopeStoreIds,
+    allowedStoreIds,
+  );
   if (!normalized.success) return normalized;
 
   const allImages = normalized.variants.flatMap((variant) => variant.images);
@@ -769,7 +848,7 @@ export const createProductService = async (
       currency: PRODUCT_CURRENCY,
       quantityInStock: summaries.quantityInStock,
       damagedQuantity: summaries.damagedQuantity,
-      storeId: storeIds[0],
+      storeId: scope === null ? storeIds[0] : scopeStoreIds[0],
       images: summaries.images,
       variantAxes: normalized.variantAxes,
       variants: normalized.variants,
@@ -821,6 +900,7 @@ export const getProductsService = async (
   tenantId: string,
   query: ListProductsQuery,
   canSeeCost = true,
+  scope: StoreScope = null,
 ): Promise<ProductListResult> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const filter = buildProductFilter(query, tenantObjectId);
@@ -853,6 +933,7 @@ export const getProductsService = async (
       document as unknown as LeanProduct,
       thresholds,
       canSeeCost,
+      scope,
     );
 
     summary.totalProducts++;
@@ -883,6 +964,7 @@ export const getProductService = async (
   tenantId: string,
   productId: string,
   canSeeCost = true,
+  scope: StoreScope = null,
 ): Promise<GetProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -907,6 +989,7 @@ export const getProductService = async (
     product as unknown as LeanProduct,
     thresholds,
     canSeeCost,
+    scope,
   );
 
   return {
@@ -915,12 +998,52 @@ export const getProductService = async (
   };
 };
 
+/**
+ * Keeps stock recorded at locations outside a scoped editor's access: only
+ * their assigned locations take the submitted values, everything else is
+ * copied from the existing product so an edit never wipes other shops' stock.
+ */
+const mergeOutsideScopeStock = (
+  variants: ProductVariant[],
+  existing: LeanProduct,
+  allowedStoreIds: Set<string>,
+): ProductVariant[] =>
+  variants.map((variant) => {
+    const existingVariant = (existing.variants ?? []).find(
+      (item) => item.key === variant.key,
+    );
+    const sourceRows = existingVariant
+      ? existingVariant.stockByLocation
+      : (existing.variants ?? []).length === 0
+        ? existing.stockByLocation
+        : [];
+    const existingByKey = new Map(
+      sourceRows.map((row) => [
+        `${row.storeId.toString()}:${row.condition ?? "new"}`,
+        row,
+      ]),
+    );
+    const merged = variant.stockByLocation.map((row) => {
+      const key = `${row.storeId.toString()}:${row.condition ?? "new"}`;
+      if (allowedStoreIds.has(row.storeId.toString())) return row;
+      const existingRow = existingByKey.get(key);
+      if (!existingRow) return row;
+      return {
+        ...row,
+        quantity: existingRow.quantity,
+        ...(existingRow.binLocation && { binLocation: existingRow.binLocation }),
+      };
+    });
+    return { ...variant, stockByLocation: merged };
+  });
+
 export const updateProductService = async (
   tenantId: string,
   productId: string,
   input: UpdateProductInput,
   canSeeCost = true,
   actorId?: string,
+  scope: StoreScope = null,
 ): Promise<UpdateProductResult> => {
   if (!Types.ObjectId.isValid(productId)) {
     return { success: false, status: 400, message: "Invalid product." };
@@ -946,12 +1069,38 @@ export const updateProductService = async (
     .sort({ createdAt: 1, _id: 1 })
     .lean();
   const storeIds = stores.map((store) => store._id);
+  const allowedStoreIds =
+    scope === null
+      ? undefined
+      : new Set(
+          storeIds
+            .map((id) => id.toString())
+            .filter((id) => isStoreInScope(scope, id)),
+        );
+  const scopeStoreIds = allowedStoreIds
+    ? storeIds.filter((id) => allowedStoreIds.has(id.toString()))
+    : storeIds;
+  if (scope !== null && scopeStoreIds.length === 0) {
+    return storeAccessDenied();
+  }
+  if (
+    allowedStoreIds &&
+    input.reorderPoints?.some(
+      (point) => !allowedStoreIds.has(point.storeId.toLowerCase()),
+    )
+  ) {
+    return storeAccessDenied();
+  }
+
   const existingStock = existing.stockByLocation.map((stock) => ({
     storeId: stock.storeId.toString(),
     quantity: stock.quantity,
     condition: stock.condition ?? "new",
     ...(stock.binLocation && { binLocation: stock.binLocation }),
   }));
+  const visibleExistingStock = allowedStoreIds
+    ? existingStock.filter((stock) => allowedStoreIds.has(stock.storeId))
+    : existingStock;
 
   const normalized = normalizeProductVariants(
     input.variants !== undefined
@@ -960,14 +1109,23 @@ export const updateProductService = async (
           ...input,
           prices: input.prices ?? existing.prices,
           priceBreaks: input.priceBreaks ?? existing.priceBreaks ?? [],
-          stockByLocation: input.stockByLocation ?? existingStock,
+          stockByLocation: input.stockByLocation ?? visibleExistingStock,
           images: input.images ?? existing.images,
         },
     storeIds,
+    scope === null ? storeIds : scopeStoreIds,
+    allowedStoreIds,
   );
   if (!normalized.success) return normalized;
 
-  const { variants, variantAxes } = normalized;
+  const variantAxes = normalized.variantAxes;
+  const variants = allowedStoreIds
+    ? mergeOutsideScopeStock(
+        normalized.variants,
+        existing,
+        allowedStoreIds,
+      )
+    : normalized.variants;
   const allImages = variants.flatMap((variant) => variant.images);
   for (const variant of variants) {
     const imageError = validateProductImageSet(variant.images, tenantId);
@@ -1019,7 +1177,18 @@ export const updateProductService = async (
     update.$set!.costPriceKobo = input.costPriceKobo;
   }
   if (input.reorderPoints !== undefined) {
-    update.$set!.reorderPoints = input.reorderPoints;
+    update.$set!.reorderPoints =
+      allowedStoreIds && scope !== null
+        ? [
+            ...input.reorderPoints,
+            ...(existing.reorderPoints ?? [])
+              .filter((point) => !allowedStoreIds.has(point.storeId.toString()))
+              .map((point) => ({
+                storeId: point.storeId.toString(),
+                value: point.value,
+              })),
+          ]
+        : input.reorderPoints;
   }
 
   try {

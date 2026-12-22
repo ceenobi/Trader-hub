@@ -19,6 +19,7 @@ import { useDeleteProduct, useProduct } from "@/features/products/api";
 import ProductPageSkeleton from "@/features/products/product-page-skeleton";
 import ProductSalesHistory from "@/features/products/product-sales-history";
 import { api } from "@/lib/api";
+import { getSessionQuery } from "@/middlewares/auth";
 import { formatKobo } from "@/lib/utils";
 import {
   STOCK_STATUS_LABELS,
@@ -37,6 +38,10 @@ export default function ViewProduct() {
   const navigate = useNavigate();
   const productQuery = useProduct(id);
   const deleteProduct = useDeleteProduct();
+  const sessionQuery = useQuery(getSessionQuery());
+  const canManageProducts =
+    sessionQuery.data?.tenantRole === "owner" ||
+    sessionQuery.data?.tenantRole === "manager";
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const storesQuery = useQuery({
     queryKey: ["tenant-stores"],
@@ -165,32 +170,36 @@ export default function ViewProduct() {
         </div>
 
         <div className="flex flex-wrap gap-2 sm:justify-end">
-          <ButtonLink
-            className="h-11 flex-1 rounded-full px-4 sm:flex-none"
-            variant="outline"
-            to={`/dashboard/products/${encodeURIComponent(product._id)}/edit`}
-          >
-            <Pencil aria-hidden="true" />
-            Edit
-          </ButtonLink>
-          <ButtonLink
-            className="h-11 flex-1 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:flex-none"
-            type="button"
-            to={`/dashboard/products/add`}
-          >
-            <Plus aria-hidden="true" />
-            Add stock
-          </ButtonLink>
-          <Button
-            className="h-11 flex-1 rounded-full px-4 text-status-out sm:flex-none"
-            disabled={deleteProduct.isPending}
-            onClick={() => setIsArchiveOpen(true)}
-            type="button"
-            variant="outline"
-          >
-            <Archive aria-hidden="true" />
-            Archive
-          </Button>
+          {canManageProducts && (
+            <>
+              <ButtonLink
+                className="h-11 flex-1 rounded-full px-4 sm:flex-none"
+                variant="outline"
+                to={`/dashboard/products/${encodeURIComponent(product._id)}/edit`}
+              >
+                <Pencil aria-hidden="true" />
+                Edit
+              </ButtonLink>
+              <ButtonLink
+                className="h-11 flex-1 rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:flex-none"
+                type="button"
+                to={`/dashboard/products/add`}
+              >
+                <Plus aria-hidden="true" />
+                Add stock
+              </ButtonLink>
+              <Button
+                className="h-11 flex-1 rounded-full px-4 text-status-out sm:flex-none"
+                disabled={deleteProduct.isPending}
+                onClick={() => setIsArchiveOpen(true)}
+                type="button"
+                variant="outline"
+              >
+                <Archive aria-hidden="true" />
+                Archive
+              </Button>
+            </>
+          )}
         </div>
       </header>
 

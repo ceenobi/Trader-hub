@@ -15,6 +15,11 @@ export interface IMember extends Document {
   role: TenantRole;
   status: "active" | "removed";
   removedAt?: Date;
+  /**
+   * Locations this member may access. Missing on legacy rows (treated as all
+   * locations); owners are always unrestricted and ignore this field.
+   */
+  storeIds?: mongoose.Types.ObjectId[];
   createdAt: Date;
 }
 
@@ -25,6 +30,7 @@ const MemberSchema = new mongoose.Schema(
     role: { type: String, required: true },
     status: { type: String, default: "active" },
     removedAt: Date,
+    storeIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Store" }], default: undefined },
     createdAt: { type: Date, default: Date.now },
   },
   { collection: "member", strict: false },

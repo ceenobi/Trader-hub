@@ -9,6 +9,7 @@ import {
   adjustStockService,
   stocktakeService,
 } from "../services/stock-adjustment.service.js";
+import { isStoreInScope, storeAccessDenied } from "../libs/store-scope.js";
 
 export const adjustStockController = tryCatchFn(
   async (req: Request, res: Response) => {
@@ -23,6 +24,7 @@ export const adjustStockController = tryCatchFn(
       userId,
       req.params.storeId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -52,6 +54,7 @@ export const stocktakeController = tryCatchFn(
       userId,
       req.params.storeId as string,
       req.body.items,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -71,9 +74,15 @@ export const storeActivityController = tryCatchFn(
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
 
+    const storeId = req.params.storeId as string;
+    if (!isStoreInScope(tenant.storeIds, storeId)) {
+      const denied = storeAccessDenied();
+      return sendErrorResponse(res, denied.status, denied.message);
+    }
+
     const activities = await listStoreActivityService(
       tenant.id,
-      req.params.storeId as string,
+      storeId,
       Number(req.query.limit ?? 30),
     );
     return sendSuccessResponse(res, 200, {

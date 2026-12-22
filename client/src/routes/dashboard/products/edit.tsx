@@ -5,11 +5,17 @@ import { ButtonLink } from "@/components/ui/button-link";
 import ProductForm from "@/features/products/product-form";
 import { useProduct } from "@/features/products/api";
 import ProductPageSkeleton from "@/features/products/product-page-skeleton";
+import { getSessionQuery } from "@/middlewares/auth";
+import { useQuery } from "@tanstack/react-query";
 
 export default function EditProduct() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const productQuery = useProduct(id);
+  const sessionQuery = useQuery(getSessionQuery());
+  const canManageProducts =
+    sessionQuery.data?.tenantRole === "owner" ||
+    sessionQuery.data?.tenantRole === "manager";
 
   const product = productQuery.data?.body;
 
@@ -21,6 +27,32 @@ export default function EditProduct() {
         }
       : null,
   );
+
+  if (sessionQuery.isPending) {
+    return <ProductPageSkeleton variant="form" />;
+  }
+
+  if (!canManageProducts) {
+    return (
+      <div className="container mx-auto space-y-4 px-4 pb-8">
+        <ButtonLink
+          aria-label="Back to products"
+          className="flex size-11 items-center justify-center rounded-full p-2 text-mainBlack hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-mainGreen"
+          to="/dashboard/products"
+          variant="outline"
+        >
+          <ChevronLeft aria-hidden="true" />
+        </ButtonLink>
+        <p
+          className="rounded-2xl border border-border-soft bg-card p-4 text-body text-softGray"
+          role="status"
+        >
+          Only the business owner and managers can edit products. You can still
+          adjust stock from a location page.
+        </p>
+      </div>
+    );
+  }
 
   if (!id) {
     return (

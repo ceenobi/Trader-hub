@@ -7,6 +7,11 @@ import {
 } from "../libs/sales-velocity.js";
 import invoiceModel from "../models/invoice.model.js";
 import productModel from "../models/product.model.js";
+import {
+  isStoreInScope,
+  scopeStoreFilter,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 const WINDOW_DAYS = VELOCITY_WINDOW_DAYS;
 
@@ -20,6 +25,7 @@ type ServiceError = { success: false; status: number; message: string };
 export const getProductSalesService = async (
   tenantId: string,
   productId: string,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -72,6 +78,7 @@ export const getProductSalesService = async (
     tenantId: tenantObjectId,
     status: { $ne: "void" },
     "items.productId": productObjectId,
+    ...scopeStoreFilter(scope),
   };
 
   const [dailyRows, totalsRows, recent, soldByStoreRows] = await Promise.all([
@@ -167,6 +174,7 @@ export const getProductSalesService = async (
   for (const row of product.stockByLocation ?? []) {
     if ((row.condition ?? "new") !== "new") continue;
     const storeId = row.storeId.toString();
+    if (!isStoreInScope(scope, storeId)) continue;
     quantityByStore.set(storeId, (quantityByStore.get(storeId) ?? 0) + row.quantity);
   }
   const totalQuantity = Array.from(quantityByStore.values()).reduce(

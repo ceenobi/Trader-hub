@@ -144,7 +144,7 @@ export default function ErrorBoundary() {
               <summary className="cursor-pointer rounded-md text-micro font-medium text-softGray focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mainGreen">
                 Technical details
               </summary>
-              <p className="mt-2 break-words rounded-xl bg-surface-subtle px-3 py-2 font-mono text-micro leading-5 text-softGray">
+              <p className="mt-2 wrap-break-word rounded-xl bg-surface-subtle px-3 py-2 font-mono text-micro leading-5 text-softGray">
                 {detail}
               </p>
             </details>

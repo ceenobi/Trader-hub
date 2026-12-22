@@ -104,19 +104,49 @@ test("HTTP flows: tenant, inventory, sales, payments, reports and subscriptions"
         });
         assert.equal(clearPayout.status, 200);
 
+        // Invitations must name at least one active location, so open a
+        // temporary one and remove it once the invitation is revoked.
+        const inviteStore = await owner.request("/v1/stores", {
+          method: "POST",
+          body: {
+            businessName: "Flow Shop",
+            category: ["fabrics"],
+            address: "12 Market Road, Lagos",
+            store: {
+              shop: "shop",
+              location: "Invite Store",
+              landmark: "Beside the market gate",
+            },
+            lowStockThreshold: 3,
+            leadTimeDays: 2,
+          },
+        });
+        assert.equal(inviteStore.status, 201);
+        const inviteStoreId = inviteStore.json.body._id as string;
+
         const inviteEmail = `invited-${randomBytes(4).toString("hex")}@example.com`;
         const invite = await owner.request("/v1/tenant/invites", {
           method: "POST",
-          body: { email: inviteEmail, role: "staff" },
+          body: {
+            email: inviteEmail,
+            role: "staff",
+            storeIds: [inviteStoreId],
+          },
         });
         assert.equal(invite.status, 201);
         assert.equal(invite.json.body.email, inviteEmail);
         assert.equal(invite.json.body.resent, false);
+        assert.deepEqual(invite.json.body.storeIds, [inviteStoreId]);
+        assert.deepEqual(invite.json.body.storeNames, ["Invite Store"]);
         const inviteId = invite.json.body._id as string;
 
         const resent = await owner.request("/v1/tenant/invites", {
           method: "POST",
-          body: { email: inviteEmail, role: "manager" },
+          body: {
+            email: inviteEmail,
+            role: "manager",
+            storeIds: [inviteStoreId],
+          },
         });
         assert.equal(resent.status, 201);
         assert.equal(resent.json.body.resent, true);
@@ -161,6 +191,12 @@ test("HTTP flows: tenant, inventory, sales, payments, reports and subscriptions"
         const invitesAfter = await owner.request("/v1/tenant/invites");
         assert.equal(invitesAfter.status, 200);
         assert.equal(invitesAfter.json.body.length, 0);
+
+        const deleteInviteStore = await owner.request(
+          `/v1/stores/${inviteStoreId}`,
+          { method: "DELETE" },
+        );
+        assert.equal(deleteInviteStore.status, 200);
       });
 
       await t.test("stores: create, list, update, default, archive/restore", async () => {

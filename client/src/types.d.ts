@@ -19,6 +19,8 @@ export type IUser = {
   tenantRole: TenantRole;
   membershipStatus: TenantMembershipStatus;
   tenantName?: string;
+  /** Assigned location ids; `null` means unrestricted (the owner). */
+  storeIds?: string[] | null;
   twoFactorEnabled?: boolean;
 };
 
@@ -1319,6 +1321,8 @@ export type TenantMember = {
   email: string;
   phone: string;
   tenantRole: TenantRole;
+  storeIds: string[];
+  storeNames: string[];
   emailVerified: boolean;
   lastLoginAt?: string;
   createdAt?: string;
@@ -1331,6 +1335,8 @@ export type TenantInvite = {
   _id: string;
   email: string;
   role: "manager" | "staff";
+  storeIds: string[];
+  storeNames: string[];
   invitedByName: string;
   expiresAt: string;
   createdAt?: string;
@@ -1338,10 +1344,23 @@ export type TenantInvite = {
 
 export type TenantInvitesResponse = ApiSuccessResponse<TenantInvite[]>;
 
+export type CreateTenantInviteRequest = {
+  email: string;
+  role: "manager" | "staff";
+  storeIds: string[];
+};
+
+export type UpdateTenantMemberRequest = {
+  role?: "manager" | "staff";
+  storeIds?: string[];
+};
+
 export type CreateTenantInviteResponse = ApiSuccessResponse<{
   _id: string;
   email: string;
   role: "manager" | "staff";
+  storeIds: string[];
+  storeNames: string[];
   expiresAt: string;
   resent: boolean;
 }>;
@@ -1349,6 +1368,7 @@ export type CreateTenantInviteResponse = ApiSuccessResponse<{
 export type TenantInviteDetailsResponse = ApiSuccessResponse<{
   email: string;
   role: "manager" | "staff";
+  storeNames: string[];
   tenantName: string;
   inviterName: string;
   expiresAt: string;

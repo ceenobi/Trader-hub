@@ -130,6 +130,9 @@ export default function Products() {
   const sessionQuery = useQuery(getSessionQuery());
   // Cost and margin are owner/manager information; the server omits them for staff.
   const canSeeCost = sessionQuery.data?.tenantRole !== "staff";
+  const canManageProducts =
+    sessionQuery.data?.tenantRole === "owner" ||
+    sessionQuery.data?.tenantRole === "manager";
   const products = productsQuery.data?.body.items ?? [];
   const listedProducts = productsListQuery.data?.body.items ?? [];
   const pagination = productsListQuery.data?.body.pagination;
@@ -224,7 +227,7 @@ export default function Products() {
                     {damaged > 0 && `${damaged} damaged`}
                   </span>
                 )}
-                {product.archivedAt && (
+                {product.archivedAt && canManageProducts && (
                   <button
                     aria-label={`Restore ${product.name}`}
                     className="mt-1 inline-flex items-center gap-1 rounded-full bg-status-healthy-bg px-2 py-0.5 text-xs font-medium text-status-healthy"
@@ -336,6 +339,7 @@ export default function Products() {
       locationNames,
       restoreProduct.isPending,
       canSeeCost,
+      canManageProducts,
     ],
   );
 
@@ -379,7 +383,7 @@ export default function Products() {
                 `${product.stockByLocation.reduce((total, stock) => total + stock.damagedQuantity, 0)} damaged`}
             </p>
           )}
-          {product.archivedAt && (
+          {product.archivedAt && canManageProducts && (
             <button
               aria-label={`Restore ${product.name}`}
               className="mt-1 inline-flex items-center gap-1 rounded-full bg-status-healthy-bg px-2 py-0.5 text-xs font-medium text-status-healthy"
@@ -476,14 +480,16 @@ export default function Products() {
                 <Van aria-hidden="true" />
                 Move Stock
               </ButtonLink>
-              <ButtonLink
-                size="lg"
-                className={`${addProductClass} h-11 w-full shrink-0 whitespace-nowrap rounded-full px-4 sm:w-auto`}
-                to="/dashboard/products/add"
-              >
-                <Plus aria-hidden="true" />
-                Add Product
-              </ButtonLink>
+              {canManageProducts && (
+                <ButtonLink
+                  size="lg"
+                  className={`${addProductClass} h-11 w-full shrink-0 whitespace-nowrap rounded-full px-4 sm:w-auto`}
+                  to="/dashboard/products/add"
+                >
+                  <Plus aria-hidden="true" />
+                  Add Product
+                </ButtonLink>
+              )}
             </div>
           </div>
           <div>
@@ -520,7 +526,7 @@ export default function Products() {
                         </Button>
                       )
                     )}
-                    {!showArchived && (
+                    {!showArchived && canManageProducts && (
                       <ButtonLink
                         className={`${addProductClass} h-11 rounded-full px-5`}
                         to="/dashboard/products/add"

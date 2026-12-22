@@ -25,6 +25,7 @@ export const listPurchaseOrdersController = tryCatchFn(
     const result = await listPurchaseOrdersService(
       tenant.id,
       req.query as unknown as Parameters<typeof listPurchaseOrdersService>[1],
+      tenant.storeIds,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -40,7 +41,10 @@ export const listRestockSuggestionsController = tryCatchFn(
     if (!tenant) {
       return sendErrorResponse(res, 401, "Access denied. Please log in.");
     }
-    const result = await listRestockSuggestionsService(tenant.id);
+    const result = await listRestockSuggestionsService(
+      tenant.id,
+      tenant.storeIds,
+    );
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Restock suggestions retrieved.",
@@ -58,6 +62,7 @@ export const getPurchaseOrderController = tryCatchFn(
     const result = await getPurchaseOrderService(
       tenant.id,
       req.params.purchaseOrderId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -81,6 +86,7 @@ export const createPurchaseOrderController = tryCatchFn(
       tenant.id,
       userId,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -108,6 +114,7 @@ export const updatePurchaseOrderController = tryCatchFn(
       userId,
       req.params.purchaseOrderId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -131,6 +138,7 @@ export const orderPurchaseOrderController = tryCatchFn(
       tenant.id,
       userId,
       req.params.purchaseOrderId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -155,6 +163,7 @@ export const receivePurchaseOrderController = tryCatchFn(
       userId,
       req.params.purchaseOrderId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -182,6 +191,7 @@ export const cancelPurchaseOrderController = tryCatchFn(
       userId,
       req.params.purchaseOrderId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
@@ -209,6 +219,7 @@ export const returnPurchaseOrderController = tryCatchFn(
       userId,
       req.params.purchaseOrderId as string,
       req.body,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);

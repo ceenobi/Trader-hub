@@ -30,6 +30,8 @@ export const OFFLINE_SYNC_EVENT = "ownashop:offline-sync-requested";
 
 export type CachedCatalogue = {
   userId: string;
+  /** Location scope the catalogue was cached under; a change invalidates it. */
+  scopeKey?: string;
   customers: CustomerSummary[];
   stores: StoreSummary[];
   products: ProductListItem[];
@@ -147,12 +149,19 @@ const withStore = async <T>(
 
 export const getCachedCatalogue = async (
   userId: string,
+  scopeKey?: string,
 ): Promise<CachedCatalogue | null> => {
   if (!userId) return null;
   try {
     return await withStore(CATALOGUE_STORE, "readonly", async (store) => {
-      const record = await requestToPromise(store.get(userId));
-      return (record as CachedCatalogue | undefined) ?? null;
+      const record = (await requestToPromise(
+        store.get(userId),
+      )) as CachedCatalogue | undefined;
+      if (!record) return null;
+      if (scopeKey && record.scopeKey && record.scopeKey !== scopeKey) {
+        return null;
+      }
+      return record;
     });
   } catch {
     // Private mode, blocked storage or a missing browser API: no cache.

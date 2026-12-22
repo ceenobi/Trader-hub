@@ -96,7 +96,12 @@ const requireActor = (req: Request, res: Response) => {
     sendErrorResponse(res, 401, "Access denied. Please log in.");
     return null;
   }
-  return { tenantId: tenant.id, actorRole: tenant.role, userId };
+  return {
+    tenantId: tenant.id,
+    actorRole: tenant.role,
+    scope: tenant.storeIds,
+    userId,
+  };
 };
 
 export const listNotificationsController = tryCatchFn(
@@ -107,6 +112,7 @@ export const listNotificationsController = tryCatchFn(
     const notifications = await listNotificationsService(
       context.tenantId,
       context.actorRole,
+      context.scope,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -130,6 +136,7 @@ export const listNotificationInboxController = tryCatchFn(
       tenantId: context.tenantId,
       userId: context.userId,
       actorRole: context.actorRole,
+      scope: context.scope,
       unreadOnly: unread,
       page,
       limit,
@@ -154,6 +161,7 @@ export const markNotificationReadController = tryCatchFn(
     const result = await markNotificationReadService({
       tenantId: context.tenantId,
       userId: context.userId,
+      scope: context.scope,
       notificationId: String(req.params.notificationId),
     });
     if (!result.success) {
@@ -175,6 +183,7 @@ export const markAllNotificationsReadController = tryCatchFn(
     const result = await markAllNotificationsReadService({
       tenantId: context.tenantId,
       userId: context.userId,
+      scope: context.scope,
     });
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -193,6 +202,7 @@ export const dismissNotificationController = tryCatchFn(
       tenantId: context.tenantId,
       userId: context.userId,
       actorRole: context.actorRole,
+      scope: context.scope,
       notificationId: String(req.params.notificationId),
     });
     if (!result.success) {
@@ -215,6 +225,7 @@ export const dismissAllNotificationsController = tryCatchFn(
       tenantId: context.tenantId,
       userId: context.userId,
       actorRole: context.actorRole,
+      scope: context.scope,
     });
     return sendSuccessResponse(res, 200, {
       success: true,

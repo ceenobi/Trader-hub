@@ -24,6 +24,8 @@ export interface IAuditLog extends Document {
   tenantId?: mongoose.Types.ObjectId | null;
   /** Null when the actor is the platform itself (cron, webhook). */
   actorId?: mongoose.Types.ObjectId | null;
+  /** Location the action belongs to. Absent for tenant-wide actions. */
+  storeId?: mongoose.Types.ObjectId | null;
   actorRole: AuditActorRole;
   action: AuditAction;
   targetType?: string;
@@ -39,6 +41,7 @@ const AuditLogSchema = new Schema<IAuditLog>(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", default: null },
     actorId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    storeId: { type: Schema.Types.ObjectId, ref: "Store", default: null },
     actorRole: {
       type: String,
       enum: [...AUDIT_ACTOR_ROLES],
@@ -57,6 +60,7 @@ const AuditLogSchema = new Schema<IAuditLog>(
 
 // The read path is always "this tenant, newest first".
 AuditLogSchema.index({ tenantId: 1, createdAt: -1 });
+AuditLogSchema.index({ tenantId: 1, storeId: 1, createdAt: -1 });
 // "What has this person done", for a disputed role change or a departed staffer.
 AuditLogSchema.index({ actorId: 1, createdAt: -1 });
 // Filtering by action across one tenant.

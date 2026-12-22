@@ -94,7 +94,9 @@ function LocationCard({
   store,
   isMain,
   canSetDefault,
-  canManage,
+  canEdit,
+  canArchive,
+  canDelete,
   isSettingDefault,
   isArchiving,
   incomingCount,
@@ -106,7 +108,9 @@ function LocationCard({
   store: StoreSummary;
   isMain: boolean;
   canSetDefault: boolean;
-  canManage: boolean;
+  canEdit: boolean;
+  canArchive: boolean;
+  canDelete: boolean;
   isSettingDefault: boolean;
   isArchiving: boolean;
   incomingCount: number;
@@ -217,72 +221,78 @@ function LocationCard({
           Could not load this location’s stock summary.
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
-        {isArchived ? (
-          canManage && (
-            <Button
-              aria-label={`Restore ${store.store.location}`}
-              className="size-11 rounded-full text-mainGreen"
-              disabled={isArchiving}
-              onClick={() => onArchive(store)}
-              type="button"
-              variant="outline"
-              title={`Restore ${store.store.location}`}
-            >
-              <ArchiveRestore aria-hidden="true" />
-            </Button>
-          )
-        ) : (
-          <>
-            {canSetDefault && !isMain && (
+      {(canEdit || canArchive || canDelete || (isArchived && canArchive)) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {isArchived ? (
+            canArchive && (
               <Button
-                aria-label={`Set ${store.store.location} as default location`}
+                aria-label={`Restore ${store.store.location}`}
                 className="size-11 rounded-full text-mainGreen"
-                disabled={isSettingDefault}
-                onClick={() => onSetDefault(store)}
-                type="button"
-                variant="outline"
-                title={`Set ${store.store.location} as default location`}
-              >
-                <Star aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              aria-label={`Edit ${store.store.location}`}
-              className="size-11 rounded-full text-softGray"
-              onClick={() => onEdit(store)}
-              type="button"
-              variant="outline"
-              title={`Edit ${store.store.location}`}
-            >
-              <Pencil aria-hidden="true" />
-            </Button>
-            {canManage && (
-              <Button
-                aria-label={`Archive ${store.store.location}`}
-                className="size-11 rounded-full text-softGray"
                 disabled={isArchiving}
                 onClick={() => onArchive(store)}
                 type="button"
                 variant="outline"
-                title={`Archive ${store.store.location}`}
+                title={`Restore ${store.store.location}`}
               >
-                <Archive aria-hidden="true" />
+                <ArchiveRestore aria-hidden="true" />
               </Button>
-            )}
-          </>
-        )}
-        <Button
-          aria-label={`Delete ${store.store.location}`}
-          className="size-11 rounded-full text-status-out"
-          onClick={() => onDelete(store)}
-          type="button"
-          variant="outline"
-          title={`Delete ${store.store.location}`}
-        >
-          <Trash2 aria-hidden="true" />
-        </Button>
-      </div>
+            )
+          ) : (
+            <>
+              {canSetDefault && !isMain && (
+                <Button
+                  aria-label={`Set ${store.store.location} as default location`}
+                  className="size-11 rounded-full text-mainGreen"
+                  disabled={isSettingDefault}
+                  onClick={() => onSetDefault(store)}
+                  type="button"
+                  variant="outline"
+                  title={`Set ${store.store.location} as default location`}
+                >
+                  <Star aria-hidden="true" />
+                </Button>
+              )}
+              {canEdit && (
+                <Button
+                  aria-label={`Edit ${store.store.location}`}
+                  className="size-11 rounded-full text-softGray"
+                  onClick={() => onEdit(store)}
+                  type="button"
+                  variant="outline"
+                  title={`Edit ${store.store.location}`}
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+              )}
+              {canArchive && (
+                <Button
+                  aria-label={`Archive ${store.store.location}`}
+                  className="size-11 rounded-full text-softGray"
+                  disabled={isArchiving}
+                  onClick={() => onArchive(store)}
+                  type="button"
+                  variant="outline"
+                  title={`Archive ${store.store.location}`}
+                >
+                  <Archive aria-hidden="true" />
+                </Button>
+              )}
+            </>
+          )}
+          {canDelete && (
+            <Button
+              aria-label={`Delete ${store.store.location}`}
+              className="size-11 rounded-full text-status-out"
+              onClick={() => onDelete(store)}
+              type="button"
+              variant="outline"
+              title={`Delete ${store.store.location}`}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -304,7 +314,7 @@ export default function Locations() {
   const stores = storesQuery.data?.body ?? [];
   const tenantRole = sessionQuery.data?.tenantRole;
   const isOwner = tenantRole === "owner";
-  const canManage = isOwner || tenantRole === "manager";
+  const canEdit = isOwner || tenantRole === "manager";
 
   const incomingByStore = useMemo(() => {
     const counts = new Map<string, number>();
@@ -466,14 +476,16 @@ export default function Locations() {
             Shops and warehouses, with the stock each one holds.
           </p>
         </div>
-        <Button
-          className="h-11 w-full rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
-          onClick={openCreate}
-          type="button"
-        >
-          <Plus aria-hidden="true" />
-          Add location
-        </Button>
+        {isOwner && (
+          <Button
+            className="h-11 w-full rounded-full bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
+            onClick={openCreate}
+            type="button"
+          >
+            <Plus aria-hidden="true" />
+            Add location
+          </Button>
+        )}
       </header>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -733,17 +745,20 @@ export default function Locations() {
             No locations yet
           </h2>
           <p className="mt-2 max-w-md text-body leading-6 text-ink-500">
-            Add your warehouse or another stall to track stock in each place and
-            move goods between them.
+            {isOwner
+              ? "Add your warehouse or another stall to track stock in each place and move goods between them."
+              : "Ask the business owner to add a location and assign you to it."}
           </p>
-          <Button
-            className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
-            onClick={openCreate}
-            type="button"
-          >
-            <Plus aria-hidden="true" />
-            Add location
-          </Button>
+          {isOwner && (
+            <Button
+              className="mt-6 h-11 rounded-full bg-primary px-5 text-primary-foreground hover:bg-primary/90"
+              onClick={openCreate}
+              type="button"
+            >
+              <Plus aria-hidden="true" />
+              Add location
+            </Button>
+          )}
         </section>
       ) : visibleStores.length === 0 ? (
         <section className="rounded-2xl border border-dashed border-softGray/40 bg-card p-8 text-center text-body text-ink-500">
@@ -755,7 +770,9 @@ export default function Locations() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleStores.map((store) => (
             <LocationCard
-              canManage={canManage}
+              canArchive={isOwner}
+              canDelete={isOwner}
+              canEdit={canEdit}
               canSetDefault={isOwner}
               incomingCount={incomingByStore.get(store._id) ?? 0}
               isArchiving={
@@ -772,7 +789,7 @@ export default function Locations() {
               store={store}
             />
           ))}
-          {!showArchived && (
+          {isOwner && !showArchived && (
             <li>
             <Button
               className="flex min-h-52 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-softGray/40 bg-transparent px-5 text-center text-mainBlack transition-colors hover:border-brand-soft hover:bg-card"

@@ -2,6 +2,10 @@ import { Types } from "mongoose";
 import type { z } from "zod";
 import customerModel from "../models/customer.model.js";
 import { recordAudit } from "./audit.service.js";
+import {
+  scopeStoreFilter,
+  type StoreScope,
+} from "../libs/store-scope.js";
 import invoiceModel from "../models/invoice.model.js";
 import { customerStatementUrl } from "../libs/customer-statement-token.js";
 import type {
@@ -20,6 +24,7 @@ const escapeRegex = (value: string): string =>
 export const listCustomersService = async (
   tenantId: string,
   query: z.infer<typeof listCustomersQuerySchema>,
+  scope: StoreScope = null,
 ) => {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const filter: Record<string, unknown> = {
@@ -47,6 +52,7 @@ export const listCustomersService = async (
       tenantId: tenantObjectId,
       customerId: { $ne: null },
       status: { $in: OPEN_INVOICE_STATUSES },
+      ...scopeStoreFilter(scope),
     });
     filter._id =
       query.balance === "owing" ? { $in: owingIds } : { $nin: owingIds };
@@ -74,6 +80,7 @@ export const listCustomersService = async (
             tenantId: tenantObjectId,
             customerId: { $in: customerIds },
             status: { $in: OPEN_INVOICE_STATUSES },
+            ...scopeStoreFilter(scope),
           },
         },
         {
@@ -96,6 +103,7 @@ export const listCustomersService = async (
           $match: {
             tenantId: tenantObjectId,
             status: { $in: OPEN_INVOICE_STATUSES },
+            ...scopeStoreFilter(scope),
           },
         },
         {
@@ -162,7 +170,11 @@ export const listCustomersService = async (
   };
 };
 
-export const getReceivablesAgingService = async (tenantId: string) => {  const tenantObjectId = new Types.ObjectId(tenantId);
+export const getReceivablesAgingService = async (
+  tenantId: string,
+  scope: StoreScope = null,
+) => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
   const now = new Date();
 
   const rows = await invoiceModel.aggregate<{
@@ -177,6 +189,7 @@ export const getReceivablesAgingService = async (tenantId: string) => {  const t
         tenantId: tenantObjectId,
         status: { $in: ["sent", "partial"] },
         balanceKobo: { $gt: 0 },
+        ...scopeStoreFilter(scope),
       },
     },
     {
@@ -341,6 +354,7 @@ const serializeCustomer = (customer: {
 export const getCustomerService = async (
   tenantId: string,
   customerId: string,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -373,6 +387,7 @@ export const getCustomerService = async (
         tenantId: tenantObjectId,
         customerId: customer._id,
         status: { $ne: "void" },
+        ...scopeStoreFilter(scope),
       })
       .select(
         "number status totalKobo carriedOutKobo amountPaidKobo balanceKobo dueDate createdAt sentAt",
@@ -386,6 +401,7 @@ export const getCustomerService = async (
           tenantId: tenantObjectId,
           customerId: customer._id,
           status: { $in: OPEN_INVOICE_STATUSES },
+          ...scopeStoreFilter(scope),
         },
       },
       {
@@ -418,10 +434,15 @@ export const getCustomerService = async (
       sentAt: invoice.sentAt ?? null,
       createdAt: invoice.createdAt,
     })),
-    statementUrl: customerStatementUrl(
-      customer._id.toString(),
-      customer.statementTokenVersion ?? 0,
-    ),
+    // Statement links cover the whole customer across locations, so only an
+    // unrestricted viewer receives one.
+    statementUrl:
+      scope === null
+        ? customerStatementUrl(
+            customer._id.toString(),
+            customer.statementTokenVersion ?? 0,
+          )
+        : "",
   };
 };
 
@@ -481,9 +502,17 @@ export const rotateCustomerStatementLinkService = async (
   tenantId: string,
   customerId: string,
   actorId?: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; statementUrl: string } | ServiceError> => {
   if (!Types.ObjectId.isValid(customerId)) {
     return { success: false, status: 400, message: "Invalid customer." };
+  }
+  if (scope !== null) {
+    return {
+      success: false,
+      status: 403,
+      message: "Only the owner can reset a customer statement link.",
+    };
   }
 
   const customer = await customerModel.findOneAndUpdate(
@@ -522,9 +551,17 @@ export const deleteCustomerService = async (
   tenantId: string,
   customerId: string,
   actorId?: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; message: string } | ServiceError> => {
   if (!Types.ObjectId.isValid(customerId)) {
     return { success: false, status: 400, message: "Invalid customer." };
+  }
+  if (scope !== null) {
+    return {
+      success: false,
+      status: 403,
+      message: "Only the owner can remove a customer.",
+    };
   }
 
   const tenantObjectId = new Types.ObjectId(tenantId);

@@ -18,6 +18,8 @@ import {
   resendOtpSchema,
   resetPasswordSchema,
   signUpSchema,
+  teamInviteFormSchema,
+  teamMemberAccessSchema,
   variantAxisSchema,
   variantPayloadSchema,
   verifyEmailSchema,
@@ -234,6 +236,30 @@ describe("business, product and variant schemas", () => {
     expect(
       cancelTransferFormSchema.safeParse({ reason: "x".repeat(281) }).success,
     ).toBe(false);
+  });
+});
+
+describe("team access schemas", () => {
+  it("requires at least one location when inviting or reassigning", () => {
+    expect(
+      teamInviteFormSchema.safeParse({
+        email: "ada@example.com",
+        role: "staff",
+        storeIds: [storeId],
+      }).success,
+    ).toBe(true);
+    const noLocations = teamInviteFormSchema.safeParse({
+      email: "ada@example.com",
+      role: "staff",
+      storeIds: [],
+    });
+    expect(noLocations.success).toBe(false);
+    expect(
+      teamMemberAccessSchema.safeParse({ storeIds: [] }).success,
+    ).toBe(false);
+    expect(
+      teamMemberAccessSchema.safeParse({ storeIds: [storeId] }).success,
+    ).toBe(true);
   });
 });
 

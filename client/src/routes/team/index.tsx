@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
   Clock,
   Crown,
   Loader2,
   Mail,
+  MapPin,
+  Pencil,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -24,22 +27,24 @@ import RoleBadge from "@/components/ui/role-badge";
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { ROLE_LABELS } from "@/lib/constants";
+import {
+  teamInviteFormSchema,
+  teamMemberAccessSchema,
+} from "@/lib/validations";
 import { queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
+import { useStores } from "@/features/stores/api";
 import type {
+  CreateTenantInviteRequest,
   CreateTenantInviteResponse,
   TenantInvite,
   TenantInvitesResponse,
   TenantMember,
   TenantMembersResponse,
+  UpdateTenantMemberRequest,
 } from "@/types";
 
-const inviteSchema = z.object({
-  email: z.email({ message: "Enter a valid email address" }),
-  role: z.enum(["manager", "staff"]),
-});
-
-type InviteFormData = z.infer<typeof inviteSchema>;
+type InviteFormData = z.infer<typeof teamInviteFormSchema>;
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -60,18 +65,79 @@ const initials = (name: string) =>
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 
+const locationSummary = (
+  role: TenantMember["tenantRole"],
+  storeIds: string[],
+  storeNames: string[],
+) => {
+  if (role === "owner") return "All locations";
+  if (storeNames.length > 0) return storeNames.join(", ");
+  if (storeIds.length > 0) return `${storeIds.length} locations`;
+  return "No locations assigned";
+};
+
+function LocationPicker({
+  stores,
+  selected,
+  onChange,
+  disabled = false,
+}: {
+  stores: Array<{ _id: string; store: { location: string } }>;
+  selected: string[];
+  onChange: (storeIds: string[]) => void;
+  disabled?: boolean;
+}) {
+  const toggle = (storeId: string) => {
+    onChange(
+      selected.includes(storeId)
+        ? selected.filter((id) => id !== storeId)
+        : [...selected, storeId],
+    );
+  };
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {stores.map((store) => {
+        const isSelected = selected.includes(store._id);
+        return (
+          <button
+            key={store._id}
+            type="button"
+            aria-pressed={isSelected}
+            disabled={disabled}
+            onClick={() => toggle(store._id)}
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-60 ${
+              isSelected
+                ? "border-mainGreen bg-mainGreen/10 text-mainGreen"
+                : "border-border-soft bg-card text-mainBlack hover:bg-surface-subtle"
+            }`}
+          >
+            {isSelected && <Check aria-hidden="true" className="size-3.5" />}
+            <MapPin aria-hidden="true" className="size-3.5" />
+            {store.store.location}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function MemberRow({
   member,
   isOwner,
   canManage,
+  canEditAccess,
   onRoleChange,
+  onEditAccess,
   onRemove,
   isUpdating,
 }: {
   member: TenantMember;
   isOwner: boolean;
   canManage: boolean;
+  canEditAccess: boolean;
   onRoleChange: (role: "manager" | "staff") => void;
+  onEditAccess: () => void;
   onRemove: () => void;
   isUpdating: boolean;
 }) {
@@ -91,10 +157,20 @@ function MemberRow({
             )}
           </p>
           <p className="truncate text-sm text-softGray">{member.email}</p>
+          <p className="mt-1 flex items-start gap-1 text-xs text-softGray">
+            <MapPin aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+            <span className="min-w-0 break-words">
+              {locationSummary(
+                member.tenantRole,
+                member.storeIds ?? [],
+                member.storeNames ?? [],
+              )}
+            </span>
+          </p>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 sm:justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
         {isOwner && member.tenantRole !== "owner" && !member.isSelf ? (
           <FormSelect
             options={[
@@ -112,6 +188,20 @@ function MemberRow({
           />
         ) : (
           <RoleBadge role={member.tenantRole} />
+        )}
+
+        {canEditAccess && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isUpdating}
+            onClick={onEditAccess}
+            aria-label={`Edit locations for ${member.name}`}
+          >
+            <Pencil aria-hidden="true" />
+            <span className="hidden sm:inline">Locations</span>
+          </Button>
         )}
 
         {canManage && member.tenantRole !== "owner" && !member.isSelf && (
@@ -151,6 +241,12 @@ function InviteRow({
             {ROLE_LABELS[invite.role]}
           </span>
           <span className="inline-flex items-center gap-1">
+            <MapPin aria-hidden="true" className="size-3" />
+            {invite.storeNames?.length
+              ? invite.storeNames.join(", ")
+              : "Locations unavailable"}
+          </span>
+          <span className="inline-flex items-center gap-1">
             <Clock aria-hidden="true" className="size-3" />
             Expires {formatDate(invite.expiresAt)}
           </span>
@@ -179,11 +275,28 @@ export default function TeamPage() {
   const [pendingRemoval, setPendingRemoval] = useState<TenantMember | null>(
     null,
   );
+  const [editingMember, setEditingMember] = useState<TenantMember | null>(null);
+  const [accessStoreIds, setAccessStoreIds] = useState<string[]>([]);
+  const [accessError, setAccessError] = useState("");
   const sessionQuery = useQuery(getSessionQuery());
   const session = sessionQuery.data;
   const canManage =
     session?.tenantRole === "owner" || session?.tenantRole === "manager";
   const isOwner = session?.tenantRole === "owner";
+  // A manager may only remove staff whose locations are all inside their own
+  // scope (the server enforces the same rule).
+  const canRemoveMember = (member: TenantMember) => {
+    if (isOwner) return true;
+    if (!canManage) return false;
+    const managerStoreIds = session?.storeIds;
+    if (!managerStoreIds) return false;
+    return (
+      member.storeIds.length > 0 &&
+      member.storeIds.every((id) => managerStoreIds.includes(id))
+    );
+  };
+  const storesQuery = useStores();
+  const stores = storesQuery.data?.body ?? [];
 
   const {
     register,
@@ -192,8 +305,8 @@ export default function TeamPage() {
     reset,
     formState: { errors },
   } = useForm<InviteFormData>({
-    resolver: zodResolver(inviteSchema),
-    defaultValues: { email: "", role: "staff" },
+    resolver: zodResolver(teamInviteFormSchema),
+    defaultValues: { email: "", role: "staff", storeIds: [] },
     mode: "onChange",
   });
 
@@ -213,10 +326,13 @@ export default function TeamPage() {
 
   const inviteMutation = useMutation({
     mutationFn: (values: InviteFormData) =>
-      api.post<CreateTenantInviteResponse["body"]>("/tenant/invites", values),
+      api.post<CreateTenantInviteResponse["body"]>(
+        "/tenant/invites",
+        values satisfies CreateTenantInviteRequest,
+      ),
     onSuccess: (response) => {
       toast.success(response.message);
-      reset({ email: "", role: "staff" });
+      reset({ email: "", role: "staff", storeIds: [] });
       track("invite_sent", { role: response.body?.role ?? "staff" });
       void queryClient.invalidateQueries({ queryKey: ["tenant-invites"] });
     },
@@ -230,10 +346,38 @@ export default function TeamPage() {
     }: {
       userId: string;
       role: "manager" | "staff";
-    }) =>
-      api.patch(`/tenant/members/${encodeURIComponent(userId)}`, { role }),
+    }) => {
+      const payload: UpdateTenantMemberRequest = { role };
+      return api.patch(
+        `/tenant/members/${encodeURIComponent(userId)}`,
+        payload,
+      );
+    },
     onSuccess: (response) => {
       toast.success(response.message);
+      void queryClient.invalidateQueries({ queryKey: ["tenant-members"] });
+      void queryClient.invalidateQueries({ queryKey: ["session"] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const accessMutation = useMutation({
+    mutationFn: ({
+      userId,
+      storeIds,
+    }: {
+      userId: string;
+      storeIds: string[];
+    }) => {
+      const payload: UpdateTenantMemberRequest = { storeIds };
+      return api.patch(
+        `/tenant/members/${encodeURIComponent(userId)}`,
+        payload,
+      );
+    },
+    onSuccess: (response) => {
+      toast.success(response.message);
+      setEditingMember(null);
       void queryClient.invalidateQueries({ queryKey: ["tenant-members"] });
     },
     onError: (error) => toast.error(error.message),
@@ -260,8 +404,33 @@ export default function TeamPage() {
     onError: (error) => toast.error(error.message),
   });
 
+  const openAccessEditor = (member: TenantMember) => {
+    setEditingMember(member);
+    setAccessStoreIds(member.storeIds ?? []);
+    setAccessError("");
+  };
+
+  const saveAccess = () => {
+    if (!editingMember) return;
+    const parsed = teamMemberAccessSchema.safeParse({
+      storeIds: accessStoreIds,
+    });
+    if (!parsed.success) {
+      setAccessError(
+        parsed.error.issues[0]?.message ?? "Choose at least one location",
+      );
+      return;
+    }
+    setAccessError("");
+    accessMutation.mutate({
+      userId: editingMember._id,
+      storeIds: parsed.data.storeIds,
+    });
+  };
+
   const members = membersQuery.data?.body ?? [];
   const invites = invitesQuery.data?.body ?? [];
+  const hasStores = stores.length > 0;
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
@@ -310,66 +479,107 @@ export default function TeamPage() {
                   Invite a teammate
                 </h2>
                 <p className="mt-1 text-sm text-softGray">
-                  They’ll get an email with a link to join your business.
+                  They’ll get an email with a link to join your business and
+                  access only the locations you choose.
                 </p>
               </div>
             </div>
 
             <form
-              className="mt-5 grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start"
+              className="mt-5 space-y-4"
               noValidate
               onSubmit={handleSubmit((values) => inviteMutation.mutate(values))}
             >
-              <FormBox
-                label="Email address"
-                type="email"
-                placeholder="teammate@example.com"
-                id="invite-email"
-                register={register}
-                errors={errors.email}
-                name="email"
-              />
-              <FormBox
-                label="Role"
-                type="select"
-                placeholder="Choose a role"
-                id="invite-role"
-                register={register}
-                errors={errors.role}
-                name="role"
-                inputType="select"
-                control={control}
-                options={
-                  isOwner
-                    ? [
-                        { id: "staff", name: "Staff" },
-                        { id: "manager", name: "Manager" },
-                      ]
-                    : [{ id: "staff", name: "Staff" }]
-                }
-              />
-              {/* Top-aligned row: the spacer keeps the button on the input line
-                  while an error message under a field only grows that column. */}
-              <div className="flex flex-col gap-3">
-                <span
-                  aria-hidden="true"
-                  className="hidden text-sm font-medium leading-snug sm:block"
-                >
-                  &nbsp;
-                </span>
-                <Button
-                  type="submit"
-                  className="h-12 rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
-                  disabled={inviteMutation.isPending}
-                >
-                  {inviteMutation.isPending ? (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
-                  ) : (
-                    <Mail aria-hidden="true" />
-                  )}
-                  {inviteMutation.isPending ? "Sending…" : "Send invite"}
-                </Button>
+              <div className="grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start">
+                <FormBox
+                  label="Email address"
+                  type="email"
+                  placeholder="teammate@example.com"
+                  id="invite-email"
+                  register={register}
+                  errors={errors.email}
+                  name="email"
+                />
+                <FormBox
+                  label="Role"
+                  type="select"
+                  placeholder="Choose a role"
+                  id="invite-role"
+                  register={register}
+                  errors={errors.role}
+                  name="role"
+                  inputType="select"
+                  control={control}
+                  options={
+                    isOwner
+                      ? [
+                          { id: "staff", name: "Staff" },
+                          { id: "manager", name: "Manager" },
+                        ]
+                      : [{ id: "staff", name: "Staff" }]
+                  }
+                />
+                {/* Top-aligned row: the spacer keeps the button on the input line
+                    while an error message under a field only grows that column. */}
+                <div className="flex flex-col gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="hidden text-sm font-medium leading-snug sm:block"
+                  >
+                    &nbsp;
+                  </span>
+                  <Button
+                    type="submit"
+                    className="h-12 rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
+                    disabled={inviteMutation.isPending || !hasStores}
+                  >
+                    {inviteMutation.isPending ? (
+                      <Loader2 aria-hidden="true" className="animate-spin" />
+                    ) : (
+                      <Mail aria-hidden="true" />
+                    )}
+                    {inviteMutation.isPending ? "Sending…" : "Send invite"}
+                  </Button>
+                </div>
               </div>
+
+              <Controller
+                control={control}
+                name="storeIds"
+                render={({ field }) => (
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium text-mainBlack">
+                      Locations
+                    </legend>
+                    {storesQuery.isPending ? (
+                      <p className="text-sm text-softGray">
+                        Loading locations…
+                      </p>
+                    ) : storesQuery.isError ? (
+                      <p className="text-sm text-destructive" role="alert">
+                        Could not load your locations. Refresh and try again.
+                      </p>
+                    ) : hasStores ? (
+                      <LocationPicker
+                        stores={stores}
+                        selected={field.value ?? []}
+                        onChange={field.onChange}
+                        disabled={inviteMutation.isPending}
+                      />
+                    ) : (
+                      <p className="text-sm text-softGray">
+                        Add a location before inviting teammates.
+                      </p>
+                    )}
+                    {errors.storeIds && (
+                      <p className="mt-1.5 text-sm text-destructive" role="alert">
+                        {errors.storeIds.message ??
+                          "Choose at least one location"}
+                      </p>
+                    )}
+                  </fieldset>
+                )}
+              />
             </form>
           </section>
 
@@ -413,16 +623,24 @@ export default function TeamPage() {
                     key={member._id}
                     member={member}
                     isOwner={isOwner}
-                    canManage={canManage}
+                    canManage={canRemoveMember(member)}
+                    canEditAccess={
+                      isOwner &&
+                      member.tenantRole !== "owner" &&
+                      !member.isSelf
+                    }
                     isUpdating={
                       (roleMutation.isPending &&
                         roleMutation.variables?.userId === member._id) ||
+                      (accessMutation.isPending &&
+                        accessMutation.variables?.userId === member._id) ||
                       (removeMutation.isPending &&
                         removeMutation.variables === member._id)
                     }
                     onRoleChange={(role) =>
                       roleMutation.mutate({ userId: member._id, role })
                     }
+                    onEditAccess={() => openAccessEditor(member)}
                     onRemove={() => setPendingRemoval(member)}
                   />
                 ))}
@@ -505,9 +723,9 @@ export default function TeamPage() {
             </dt>
             <dd className="mt-0.5 pl-6 text-sm leading-6 text-softGray">
               Everything a manager can do, plus billing and subscription,
-              business profile, payout account, changing team roles, and
-              choosing the default location. Only one owner exists per
-              business.
+              business profile, payout account, adding or archiving locations,
+              choosing the default location, inviting managers, and changing
+              anyone’s role or locations. Only one owner exists per business.
             </dd>
           </div>
           <div>
@@ -516,9 +734,10 @@ export default function TeamPage() {
               Manager
             </dt>
             <dd className="mt-0.5 pl-6 text-sm leading-6 text-softGray">
-              Everything staff can do, plus creating, editing and removing
-              locations, voiding invoices, rotating payment links, and inviting
-              or removing staff.
+              Manages the locations they’re assigned: editing location details,
+              products, invoices, stock transfers, purchase orders and reports.
+              They can invite and remove staff within those locations, but
+              cannot see or change other locations.
             </dd>
           </div>
           <div>
@@ -527,13 +746,81 @@ export default function TeamPage() {
               Staff
             </dt>
             <dd className="mt-0.5 pl-6 text-sm leading-6 text-softGray">
-              Run the shop day to day: create invoices and record payments,
-              manage products and stock, adjust or count stock, move stock
-              between locations, and manage customers.
+              Run the shop day to day at their assigned locations: create
+              invoices and record payments, adjust or count stock, move stock
+              between locations, and manage customers. Product prices and
+              costs are read-only for staff.
             </dd>
           </div>
         </dl>
       </details>
+
+      {editingMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-access-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+            <h2
+              id="edit-access-title"
+              className="text-lg font-bold text-mainBlack"
+            >
+              Locations for {editingMember.name}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-softGray">
+              They’ll only see and work with data from the locations you pick.
+            </p>
+            <div className="mt-4">
+              {storesQuery.isPending ? (
+                <p className="text-sm text-softGray">Loading locations…</p>
+              ) : hasStores ? (
+                <LocationPicker
+                  stores={stores}
+                  selected={accessStoreIds}
+                  onChange={(next) => {
+                    setAccessStoreIds(next);
+                    setAccessError("");
+                  }}
+                  disabled={accessMutation.isPending}
+                />
+              ) : (
+                <p className="text-sm text-softGray">
+                  Add a location before assigning teammates.
+                </p>
+              )}
+              {accessError && (
+                <p className="mt-2 text-sm text-destructive" role="alert">
+                  {accessError}
+                </p>
+              )}
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                variant="outline"
+                className="h-11 rounded-full"
+                disabled={accessMutation.isPending}
+                onClick={() => setEditingMember(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="h-11 rounded-full"
+                disabled={accessMutation.isPending}
+                onClick={saveAccess}
+              >
+                {accessMutation.isPending ? (
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Check aria-hidden="true" />
+                )}
+                {accessMutation.isPending ? "Saving…" : "Save locations"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pendingRemoval && (
         <div

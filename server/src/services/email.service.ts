@@ -87,18 +87,21 @@ export class EmailService {
     inviterName,
     tenantName,
     role,
+    storeNames,
   }: {
     email: string;
     inviteLink: string;
     inviterName: string;
     tenantName: string;
     role: string;
+    storeNames?: string[];
   }): Promise<{ success: boolean; queued: boolean }> {
     const htmlBody = tenantInviteTemplate(
       inviteLink,
       inviterName,
       tenantName,
       role,
+      storeNames,
     );
     await queueEmail(
       email,

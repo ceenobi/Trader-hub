@@ -9,6 +9,7 @@ import {
   type NotificationCategory,
 } from "../libs/notification-types.js";
 import type { TenantRole } from "../types/tenant.js";
+import { scopeStoreFilter, type StoreScope } from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -35,6 +36,8 @@ const isDuplicateKeyError = (error: unknown): boolean =>
  */
 export const createNotification = async (input: {
   tenantId: Types.ObjectId | string;
+  /** Location the event belongs to; omit for tenant-wide rows. */
+  storeId?: string;
   type: string;
   title: string;
   message?: string;
@@ -43,8 +46,13 @@ export const createNotification = async (input: {
   dedupeKey?: string;
 }): Promise<void> => {
   try {
+    const storeId =
+      input.storeId && Types.ObjectId.isValid(input.storeId)
+        ? new Types.ObjectId(input.storeId)
+        : null;
     await notificationModel.create({
       tenantId: new Types.ObjectId(input.tenantId.toString()),
+      ...(storeId && { storeId }),
       type: input.type,
       audience: input.audience ?? "all",
       title: input.title,
@@ -65,6 +73,7 @@ export const listNotificationInboxService = async ({
   tenantId,
   userId,
   actorRole,
+  scope = null,
   unreadOnly,
   page,
   limit,
@@ -72,6 +81,7 @@ export const listNotificationInboxService = async ({
   tenantId: string;
   userId: string;
   actorRole: TenantRole;
+  scope?: StoreScope;
   unreadOnly: boolean;
   page: number;
   limit: number;
@@ -98,6 +108,9 @@ export const listNotificationInboxService = async ({
     dismissedBy: { $ne: userObjectId },
     // Owner-only items (billing) never reach staff or managers.
     ...(actorRole !== "owner" && { audience: "all" as const }),
+    // Scoped members only see events for their locations; tenant-wide rows
+    // stay with the owner and unrestricted managers.
+    ...scopeStoreFilter(scope),
     ...(mutedTypes.length > 0 && { type: { $nin: mutedTypes } }),
   };
   const filter = {
@@ -143,16 +156,19 @@ export const listNotificationInboxService = async ({
 export const markNotificationReadService = async ({
   tenantId,
   userId,
+  scope = null,
   notificationId,
 }: {
   tenantId: string;
   userId: string;
+  scope?: StoreScope;
   notificationId: string;
 }): Promise<{ success: true; message: string } | ServiceError> => {
   const notification = await notificationModel.findOneAndUpdate(
     {
       _id: new Types.ObjectId(notificationId),
       tenantId: new Types.ObjectId(tenantId),
+      ...scopeStoreFilter(scope),
     },
     { $addToSet: { readBy: new Types.ObjectId(userId) } },
     { returnDocument: "after" },
@@ -167,9 +183,11 @@ export const markNotificationReadService = async ({
 export const markAllNotificationsReadService = async ({
   tenantId,
   userId,
+  scope = null,
 }: {
   tenantId: string;
   userId: string;
+  scope?: StoreScope;
 }): Promise<{ success: true; message: string; updated: number }> => {
   const userObjectId = new Types.ObjectId(userId);
   const result = await notificationModel.updateMany(
@@ -177,6 +195,7 @@ export const markAllNotificationsReadService = async ({
       tenantId: new Types.ObjectId(tenantId),
       dismissedBy: { $ne: userObjectId },
       readBy: { $ne: userObjectId },
+      ...scopeStoreFilter(scope),
     },
     { $addToSet: { readBy: userObjectId } },
   );
@@ -193,11 +212,13 @@ export const dismissNotificationService = async ({
   tenantId,
   userId,
   actorRole,
+  scope = null,
   notificationId,
 }: {
   tenantId: string;
   userId: string;
   actorRole: TenantRole;
+  scope?: StoreScope;
   notificationId: string;
 }): Promise<{ success: true; message: string } | ServiceError> => {
   const notification = await notificationModel.findOneAndUpdate(
@@ -205,6 +226,7 @@ export const dismissNotificationService = async ({
       _id: new Types.ObjectId(notificationId),
       tenantId: new Types.ObjectId(tenantId),
       ...(actorRole !== "owner" && { audience: "all" }),
+      ...scopeStoreFilter(scope),
     },
     { $addToSet: { dismissedBy: new Types.ObjectId(userId) } },
     { returnDocument: "after" },
@@ -220,10 +242,12 @@ export const dismissAllNotificationsService = async ({
   tenantId,
   userId,
   actorRole,
+  scope = null,
 }: {
   tenantId: string;
   userId: string;
   actorRole: TenantRole;
+  scope?: StoreScope;
 }): Promise<{ success: true; message: string; updated: number }> => {
   const userObjectId = new Types.ObjectId(userId);
   const result = await notificationModel.updateMany(
@@ -231,6 +255,7 @@ export const dismissAllNotificationsService = async ({
       tenantId: new Types.ObjectId(tenantId),
       dismissedBy: { $ne: userObjectId },
       ...(actorRole !== "owner" && { audience: "all" }),
+      ...scopeStoreFilter(scope),
     },
     { $addToSet: { dismissedBy: userObjectId } },
   );

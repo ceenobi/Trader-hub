@@ -94,7 +94,7 @@ router.delete(
   verifySession,
   requireVerifiedEmail,
   requireTenant,
-  requireTenantRole("owner", "manager", "staff"),
+  requireTenantRole("owner", "manager"),
   requireActiveSubscription,
   validateParams(customerIdParamSchema),
   deleteCustomerController,

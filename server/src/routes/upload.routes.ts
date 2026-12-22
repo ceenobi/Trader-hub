@@ -2,6 +2,7 @@ import { Router } from "express";
 import { deleteFile, uploadFile } from "../controllers/upload.controller.js";
 import {
   requireTenant,
+  requireTenantRole,
   requireVerifiedEmail,
   verifySession,
 } from "../middlewares/auth.middleware.js";
@@ -11,7 +12,12 @@ import { customRateLimiter } from "../middlewares/ratelimit.middleware.js";
 
 const router = Router();
 
-router.use(verifySession, requireVerifiedEmail, requireTenant);
+router.use(
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  requireTenantRole("owner", "manager"),
+);
 
 router.post(
   "/",

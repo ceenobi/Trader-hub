@@ -16,6 +16,11 @@ import {
   DEFAULT_LOW_STOCK_THRESHOLD,
 } from "../types/store.js";
 import { newStockByStore } from "./sales-velocity.service.js";
+import {
+  isStoreInScope,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 const DAY_MS = 86_400_000;
 
@@ -50,9 +55,14 @@ export type LocationPerformance = {
 export const getLocationPerformanceService = async (
   tenantId: string,
   storeId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; performance: LocationPerformance } | ServiceError> => {
   if (!Types.ObjectId.isValid(storeId)) {
     return { success: false, status: 400, message: "Invalid location." };
+  }
+
+  if (!isStoreInScope(scope, storeId)) {
+    return storeAccessDenied();
   }
 
   const tenantObjectId = new Types.ObjectId(tenantId);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Coins, HandCoins, Link2, Mail, MessageCircle, Pencil, Phone, ReceiptText, RotateCw, Share2, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import {
   buildStatementWhatsAppUrl,
 } from "@/lib/customer-statement";
 import { formatDate, formatKobo, toWhatsAppNumber } from "@/lib/utils";
+import { getSessionQuery } from "@/middlewares/auth";
 
 const PROFILE_LABELS = {
   retail: "Retail",
@@ -34,6 +36,13 @@ export default function CustomerDetail() {
   const { customerId = "" } = useParams();
   const navigate = useNavigate();
   const customerQuery = useCustomer(customerId);
+  const sessionQuery = useQuery(getSessionQuery());
+  const tenantRole = sessionQuery.data?.tenantRole;
+  const storeIds = sessionQuery.data?.storeIds;
+  // Removing a customer or rotating their statement link is tenant-wide, so
+  // only the owner or an unrestricted manager may do it.
+  const canManageCustomerLifecycle =
+    tenantRole === "owner" || (tenantRole === "manager" && storeIds === null);
   const updateCustomer = useUpdateCustomer();
   const deleteCustomer = useDeleteCustomer();
   const rotateStatementLink = useRotateCustomerStatementLink();
@@ -140,15 +149,17 @@ export default function CustomerDetail() {
               >
                 <Link2 aria-hidden="true" />
               </Button>
-              <Button
-                aria-label={`Reset ${customer.name}'s statement link`}
-                className="h-11 rounded-full"
-                onClick={() => setConfirmResetLink(true)}
-                type="button"
-                variant="outline"
-              >
-                <RotateCw aria-hidden="true" />
-              </Button>
+              {canManageCustomerLifecycle && (
+                <Button
+                  aria-label={`Reset ${customer.name}'s statement link`}
+                  className="h-11 rounded-full"
+                  onClick={() => setConfirmResetLink(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  <RotateCw aria-hidden="true" />
+                </Button>
+              )}
             </>
           )}
           <Button
@@ -160,15 +171,17 @@ export default function CustomerDetail() {
             <Pencil aria-hidden="true" />
             {editing ? "Close edit" : "Edit"}
           </Button>
-          <Button
-            aria-label={`Remove ${customer.name}`}
-            className="h-11 rounded-full text-status-out"
-            onClick={() => setConfirmDelete(true)}
-            type="button"
-            variant="outline"
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
+          {canManageCustomerLifecycle && (
+            <Button
+              aria-label={`Remove ${customer.name}`}
+              className="h-11 rounded-full text-status-out"
+              onClick={() => setConfirmDelete(true)}
+              type="button"
+              variant="outline"
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          )}
         </div>
       </header>
 

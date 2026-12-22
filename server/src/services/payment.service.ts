@@ -21,6 +21,12 @@ import invoiceModel from "../models/invoice.model.js";
 import paymentModel from "../models/payment.model.js";
 import storeModel from "../models/store.model.js";
 import authUserModel from "../models/auth-user.model.js";
+import {
+  isStoreInScope,
+  scopeStoreFilter,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -143,12 +149,45 @@ const serializePayment = ({
 export const listPaymentsService = async (
   tenantId: string,
   query: z.infer<typeof listPaymentsQuerySchema>,
-) => {
+  scope: StoreScope = null,
+): Promise<
+  | {
+      items: Array<ReturnType<typeof serializePayment>>;
+      summary: {
+        todayKobo: number;
+        todayCount: number;
+        monthKobo: number;
+        totalKobo: number;
+        succeededCount: number;
+        pendingCount: number;
+        failedCount: number;
+      };
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+        hasNext: boolean;
+        hasPrev: boolean;
+      };
+    }
+  | ServiceError
+> => {
+  if (query.storeId && !isStoreInScope(scope, query.storeId)) {
+    return storeAccessDenied();
+  }
   const tenantObjectId = new Types.ObjectId(tenantId);
 
   const filter: Record<string, unknown> = { tenantId: tenantObjectId };
   if (query.status) filter.status = query.status;
   if (query.provider) filter.provider = query.provider;
+  const scopeInvoiceIds =
+    scope === null
+      ? null
+      : await invoiceModel.distinct("_id", {
+          tenantId: tenantObjectId,
+          ...scopeStoreFilter(scope),
+        });
   if (query.storeId) {
     // Payments belong to an invoice, and the invoice knows where it was
     // issued, so resolve the store's invoices first.
@@ -157,6 +196,8 @@ export const listPaymentsService = async (
       storeId: new Types.ObjectId(query.storeId),
     });
     filter.invoiceId = { $in: invoiceIds };
+  } else if (scopeInvoiceIds !== null) {
+    filter.invoiceId = { $in: scopeInvoiceIds };
   }
   if (query.from || query.to) {
     filter.createdAt = {
@@ -228,7 +269,14 @@ export const listPaymentsService = async (
       todayCashKobo: number;
       todayManualKobo: number;
     }>([
-      { $match: { tenantId: tenantObjectId } },
+      {
+        $match: {
+          tenantId: tenantObjectId,
+          ...(scopeInvoiceIds !== null && {
+            invoiceId: { $in: scopeInvoiceIds },
+          }),
+        },
+      },
       {
         $addFields: {
           when: { $ifNull: ["$paidAt", "$createdAt"] },
@@ -365,8 +413,16 @@ export type PaymentRangeSummary = {
 export const getPaymentRangeSummaryService = async (
   tenantId: string,
   range: PaymentRange,
+  scope: StoreScope = null,
 ): Promise<PaymentRangeSummary> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
+  const scopeInvoiceIds =
+    scope === null
+      ? null
+      : await invoiceModel.distinct("_id", {
+          tenantId: tenantObjectId,
+          ...scopeStoreFilter(scope),
+        });
   const now = new Date();
   const window = getRangeWindow(range, now);
   const bucketExpression = {
@@ -385,6 +441,9 @@ export const getPaymentRangeSummaryService = async (
       $match: {
         tenantId: tenantObjectId,
         status: "succeeded",
+        ...(scopeInvoiceIds !== null && {
+          invoiceId: { $in: scopeInvoiceIds },
+        }),
         $or: [
           { paidAt: { $gte: window.previousStart } },
           { paidAt: null, createdAt: { $gte: window.previousStart } },
@@ -469,7 +528,11 @@ export type PaymentReceiptData = {
   refundedKobo: number;
 };
 
-const loadPaymentContext = async (tenantId: string, paymentId: string) => {
+const loadPaymentContext = async (
+  tenantId: string,
+  paymentId: string,
+  scope: StoreScope = null,
+) => {
   if (!Types.ObjectId.isValid(paymentId)) {
     return {
       ok: false as const,
@@ -496,6 +559,16 @@ const loadPaymentContext = async (tenantId: string, paymentId: string) => {
       "number customerSnapshot status totalKobo amountPaidKobo balanceKobo storeId tokenVersion",
     )
     .lean()) as unknown as InvoiceRow | null;
+  if (
+    scope !== null &&
+    (!invoice || !isStoreInScope(scope, invoice.storeId.toString()))
+  ) {
+    return {
+      ok: false as const,
+      status: 404,
+      message: "Payment not found.",
+    };
+  }
   const store = invoice
     ? await storeModel
         .findById(invoice.storeId)
@@ -512,6 +585,7 @@ const loadPaymentContext = async (tenantId: string, paymentId: string) => {
 export const getPaymentService = async (
   tenantId: string,
   paymentId: string,
+  scope: StoreScope = null,
 ): Promise<
   | {
       success: true;
@@ -527,7 +601,7 @@ export const getPaymentService = async (
     }
   | ServiceError
 > => {
-  const context = await loadPaymentContext(tenantId, paymentId);
+  const context = await loadPaymentContext(tenantId, paymentId, scope);
   if (!context.ok) {
     return {
       success: false,
@@ -573,8 +647,9 @@ export const getPaymentService = async (
 export const getPaymentReceiptService = async (
   tenantId: string,
   paymentId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; data: PaymentReceiptData } | ServiceError> => {
-  const context = await loadPaymentContext(tenantId, paymentId);
+  const context = await loadPaymentContext(tenantId, paymentId, scope);
   if (!context.ok) {
     return {
       success: false,

@@ -21,6 +21,7 @@ export const listAuditController = tryCatchFn(
     const result = await listTenantAudit(
       tenant.id,
       req.query as unknown as Parameters<typeof listTenantAudit>[1],
+      tenant.storeIds,
     );
 
     return sendSuccessResponse(res, 200, {

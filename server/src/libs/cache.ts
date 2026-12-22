@@ -52,7 +52,15 @@ const sortedQueryString = (query: Request["query"]): string => {
 const requestScope = (req: Request): string => {
   const tenantId = req.tenant?.id ?? req.session?.tenantId;
   if (!tenantId) return "public";
-  return `t:${tenantId}:${req.tenant?.role ?? "member"}`;
+  // Location scope must be part of the key: two members with different
+  // assigned stores can hit the same cached list URL and must not share it.
+  const storeScope =
+    req.tenant === undefined
+      ? "legacy"
+      : req.tenant.storeIds === null
+        ? "all"
+        : [...req.tenant.storeIds].sort().join(",");
+  return `t:${tenantId}:${req.tenant?.role ?? "member"}:s:${storeScope}`;
 };
 
 export const generateCacheKey = (req: Request, suffix?: string): string => {

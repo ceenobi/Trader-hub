@@ -216,7 +216,7 @@ export const exportAccountService = async (
     canSeeTeam
       ? invitationModel
           .find({ organizationId: member.organizationId })
-          .select("email role status expiresAt acceptedAt createdAt")
+          .select("email role status expiresAt acceptedAt createdAt storeIds")
           .lean()
       : Promise.resolve([]),
     subscriptionModel

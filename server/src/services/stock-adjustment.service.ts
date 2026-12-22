@@ -7,6 +7,11 @@ import storeModel from "../models/store.model.js";
 import { deriveProductSummaries } from "./product.service.js";
 import { bumpListGeneration } from "../libs/cache.js";
 import { logLocationActivity } from "./location-activity.service.js";
+import {
+  isStoreInScope,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -165,7 +170,9 @@ export const adjustStockService = async (
   userId: string,
   storeId: string,
   input: AdjustStockInput,
+  scope: StoreScope = null,
 ): Promise<AdjustStockResult> => {
+  if (!isStoreInScope(scope, storeId)) return storeAccessDenied();
   const store = await findActiveStore(tenantId, storeId);
   if (!store) {
     return { success: false, status: 404, message: "Location not found." };
@@ -228,7 +235,9 @@ export const stocktakeService = async (
   userId: string,
   storeId: string,
   items: StocktakeItem[],
+  scope: StoreScope = null,
 ): Promise<StocktakeResult> => {
+  if (!isStoreInScope(scope, storeId)) return storeAccessDenied();
   const store = await findActiveStore(tenantId, storeId);
   if (!store) {
     return { success: false, status: 404, message: "Location not found." };

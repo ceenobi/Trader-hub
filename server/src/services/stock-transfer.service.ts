@@ -39,6 +39,11 @@ import {
   DEFAULT_LEAD_TIME_DAYS,
   DEFAULT_LOW_STOCK_THRESHOLD,
 } from "../types/store.js";
+import {
+  isStoreInScope,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 
 type CreateTransferInput = z.infer<typeof createTransferSchema>;
 type DispatchTransferInput = z.infer<typeof dispatchTransferSchema>;
@@ -127,7 +132,14 @@ export const createTransferService = async (
   tenantId: string,
   requestedBy: string,
   input: CreateTransferInput,
+  scope: StoreScope = null,
 ): Promise<TransferResult> => {
+  if (
+    !isStoreInScope(scope, input.fromStoreId) ||
+    !isStoreInScope(scope, input.toStoreId)
+  ) {
+    return storeAccessDenied();
+  }
   const tenantObjectId = new Types.ObjectId(tenantId);
   const productObjectId = new Types.ObjectId(input.productId);
   const fromStoreId = new Types.ObjectId(input.fromStoreId);
@@ -195,9 +207,21 @@ export const createTransferService = async (
 
 export const listTransfersService = async (
   tenantId: string,
+  scope: StoreScope = null,
 ): Promise<TransferListItem[]> => {
+  const scopedIds =
+    scope === null
+      ? null
+      : scope
+          .filter((id) => Types.ObjectId.isValid(id))
+          .map((id) => new Types.ObjectId(id));
   const transfers = await stockTransferModel
-    .find({ tenantId: new Types.ObjectId(tenantId) })
+    .find({
+      tenantId: new Types.ObjectId(tenantId),
+      ...(scopedIds !== null && {
+        $or: [{ fromStoreId: { $in: scopedIds } }, { toStoreId: { $in: scopedIds } }],
+      }),
+    })
     .sort({ createdAt: -1 })
     .lean();
 
@@ -232,12 +256,18 @@ export const listTransfersService = async (
 export const getTransferService = async (
   tenantId: string,
   transferId: string,
+  scope: StoreScope = null,
 ): Promise<TransferDetailResult> => {
   const transfer = await stockTransferModel.findOne({
     _id: new Types.ObjectId(transferId),
     tenantId: new Types.ObjectId(tenantId),
   });
-  if (!transfer) {
+  if (
+    !transfer ||
+    (scope !== null &&
+      !isStoreInScope(scope, transfer.fromStoreId.toString()) &&
+      !isStoreInScope(scope, transfer.toStoreId.toString()))
+  ) {
     return { success: false, status: 404, message: "Transfer not found." };
   }
 
@@ -344,15 +374,32 @@ const findTransferForAction = async (
   tenantId: string,
   transferId: string,
   action: "dispatch" | "receive" | "cancel",
+  scope: StoreScope = null,
 ): Promise<TransferActionLookup> => {
   const transfer = await stockTransferModel.findOne({
     _id: new Types.ObjectId(transferId),
     tenantId: new Types.ObjectId(tenantId),
   });
-  if (!transfer) {
+  if (
+    !transfer ||
+    (scope !== null &&
+      !isStoreInScope(scope, transfer.fromStoreId.toString()) &&
+      !isStoreInScope(scope, transfer.toStoreId.toString()))
+  ) {
     return {
       transfer: null,
       error: { success: false as const, status: 404, message: "Transfer not found." },
+    };
+  }
+  if (
+    scope !== null &&
+    (action === "receive"
+      ? !isStoreInScope(scope, transfer.toStoreId.toString())
+      : !isStoreInScope(scope, transfer.fromStoreId.toString()))
+  ) {
+    return {
+      transfer: null,
+      error: { ...storeAccessDenied(), success: false as const },
     };
   }
   if (!canApplyTransferAction(transfer.status, action)) {
@@ -378,11 +425,13 @@ export const dispatchTransferService = async (
   transferId: string,
   actorId: string,
   input: DispatchTransferInput,
+  scope: StoreScope = null,
 ): Promise<TransferResult> => {
   const { transfer, error } = await findTransferForAction(
     tenantId,
     transferId,
     "dispatch",
+    scope,
   );
   if (!transfer) return error;
 
@@ -451,6 +500,7 @@ export const dispatchTransferService = async (
   });
   await createNotification({
     tenantId,
+    storeId: transfer.fromStoreId.toString(),
     type: "transfer_dispatched",
     title: `${transfer.quantity} × ${product?.name ?? "stock"} on the way`,
     message: `${fromStore?.store.location ?? "A location"} → ${toStore?.store.location ?? "another location"}`,
@@ -466,11 +516,13 @@ export const receiveTransferService = async (
   transferId: string,
   actorId: string,
   input: ReceiveTransferInput,
+  scope: StoreScope = null,
 ): Promise<TransferResult> => {
   const { transfer, error } = await findTransferForAction(
     tenantId,
     transferId,
     "receive",
+    scope,
   );
   if (!transfer) return error;
 
@@ -563,6 +615,7 @@ export const receiveTransferService = async (
     });
     await createNotification({
       tenantId,
+      storeId: transfer.toStoreId.toString(),
       type: "transfer_received",
       title: `${receipt.receivedQuantity} × ${product?.name ?? "stock"} received`,
       message: [
@@ -585,11 +638,13 @@ export const cancelTransferService = async (
   transferId: string,
   actorId: string,
   input: CancelTransferInput,
+  scope: StoreScope = null,
 ): Promise<TransferResult> => {
   const { transfer, error } = await findTransferForAction(
     tenantId,
     transferId,
     "cancel",
+    scope,
   );
   if (!transfer) return error;
 
@@ -606,6 +661,7 @@ export const cancelTransferService = async (
   await transfer.save();
   await createNotification({
     tenantId,
+    storeId: transfer.fromStoreId.toString(),
     type: "transfer_cancelled",
     title: "Transfer cancelled",
     message: `${transfer.reference}${input.reason ? ` · ${input.reason}` : ""}`,
@@ -646,11 +702,22 @@ const SUGGESTION_LIMIT = 6;
  */
 export const listTransferSuggestionsService = async (
   tenantId: string,
+  scope: StoreScope = null,
 ): Promise<{ success: true; suggestions: TransferSuggestion[] }> => {
   const tenantObjectId = new Types.ObjectId(tenantId);
+  const scopedIds =
+    scope === null
+      ? null
+      : scope
+          .filter((id) => Types.ObjectId.isValid(id))
+          .map((id) => new Types.ObjectId(id));
   const [stores, products, soldIndex] = await Promise.all([
     storeModel
-      .find({ tenantId: tenantObjectId, archivedAt: { $exists: false } })
+      .find({
+        tenantId: tenantObjectId,
+        archivedAt: { $exists: false },
+        ...(scopedIds !== null && { _id: { $in: scopedIds } }),
+      })
       .select("_id store.location lowStockThreshold leadTimeDays")
       .lean(),
     productModel

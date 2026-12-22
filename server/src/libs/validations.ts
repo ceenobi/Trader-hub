@@ -1074,11 +1074,22 @@ export const deleteAccountSchema = z.strictObject({
   }),
 });
 
+const storeIdsField = z
+  .array(
+    z
+      .string({ message: "Invalid location" })
+      .regex(/^[a-f\d]{24}$/i, { message: "Invalid location" }),
+    { message: "Choose at least one location" },
+  )
+  .min(1, { message: "Choose at least one location" })
+  .max(100, { message: "Too many locations" });
+
 export const createTenantInviteSchema = z.strictObject({
   email: z.email({ message: "Enter a valid email address" }),
   role: z.enum(INVITABLE_TENANT_ROLES, {
     message: "Choose a valid team role",
   }),
+  storeIds: storeIdsField,
 });
 
 export const acceptTenantInviteSchema = z.strictObject({
@@ -1101,11 +1112,19 @@ export const acceptTenantInviteSchema = z.strictObject({
   password: passwordSchema.optional(),
 });
 
-export const updateTenantMemberSchema = z.strictObject({
-  role: z.enum(["manager", "staff"], {
-    message: "Choose a valid team role",
-  }),
-});
+export const updateTenantMemberSchema = z
+  .strictObject({
+    role: z
+      .enum(["manager", "staff"], {
+        message: "Choose a valid team role",
+      })
+      .optional(),
+    storeIds: storeIdsField.optional(),
+  })
+  .refine(
+    (body) => body.role !== undefined || body.storeIds !== undefined,
+    { message: "Choose a role or at least one location to update." },
+  );
 
 export const UploadSchema = z.strictObject({
   draftId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, {

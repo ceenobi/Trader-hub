@@ -17,6 +17,7 @@ import {
   truncate,
 } from "../libs/audit.js";
 import { clientIpFromRequest } from "../libs/client-ip.js";
+import { scopeStoreFilter, type StoreScope } from "../libs/store-scope.js";
 
 const MAX_SUMMARY = 200;
 const MAX_TARGET_TYPE = 40;
@@ -26,6 +27,8 @@ const MAX_USER_AGENT = 300;
 export type RecordAuditInput = {
   tenantId?: string | null;
   actorId?: string | null;
+  /** Location the action belongs to; omit for tenant-wide actions. */
+  storeId?: string | null;
   /**
    * Optional: when omitted, the actor's current membership role is looked up.
    * Request-level callers should pass `resolveActorRole(req)` instead, because
@@ -70,9 +73,14 @@ export const recordAudit = async (
       input.actorRole ??
       (input.actorId ? await lookupActorRole(input.actorId) : "system");
 
+    const storeId =
+      input.storeId && Types.ObjectId.isValid(input.storeId)
+        ? new Types.ObjectId(input.storeId)
+        : null;
     await AuditLog.create({
       tenantId: input.tenantId ? new Types.ObjectId(input.tenantId) : null,
       actorId: input.actorId ? new Types.ObjectId(input.actorId) : null,
+      ...(storeId && { storeId }),
       actorRole,
       action: input.action,
       ...(input.targetType && {
@@ -164,6 +172,7 @@ export type AuditLogItem = {
 export const listTenantAudit = async (
   tenantId: string,
   query: ListAuditQuery,
+  scope: StoreScope = null,
 ): Promise<{
   items: AuditLogItem[];
   total: number;
@@ -177,6 +186,9 @@ export const listTenantAudit = async (
   const filter = {
     tenantId: new Types.ObjectId(tenantId),
     ...buildAuditFilter(query),
+    // Scoped managers only read rows tagged with one of their locations;
+    // tenant-wide rows stay with the owner and unrestricted managers.
+    ...scopeStoreFilter(scope),
   };
 
   const [rows, total] = await Promise.all([

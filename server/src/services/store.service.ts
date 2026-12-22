@@ -4,6 +4,13 @@ import productModel from "../models/product.model.js";
 import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel, { type IStore } from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
+import memberModel from "../models/member.model.js";
+import invitationModel from "../models/invitation.model.js";
+import {
+  isStoreInScope,
+  storeAccessDenied,
+  type StoreScope,
+} from "../libs/store-scope.js";
 import type {
   createStoreSchema,
   updateStoreSchema,
@@ -22,12 +29,21 @@ const isDuplicateKeyError = (error: unknown): boolean =>
 export const listTenantStoresService = async (
   tenantId: string,
   archived = false,
+  scope: StoreScope = null,
 ) => {
+  const filter: Record<string, unknown> = {
+    tenantId: new Types.ObjectId(tenantId),
+    archivedAt: archived ? { $exists: true } : { $exists: false },
+  };
+  if (scope !== null) {
+    filter._id = {
+      $in: scope
+        .filter((id) => Types.ObjectId.isValid(id))
+        .map((id) => new Types.ObjectId(id)),
+    };
+  }
   const stores = await storeModel
-    .find({
-      tenantId: new Types.ObjectId(tenantId),
-      archivedAt: archived ? { $exists: true } : { $exists: false },
-    })
+    .find(filter)
     .select("_id businessName category address store lowStockThreshold leadTimeDays isDefault archivedAt logo createdAt")
     .sort({ createdAt: 1, _id: 1 })
     .lean();
@@ -133,6 +149,30 @@ export const setStoreArchivedService = async (
   }
 
   if (archived) {
+    // A location cannot be archived while someone is still assigned to it or
+    // a pending invitation points at it; the owner reassigns/revokes first.
+    const [assignedMembers, pendingInvites] = await Promise.all([
+      memberModel.exists({
+        organizationId: tenantObjectId,
+        status: "active",
+        role: { $ne: "owner" },
+        storeIds: objectId,
+      }),
+      invitationModel.exists({
+        organizationId: tenantObjectId,
+        status: "pending",
+        storeIds: objectId,
+      }),
+    ]);
+    if (assignedMembers || pendingInvites) {
+      return {
+        success: false,
+        status: 409,
+        message:
+          "Reassign team members and revoke pending invitations for this location before archiving it.",
+      };
+    }
+
     const wasDefault = store.isDefault;
     store.isDefault = false;
     store.archivedAt = new Date();
@@ -183,6 +223,7 @@ export const setStoreArchivedService = async (
   await recordAudit({
     tenantId,
     actorId,
+    storeId,
     action: archived ? "store_archived" : "store_restored",
     targetType: "store",
     targetId: storeId,
@@ -243,6 +284,7 @@ export const createStoreService = async (
     tenantId,
     actorId: ownerId,
     actorRole,
+    storeId: store._id.toString(),
     action: "store_created",
     targetType: "store",
     targetId: store._id.toString(),
@@ -266,9 +308,14 @@ export const updateStoreService = async (
   storeId: string,
   input: z.infer<typeof updateStoreSchema>,
   actorId?: string,
+  actorScope: StoreScope = null,
 ): Promise<UpdateStoreResult> => {
   if (!Types.ObjectId.isValid(storeId)) {
     return { success: false, status: 400, message: "Invalid location." };
+  }
+
+  if (!isStoreInScope(actorScope, storeId)) {
+    return storeAccessDenied();
   }
 
   const objectId = new Types.ObjectId(storeId);
@@ -323,6 +370,7 @@ export const updateStoreService = async (
     await recordAudit({
       tenantId,
       actorId,
+      storeId,
       action: "store_settings_changed",
       targetType: "store",
       targetId: storeId,
@@ -352,19 +400,39 @@ export const deleteStoreService = async (
     return { success: false, status: 404, message: "Location not found." };
   }
 
-  const [productStock, variantStock, transfers] = await Promise.all([
-    productModel.exists({ "stockByLocation.storeId": objectId }),
-    productModel.exists({ "variants.stockByLocation.storeId": objectId }),
-    stockTransferModel.exists({
-      $or: [{ fromStoreId: objectId }, { toStoreId: objectId }],
-    }),
-  ]);
+  const [productStock, variantStock, transfers, assignedMembers, pendingInvites] =
+    await Promise.all([
+      productModel.exists({ "stockByLocation.storeId": objectId }),
+      productModel.exists({ "variants.stockByLocation.storeId": objectId }),
+      stockTransferModel.exists({
+        $or: [{ fromStoreId: objectId }, { toStoreId: objectId }],
+      }),
+      memberModel.exists({
+        organizationId: tenantObjectId,
+        status: "active",
+        role: { $ne: "owner" },
+        storeIds: objectId,
+      }),
+      invitationModel.exists({
+        organizationId: tenantObjectId,
+        status: "pending",
+        storeIds: objectId,
+      }),
+    ]);
   if (productStock || variantStock || transfers) {
     return {
       success: false,
       status: 409,
       message:
         "This location is used by product stock or transfers. Move or remove that data before deleting it.",
+    };
+  }
+  if (assignedMembers || pendingInvites) {
+    return {
+      success: false,
+      status: 409,
+      message:
+        "Reassign team members and revoke pending invitations for this location before deleting it.",
     };
   }
 

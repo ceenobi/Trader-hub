@@ -13,6 +13,8 @@ export interface INotification extends Document {
   _id: mongoose.Types.ObjectId;
   tenantId: mongoose.Types.ObjectId;
   type: string;
+  /** Location this event belongs to. Absent for tenant-wide rows. */
+  storeId?: mongoose.Types.ObjectId;
   audience: "all" | "owner";
   title: string;
   message?: string;
@@ -31,6 +33,11 @@ const NotificationSchema = new mongoose.Schema(
       required: true,
     },
     type: { type: String, required: true, trim: true },
+    storeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Store",
+      default: null,
+    },
     audience: {
       type: String,
       enum: ["all", "owner"],
@@ -58,6 +65,7 @@ const NotificationSchema = new mongoose.Schema(
 );
 
 NotificationSchema.index({ tenantId: 1, createdAt: -1 });
+NotificationSchema.index({ tenantId: 1, storeId: 1, createdAt: -1 });
 NotificationSchema.index({ createdAt: 1 });
 NotificationSchema.index(
   { dedupeKey: 1 },

@@ -21,6 +21,7 @@ export const listSuppliersController = tryCatchFn(
     const result = await listSuppliersService(
       tenant.id,
       req.query as unknown as Parameters<typeof listSuppliersService>[1],
+      tenant.storeIds,
     );
     return sendSuccessResponse(res, 200, {
       success: true,
@@ -39,6 +40,7 @@ export const getSupplierController = tryCatchFn(
     const result = await getSupplierService(
       tenant.id,
       req.params.supplierId as string,
+      tenant.storeIds,
     );
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
