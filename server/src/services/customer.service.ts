@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import type { z } from "zod";
 import customerModel from "../models/customer.model.js";
 import { recordAudit } from "./audit.service.js";
+import { refreshCatalogueIndex } from "./catalogue-index.service.js";
 import {
   scopeStoreFilter,
   type StoreScope,
@@ -323,6 +324,11 @@ export const createCustomerService = async (
     targetId: customer._id.toString(),
     summary: `Added customer ${customer.name}`,
   });
+  void refreshCatalogueIndex({
+    tenantId,
+    kind: "customer",
+    id: customer._id.toString(),
+  });
 
   return { success: true, customer: serializeCustomer(customer) };
 };
@@ -494,6 +500,7 @@ export const updateCustomerService = async (
     summary: `Updated customer ${customer.name}`,
     metadata: { fields: Object.keys(input).join(", ") },
   });
+  void refreshCatalogueIndex({ tenantId, kind: "customer", id: customerId });
 
   return { success: true, customer: serializeCustomer(customer) };
 };
@@ -592,6 +599,7 @@ export const deleteCustomerService = async (
   // Soft delete: invoices keep the customer snapshot.
   customer.isActive = false;
   await customer.save();
+  void refreshCatalogueIndex({ tenantId, kind: "customer", id: customerId });
 
   await recordAudit({
     tenantId,

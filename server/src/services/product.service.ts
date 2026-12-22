@@ -30,6 +30,7 @@ import {
 } from "../types/product.js";
 import { DEFAULT_LOW_STOCK_THRESHOLD } from "../types/store.js";
 import { recordAudit } from "./audit.service.js";
+import { refreshCatalogueIndex } from "./catalogue-index.service.js";
 import {
   STORE_ACCESS_DENIED_MESSAGE,
   isStoreInScope,
@@ -872,6 +873,11 @@ export const createProductService = async (
         variant.costPriceKobo = undefined;
       }
     }
+    void refreshCatalogueIndex({
+      tenantId,
+      kind: "product",
+      id: product._id.toString(),
+    });
     return { success: true, product };
   } catch (error) {
     // Images were uploaded before the product was created. Remove them so a
@@ -1251,6 +1257,11 @@ export const updateProductService = async (
         variant.costPriceKobo = undefined;
       }
     }
+    void refreshCatalogueIndex({
+      tenantId,
+      kind: "product",
+      id: product._id.toString(),
+    });
     return { success: true, product };
   } catch (error) {
     await cleanupUploadedProductImages(newlyAddedIds, "product update failed");
@@ -1303,6 +1314,11 @@ export const archiveProductService = async (
       summary: `Permanently deleted ${product.name}`,
       metadata: { purge: true },
     });
+    void refreshCatalogueIndex({
+      tenantId,
+      kind: "product",
+      id: productId,
+    });
     return { success: true, archived: false };
   }
 
@@ -1320,6 +1336,7 @@ export const archiveProductService = async (
     summary: `Archived ${product.name}`,
     metadata: { purge: false },
   });
+  void refreshCatalogueIndex({ tenantId, kind: "product", id: productId });
   return { success: true, archived: true };
 };
 
@@ -1359,5 +1376,6 @@ export const restoreProductService = async (
     targetId: productId,
     summary: `Restored ${product.name}`,
   });
+  void refreshCatalogueIndex({ tenantId, kind: "product", id: productId });
   return { success: true, product };
 };

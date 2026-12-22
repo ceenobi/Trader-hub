@@ -47,6 +47,8 @@ export const AUDIT_ACTIONS = [
   "payment_recorded",
   "payment_reversed",
   "refund_recorded",
+  // AI assistance
+  "ai_order_capture",
   // Settings
   "store_created",
   "store_archived",
@@ -54,6 +56,7 @@ export const AUDIT_ACTIONS = [
   "store_settings_changed",
   "payout_account_changed",
   "business_profile_changed",
+  "ai_settings_changed",
   // Platform (Ownashop staff)
   "admin_users_listed",
   "admin_tenant_audit_viewed",
@@ -123,6 +126,7 @@ export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
     "payment_recorded",
     "payment_reversed",
     "refund_recorded",
+    "ai_order_capture",
   ],
   settings: [
     "store_created",
@@ -131,6 +135,7 @@ export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
     "store_settings_changed",
     "payout_account_changed",
     "business_profile_changed",
+    "ai_settings_changed",
   ],
   platform: ["admin_users_listed", "admin_tenant_audit_viewed"],
 } satisfies Record<AuditGroup, readonly AuditAction[]>;

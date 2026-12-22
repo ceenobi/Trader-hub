@@ -1225,6 +1225,36 @@ Public endpoints (rate-limited with `strictLimiter`):
 The invite email is queued through `EmailService.sendTenantInviteEmail` with the link
 `${CLIENT_URL}/invite/accept?token=<raw token>`.
 
+## AI order capture module
+
+Optional and off by default: without `AI_API_KEY`/`AI_MODEL` the client hides the
+feature and the endpoint answers `503`. Any OpenAI-compatible endpoint works
+(`AI_BASE_URL`), so the vendor is configuration, not code
+(`src/libs/ai/provider.ts`).
+
+- `POST /v1/ai/order-draft` (verified email, tenant, active subscription, 10/min,
+  monthly cap) takes `{ text, storeId }` and returns a **draft**: matched customer
+  (or up to 3 candidates), one entry per line with the matched product (or
+  candidates) and quantity, and the raw names nothing could explain. It creates no
+  invoice and writes no prices; the client fills the normal invoice form and the
+  existing issue endpoint revalidates stock, credit and pricing.
+- The extraction contract is `orderExtractionSchema` in
+  `src/libs/ai/order-parser.ts`; the model returns raw names and quantities only.
+  Name matching is a pure scorer (`scoreNameMatch`, unit and phone helpers), fed by
+  MongoDB anchors and, when configured, Upstash Vector candidates.
+- Owner switch: `PATCH /v1/tenant/ai` `{ enabled }` (owner only, audited as
+  `ai_settings_changed`). Each parse is audited as `ai_order_capture` with counts
+  only - never the message text. `AI_ORDER_DRAFT_MONTHLY_LIMIT` (500) is claimed
+  atomically and released when the provider fails.
+- Upstash Vector (`UPSTASH_VECTOR_REST_URL`/`_TOKEN`, optional) holds a rebuildable
+  index of product text and customer names, one namespace per tenant
+  (`tenant-<id>`), with no PII in metadata. It is refreshed best-effort on
+  product/customer writes, rebuilt with `npm run reindex:vectors -- [--dry-run]
+  [--tenant=<id>] [--reset]`, and deleted with the tenant on account deletion.
+- Privacy: enabling a real provider makes it a sub-processor - update
+  `PRIVACY.md`, `/privacy` and the sub-processor list first. Prompts and raw order
+  text are never logged.
+
 ## Migration
 
 The multi-tenant backfill has been completed in every environment. Its one-time script and the

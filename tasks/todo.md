@@ -35,7 +35,7 @@ reviewed invoice draft; Upstash Vector only for fuzzy matching; nothing is
 issued without the trader.
 
 - [x] Phase 0: provider interface, pure parser + fixtures, Mongo-only matching, thresholds. (auto 63%, recall 100%, 0 false positives - see the plan's Phase 0 results)
-- [ ] Phase 1: Vector index + tenant namespaces, resolution chain, `/v1/ai/order-draft`, client sheet, offline outbox, owner toggle.
+- [x] Phase 1: Vector index + tenant namespaces, resolution chain, `/v1/ai/order-draft`, client sheet, owner toggle. (offline parse queue deferred; see the spec)
 - [ ] Phase 2: photo capture.
 - [ ] Phase 3: voice capture.
 - [ ] Phase 4: alias learning, supplier-receipt reuse.

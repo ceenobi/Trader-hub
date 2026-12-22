@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Info,
   Plus,
+  Sparkles,
   Trash2,
   TriangleAlert,
   WifiOff,
@@ -22,6 +23,9 @@ import {
   useOfflineCatalogue,
   useQueueInvoice,
 } from "@/features/invoices/use-offline-invoices";
+import OrderDraftSheet, {
+  type OrderDraftSelection,
+} from "@/features/ai/order-draft-sheet";
 import { ApiError } from "@/lib/api";
 import { formatDateTime, formatKobo } from "@/lib/utils";
 import { invoiceFormSchema } from "@/lib/validations";
@@ -65,6 +69,7 @@ export default function NewInvoice() {
   const createInvoice = useCreateInvoice();
   const queueInvoice = useQueueInvoice();
   const [queueing, setQueueing] = useState(false);
+  const [orderDraftOpen, setOrderDraftOpen] = useState(false);
 
   const customers = catalogue.customers;
   const stores = catalogue.stores;
@@ -94,7 +99,10 @@ export default function NewInvoice() {
       overrideReason: "",
     },
   });
-  const { fields, append, remove } = useFieldArray({ control, name: "items" });
+  const { fields, append, remove, replace } = useFieldArray({
+    control,
+    name: "items",
+  });
   const items = useWatch({ control, name: "items" });
   const customerId = useWatch({ control, name: "customerId" });
   const storeId = useWatch({ control, name: "storeId" });
@@ -309,6 +317,34 @@ export default function NewInvoice() {
     });
   };
 
+  const applyOrderDraft = ({
+    customerId: draftedCustomerId,
+    lines,
+  }: OrderDraftSelection) => {
+    if (draftedCustomerId) {
+      setValue("customerId", draftedCustomerId, { shouldValidate: true });
+      setValue("carryPreviousBalance", false);
+    }
+    const next = lines.slice(0, 10).map((line) => {
+      const product = products.find((entry) => entry._id === line.productId);
+      return {
+        productId: line.productId,
+        variantKey: product?.variants[0]?.key ?? "",
+        quantity: String(line.quantity),
+        unitPrice: "",
+      };
+    });
+    if (next.length === 0) {
+      if (draftedCustomerId) toast.success("Customer filled in.");
+      return;
+    }
+    replace(next);
+    if (lines.length > 10) {
+      toast.error("Only the first 10 lines were added.");
+    }
+    toast.success("Draft added. Check the lines before issuing.");
+  };
+
   return (
     <div className="container mx-auto space-y-5 px-4 pb-8">
       <header className="flex items-center gap-4">
@@ -488,23 +524,48 @@ export default function NewInvoice() {
           <section className="space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-semibold text-mainBlack">Items</h2>
-              <Button
-                className="h-11 rounded-full px-3 text-micro"
-                disabled={fields.length >= 10}
-                onClick={() =>
-                  append({
-                    productId: "",
-                    variantKey: "",
-                    quantity: "1",
-                    unitPrice: "",
-                  })
-                }
-                type="button"
-                variant="outline"
-              >
-                <Plus aria-hidden="true" />
-                Add item
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  className="h-11 rounded-full px-3 text-micro"
+                  disabled={!isOnline}
+                  onClick={() => {
+                    if (!storeId) {
+                      toast.error(
+                        "Choose the location stock leaves from first.",
+                      );
+                      return;
+                    }
+                    setOrderDraftOpen(true);
+                  }}
+                  title={
+                    isOnline
+                      ? "Paste a customer's message and let AI fill the lines"
+                      : "Connect to the internet to read an order"
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  <Sparkles aria-hidden="true" />
+                  Paste order
+                </Button>
+                <Button
+                  className="h-11 rounded-full px-3 text-micro"
+                  disabled={fields.length >= 10}
+                  onClick={() =>
+                    append({
+                      productId: "",
+                      variantKey: "",
+                      quantity: "1",
+                      unitPrice: "",
+                    })
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  <Plus aria-hidden="true" />
+                  Add item
+                </Button>
+              </div>
             </div>
 
             {fields.map((field, index) => {
@@ -794,6 +855,13 @@ export default function NewInvoice() {
           />
         </aside>
       </form>
+
+      <OrderDraftSheet
+        onApply={applyOrderDraft}
+        onOpenChange={setOrderDraftOpen}
+        open={orderDraftOpen}
+        storeId={storeId}
+      />
     </div>
   );
 }

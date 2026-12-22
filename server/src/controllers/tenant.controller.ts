@@ -9,6 +9,7 @@ import {
   listBanksService,
   listTenantMembersService,
   removeTenantMemberService,
+  setAiOrderCaptureService,
   setPayoutAccountService,
   updateBusinessProfileService,
   updateTenantMemberRoleService,
@@ -312,5 +313,31 @@ export const listBanksController = tryCatchFn(
         error instanceof Error ? error.message : "Could not load banks.",
       );
     }
+  },
+);
+
+export const setAiOrderCaptureController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+
+    const result = await setAiOrderCaptureService({
+      tenantId: context.tenant.id,
+      actorId: context.userId,
+      enabled: req.body.enabled,
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.aiEnabled
+        ? "Order capture turned on."
+        : "Order capture turned off.",
+      body: { aiEnabled: result.aiEnabled },
+    });
   },
 );

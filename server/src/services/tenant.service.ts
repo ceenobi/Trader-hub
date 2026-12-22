@@ -62,6 +62,8 @@ type TenantSummaryResult =
         paymentsSuspendedAt: Date | null;
         paymentsSuspendedReason: string | null;
         lostChargebackCount: number;
+        /** Owner switch for AI order capture. */
+        aiEnabled: boolean;
       };
     }
   | ServiceError;
@@ -118,7 +120,7 @@ export const getTenantSummaryService = async (
     tenantModel
       .findById(tenantId)
       .select(
-        "name owner payoutAccount paymentsSuspendedAt paymentsSuspendedReason lostChargebackCount",
+        "name owner payoutAccount paymentsSuspendedAt paymentsSuspendedReason lostChargebackCount aiEnabled",
       )
       .lean(),
     memberModel.findOne({ userId: actorId }).lean(),
@@ -153,6 +155,7 @@ export const getTenantSummaryService = async (
       paymentsSuspendedAt: tenant.paymentsSuspendedAt ?? null,
       paymentsSuspendedReason: tenant.paymentsSuspendedReason ?? null,
       lostChargebackCount: tenant.lostChargebackCount ?? 0,
+      aiEnabled: Boolean(tenant.aiEnabled),
     },
   };
 };
@@ -799,4 +802,44 @@ export const updateBusinessProfileService = async (
         input.logo === undefined ? (firstStore.logo ?? null) : input.logo,
     },
   };
+};
+
+/**
+ * Turns AI order capture on or off for the business. Owner-only at the route.
+ * The feature stays hidden while the server has no AI provider configured.
+ */
+export const setAiOrderCaptureService = async ({
+  tenantId,
+  actorId,
+  enabled,
+}: {
+  tenantId: string;
+  actorId: string;
+  enabled: boolean;
+}): Promise<{ success: true; aiEnabled: boolean } | ServiceError> => {
+  const tenant = await tenantModel
+    .findById(tenantId)
+    .select("aiEnabled")
+    .lean();
+  if (!tenant) {
+    return { success: false, status: 404, message: "Business not found." };
+  }
+
+  await tenantModel.updateOne(
+    { _id: new Types.ObjectId(tenantId) },
+    { $set: { aiEnabled: enabled } },
+  );
+  await recordAudit({
+    tenantId,
+    actorId,
+    action: "ai_settings_changed",
+    targetType: "tenant",
+    targetId: tenantId,
+    summary: enabled
+      ? "Turned on AI order capture"
+      : "Turned off AI order capture",
+    metadata: { aiEnabled: enabled },
+  });
+
+  return { success: true, aiEnabled: enabled };
 };
