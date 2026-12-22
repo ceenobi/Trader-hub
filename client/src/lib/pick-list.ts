@@ -83,3 +83,16 @@ export const savePickedKeys = (storageKey: string, keys: string[]): void => {
     // Private browsing or full storage: picking still works for this visit.
   }
 };
+
+/** Drops every saved pick list (sign-out or account switch on a device). */
+export const clearPickLists = (): void => {
+  if (typeof window === "undefined") return;
+  try {
+    const keys = Object.keys(window.localStorage).filter((key) =>
+      key.startsWith(STORAGE_PREFIX),
+    );
+    for (const key of keys) window.localStorage.removeItem(key);
+  } catch {
+    // Storage may be unavailable; nothing to clear then.
+  }
+};

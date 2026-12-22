@@ -244,6 +244,7 @@ export const createTenantInviteService = async ({
     tenantName: tenant.name,
     role,
     storeNames: selection.storeNames,
+    tenantId,
   });
 
   logger.info(

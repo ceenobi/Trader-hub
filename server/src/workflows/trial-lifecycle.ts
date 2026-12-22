@@ -49,6 +49,7 @@ export const trialLifecycleWorkflow = serve<TrialPayload>(
             daysLeft: TRIAL_REMINDER_DAYS,
             planName:
               BILLING_PLANS[subscription.planId]?.label ?? subscription.planId,
+            tenantId,
           });
         }
         return "sent";
@@ -67,7 +68,7 @@ export const trialLifecycleWorkflow = serve<TrialPayload>(
       }
       const owner = await getOwner(tenantId);
       if (owner?.email) {
-        await EmailService.sendTrialEndedEmail({ to: owner.email });
+        await EmailService.sendTrialEndedEmail({ to: owner.email, tenantId });
       }
       await expireStaleSubscriptions(new Date());
       logger.info({ tenantId }, "Trial lifecycle workflow closed a trial");

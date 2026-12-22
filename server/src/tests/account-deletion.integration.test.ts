@@ -22,7 +22,7 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
   // The auth handle is Better Auth's database wrapper, not a client we can
   // close; the test runner is started with --test-force-exit for that reason.
   try {
-    const [{ default: tenantModel }, { default: storeModel }, { default: productModel }, { default: stockTransferModel }, { default: StockAdjustment }, { default: customerModel }, { default: invoiceModel }, { default: paymentModel }, { default: LocationActivity }, { default: invitationModel }, { default: subscriptionModel }, { default: subscriptionPaymentModel }, { default: notificationModel }, { default: EmailQueue }, { deleteTenantData }, { authDb }, { default: AuditLog }] =
+    const [{ default: tenantModel }, { default: storeModel }, { default: productModel }, { default: stockTransferModel }, { default: StockAdjustment }, { default: customerModel }, { default: invoiceModel }, { default: paymentModel }, { default: LocationActivity }, { default: invitationModel }, { default: subscriptionModel }, { default: subscriptionPaymentModel }, { default: notificationModel }, { default: EmailQueue }, { deleteTenantData }, { authDb }, { default: AuditLog }, { default: supplierModel }, { default: purchaseOrderModel }] =
       await Promise.all([
         import("../models/tenant.model.js"),
         import("../models/store.model.js"),
@@ -41,6 +41,8 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
         import("../services/account.service.js"),
         import("../config/auth.js"),
         import("../models/audit-log.model.js"),
+        import("../models/supplier.model.js"),
+        import("../models/purchase-order.model.js"),
       ]);
 
 
@@ -68,6 +70,8 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
       LocationActivity,
       notificationModel,
       AuditLog,
+      supplierModel,
+      purchaseOrderModel,
     ];
     for (const model of tenantScoped) {
       // Unique values per row: invoices index tokenHash and payments index
@@ -87,6 +91,10 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
       email: "invitee@example.com",
     });
     await EmailQueue.collection.insertOne({ to: ownerEmail });
+    await EmailQueue.collection.insertOne({
+      to: "customer@example.com",
+      tenantId,
+    });
 
     // Better Auth rows, stored as ObjectIds exactly like the adapter does.
     await authDb.collection("user").insertMany([
@@ -135,6 +143,11 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
       0,
     );
     assert.equal(await EmailQueue.collection.countDocuments({ to: ownerEmail }), 0);
+    assert.equal(
+      await EmailQueue.collection.countDocuments({ tenantId }),
+      0,
+      "queued mail addressed to a customer survived tenant deletion",
+    );
 
     // Auth rows for the deleted user are gone; the other user stays.
     for (const [collection, filter] of [

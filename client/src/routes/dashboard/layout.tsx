@@ -6,6 +6,7 @@ import SidebarPanel from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { identifyUser, resetAnalytics } from "@/lib/analytics";
 import { clearOfflineDeviceData } from "@/lib/offline-db";
+import { clearPickLists } from "@/lib/pick-list";
 import { clearOnboardingProgress } from "@/lib/onboarding-progress";
 import { cn, queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -55,6 +56,7 @@ export default function DashboardLayout() {
     },
     onSuccess: async () => {
       await clearOfflineDeviceData();
+      clearPickLists();
       resetAnalytics();
       clearOnboardingProgress();
       queryClient.clear();

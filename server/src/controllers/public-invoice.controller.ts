@@ -10,6 +10,7 @@ import {
   getPublicInvoiceService,
   initializeInvoicePaymentService,
 } from "../services/invoice-payment.service.js";
+import { publicApiUrl } from "../libs/invoice-token.js";
 
 export const publicInvoicePageController = tryCatchFn(
   async (req: Request, res: Response) => {
@@ -28,7 +29,9 @@ export const publicInvoicePageController = tryCatchFn(
 export const publicInvoicePaymentController = tryCatchFn(
   async (req: Request, res: Response) => {
     const token = req.params.token as string;
-    const origin = `${req.protocol}://${req.get("host")}`;
+    // The callback URL is configured, not taken from the Host header, which a
+    // client can forge.
+    const origin = publicApiUrl().replace(/\/$/, "");
     const result = await initializeInvoicePaymentService(token, origin);
 
     res.set("Cache-Control", "no-store");

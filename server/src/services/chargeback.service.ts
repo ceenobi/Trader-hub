@@ -88,6 +88,7 @@ const announceOpened = async (
       amountKobo: availableKobo(dispute),
       dueDate: dueAt ?? null,
       link: paymentUrl(payment._id.toString()),
+      tenantId: payment.tenantId.toString(),
     });
   } catch (error) {
     logger.error(
@@ -137,6 +138,7 @@ const announceResolved = async (
       outcome,
       suspended,
       link: paymentUrl(payment._id.toString()),
+      tenantId: payment.tenantId.toString(),
     });
   } catch (error) {
     logger.error(

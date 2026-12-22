@@ -547,17 +547,6 @@ export const createInvoiceService = async (
     }
   }
 
-  const stock = await applyStockMoves({
-    moves: priced.priced.map((entry) => ({
-      product: entry.product,
-      variantKey: entry.variantKey,
-      quantity: entry.item.quantity,
-    })),
-    storeId: input.storeId,
-    tenantId: tenantObjectId,
-  });
-  if (!stock.success) return stock;
-
   const invoiceId = new Types.ObjectId();
   const token = createInvoiceToken(invoiceId.toString(), 0);
   const now = new Date();
@@ -565,8 +554,59 @@ export const createInvoiceService = async (
   let invoice: IInvoice;
   let carriedBalanceKobo = 0;
   let carriedReminderRunIds: string[] = [];
+  type CreateInvoiceOutcome =
+    | { kind: "error"; error: ServiceError }
+    | {
+        kind: "created";
+        invoice: IInvoice;
+        carriedBalanceKobo: number;
+        reminderRunIds: string[];
+      };
   try {
-    const outcome = await runInTransaction(async (session) => {
+    const outcome = await runInTransaction<CreateInvoiceOutcome>(async (session) => {
+      // Stock moves and the invoice commit together. Products are re-read in
+      // the session so a concurrent sale cannot be overwritten by a stale copy
+      // (the guard would otherwise pass twice for the last unit).
+      const freshProducts = await productModel
+        .find({
+          _id: { $in: priced.priced.map((entry) => entry.product._id) },
+          tenantId: tenantObjectId,
+        })
+        .session(session ?? null);
+      const freshById = new Map(
+        freshProducts.map((product) => [product._id.toString(), product]),
+      );
+      const moves = priced.priced.flatMap((entry) => {
+        const product = freshById.get(entry.product._id.toString());
+        return product
+          ? [
+              {
+                product,
+                variantKey: entry.variantKey,
+                quantity: entry.item.quantity,
+              },
+            ]
+          : [];
+      });
+      if (moves.length !== priced.priced.length) {
+        return {
+          kind: "error",
+          error: {
+            success: false as const,
+            status: 409,
+            message:
+              "One of the products changed while the bill was being saved. Try again.",
+          },
+        };
+      }
+      const stock = await applyStockMoves({
+        moves,
+        storeId: input.storeId,
+        tenantId: tenantObjectId,
+        session,
+      });
+      if (!stock.success) return { kind: "error", error: stock };
+
       // Carrying closes the older open bills into this one, so the same debt
       // lives in exactly one place and can never be counted twice.
       const carrySources = input.carryPreviousBalance
@@ -673,33 +713,17 @@ export const createInvoiceService = async (
         .filter((runId): runId is string => Boolean(runId));
 
       return {
+        kind: "created",
         invoice: created,
         carriedBalanceKobo: carried,
         reminderRunIds,
       };
     });
+    if (outcome.kind === "error") return outcome.error;
     invoice = outcome.invoice;
     carriedBalanceKobo = outcome.carriedBalanceKobo;
     carriedReminderRunIds = outcome.reminderRunIds;
   } catch (error) {
-    // The invoice write failed after stock was deducted: put the stock back so
-    // a failed create (including a racing duplicate) never loses inventory.
-    try {
-      await applyStockMoves({
-        moves: priced.priced.map((entry) => ({
-          product: entry.product,
-          variantKey: entry.variantKey,
-          quantity: -entry.item.quantity,
-        })),
-        storeId: input.storeId,
-        tenantId: tenantObjectId,
-      });
-    } catch (rollbackError) {
-      logger.error(
-        { err: rollbackError, invoiceId: invoiceId.toString() },
-        "Could not restore stock after a failed invoice create",
-      );
-    }
     if (isDuplicateKeyError(error) && input.idempotencyKey) {
       const existing = await invoiceModel.findOne({
         tenantId: tenantObjectId,
@@ -779,6 +803,7 @@ export const createInvoiceService = async (
         ...(invoice.dueDate && { dueDate: invoice.dueDate }),
         payLink: invoicePayUrl(token),
         bankAccount: tenantProfile?.payoutAccount ?? null,
+        tenantId,
       });
     } catch (error) {
       logger.error(

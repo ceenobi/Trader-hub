@@ -126,7 +126,10 @@ export default function InvoiceDetail() {
     // Saved on this phone and sent by the sync hook when the connection is
     // back. The idempotency key is generated there, so a retry is safe.
     const keepForLater = () => {
-      savePaymentOffline({ invoiceId: invoice._id, ...data });
+      if (!savePaymentOffline({ invoiceId: invoice._id, ...data })) {
+        toast.error("Could not save this payment. Sign in again and retry.");
+        return;
+      }
       toast.success(
         "Saved on this phone. It will send when you're back online.",
       );
