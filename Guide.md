@@ -1261,9 +1261,14 @@ the real run without writing.
 
 ## Email module
 
-All HTML templates share `baseLayout` in `src/libs/email-templates.ts`; the header and footer use
-the **Ownashop** name. The low-stock owner alert is rendered by
-`src/libs/low-stock-alert.ts` and lists each location by name and address.
+All HTML email bodies share `baseLayout` in `src/libs/email-templates.ts`: the **Ownashop**
+letterhead and footer in the app's Ink & Lime theme (ink chrome header with a lime mark, ink
+pill buttons, lime code slips, and ledger-style money rows), built from tables and inline
+styles with a small mobile media query. Better Auth one-time codes use
+`oneTimeCodeTemplate` from the same file, and the low-stock owner alert uses
+`lowStockAlertTemplate` (one row per location, named by location and address via
+`storeLocationName` in `src/libs/low-stock-alert.ts`). Keep new email markup in
+`email-templates.ts` rather than inline HTML at the call site.
 
 ### GET `/cron-email`
 
