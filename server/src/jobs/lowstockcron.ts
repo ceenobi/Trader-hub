@@ -1,10 +1,11 @@
 import logger from "../config/logger.js";
+import { env } from "../config/keys.js";
 import { isStockAtRisk, velocityWindowStart } from "../libs/sales-velocity.js";
 import {
-  lowStockAlertHtml,
   storeLocationName,
   type LowStockAlertLocation,
 } from "../libs/low-stock-alert.js";
+import { lowStockAlertTemplate } from "../libs/email-templates.js";
 import productModel from "../models/product.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
@@ -162,9 +163,10 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
         await queueEmail(
           email,
           `Low stock: ${product.name}`,
-          lowStockAlertHtml({
+          lowStockAlertTemplate({
             productName: product.name,
             locations: locationsToAlert,
+            dashboardLink: `${env.CLIENT_URL}/dashboard/products`,
           }),
         );
         await productModel.updateOne(

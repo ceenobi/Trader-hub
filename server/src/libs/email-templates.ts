@@ -2,6 +2,10 @@ import {
   MAX_LOST_DISPUTES,
   SUSPENSION_WINDOW_DAYS,
 } from "./chargeback.js";
+import {
+  lowStockAlertLines,
+  type LowStockAlertLocation,
+} from "./low-stock-alert.js";
 
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (character) => {
@@ -15,19 +19,150 @@ const escapeHtml = (value: string): string =>
     return entities[character];
   });
 
-const baseLayout = (
-  title: string,
-  greeting: string,
-  content: string,
-  actionLink?: string,
-  actionText?: string,
-  expiryText?: string,
-  code?: string,
-) => {
+/**
+ * Ink & Lime tokens from DESIGN.md, repeated as literals: email clients need
+ * inline values and cannot load the app stylesheet.
+ */
+const ink = {
+  canvas: "#f4f5f1",
+  card: "#ffffff",
+  ink: "#14170f",
+  inkSoft: "#3a4237",
+  muted: "#626b60",
+  border: "#e2e5dc",
+  chrome: "#171b14",
+  lime: "#c9f227",
+  limeSoft: "#f0f7d8",
+  limeBorder: "#dceba8",
+  subtle: "#f3f5f0",
+  warm: "#fbf3e3",
+  warmBorder: "#f0e2c6",
+  warmInk: "#7a4a16",
+  low: "#b04a00",
+  lowBg: "#fff0de",
+  lowBorder: "#f3d9bd",
+} as const;
+
+const headingFont =
+  "'Urbanist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const bodyFont =
+  "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+const DEFAULT_NOTE =
+  "If you didn’t request this, you can safely ignore this email. Your account remains secure.";
+
+/** Keeps the hidden preview text from spilling into the visible body. */
+const preheaderPad = "&#847;&zwnj;&nbsp;".repeat(30);
+
+const paragraph = (html: string, spaced = false): string =>
+  `<p style="margin:${spaced ? "16px 0 0" : "0"};font-size:15px;line-height:25px;color:${ink.inkSoft};">${html}</p>`;
+
+const strong = (html: string): string =>
+  `<strong style="font-weight:600;color:${ink.ink};">${html}</strong>`;
+
+const shortDate = (date: Date): string =>
+  date.toLocaleDateString("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+const formatNaira = (kobo: number): string =>
+  `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+
+/** A quiet ledger block; the emphasised row is the number that matters. */
+const summaryTable = (
+  rows: Array<{ label: string; value: string; emphasis?: boolean }>,
+): string => `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:20px 0 0;">
+    <tr>
+      <td style="padding:2px 16px;background-color:${ink.subtle};border:1px solid ${ink.border};border-radius:12px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          ${rows
+            .map(
+              (row, index) => `<tr>
+            <td style="padding:9px 0;${index > 0 ? `border-top:1px solid ${ink.border};` : ""}font-size:13px;line-height:20px;font-weight:${row.emphasis ? 600 : 400};color:${row.emphasis ? ink.ink : ink.muted};">${row.label}</td>
+            <td align="right" style="padding:9px 0;${index > 0 ? `border-top:1px solid ${ink.border};` : ""}font-family:${headingFont};font-size:${row.emphasis ? "16px" : "14px"};line-height:20px;font-weight:${row.emphasis ? 800 : 600};color:${ink.ink};">${row.value}</td>
+          </tr>`,
+            )
+            .join("")}
+        </table>
+      </td>
+    </tr>
+  </table>`;
+
+const bankTransferBox = (
+  account: { bankName: string; accountNumber: string; accountName: string },
+  reference: string,
+): string => `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:16px 0 0;">
+    <tr>
+      <td style="padding:14px 16px;background-color:${ink.warm};border:1px solid ${ink.warmBorder};border-radius:12px;">
+        <p style="margin:0;font-size:13px;line-height:18px;font-weight:700;color:${ink.warmInk};">Or pay by bank transfer</p>
+        <p style="margin:6px 0 0;font-size:14px;line-height:20px;font-weight:600;color:${ink.ink};">${escapeHtml(account.bankName)} · ${escapeHtml(account.accountNumber)}</p>
+        <p style="margin:2px 0 0;font-size:13px;line-height:18px;color:${ink.muted};">${escapeHtml(account.accountName)}</p>
+        <p style="margin:8px 0 0;font-size:12px;line-height:18px;color:${ink.muted};">Use ${strong(escapeHtml(reference))} as the reference.</p>
+      </td>
+    </tr>
+  </table>`;
+
+const callout = ({
+  tone,
+  title,
+  text,
+}: {
+  tone: "urgent" | "warm";
+  title: string;
+  text: string;
+}): string => {
+  const colors =
+    tone === "urgent"
+      ? { bg: ink.lowBg, border: ink.lowBorder, title: ink.low }
+      : { bg: ink.warm, border: ink.warmBorder, title: ink.warmInk };
+  return `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:16px 0 0;">
+    <tr>
+      <td style="padding:12px 16px;background-color:${colors.bg};border:1px solid ${colors.border};border-radius:12px;">
+        <p style="margin:0;font-size:13px;line-height:18px;font-weight:700;color:${colors.title};">${title}</p>
+        <p style="margin:4px 0 0;font-size:13px;line-height:19px;color:${ink.muted};">${text}</p>
+      </td>
+    </tr>
+  </table>`;
+};
+
+const locationChips = (names: string[]): string =>
+  `<p style="margin:14px 0 0;font-size:13px;line-height:22px;color:${ink.muted};">Working from ${names
+    .map(
+      (name) =>
+        `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 10px;border-radius:999px;background-color:${ink.limeSoft};border:1px solid ${ink.limeBorder};font-size:12px;line-height:16px;font-weight:600;color:${ink.ink};">${escapeHtml(name)}</span>`,
+    )
+    .join("")}</p>`;
+
+type BaseEmail = {
+  title: string;
+  greeting: string;
+  content: string;
+  action?: { link: string; label: string };
+  code?: string;
+  expiryText?: string;
+  /**
+   * Small print above the footer. Omit for the account-security note, pass
+   * `null` for customer-facing mail that has no account to secure.
+   */
+  note?: string | null;
+};
+
+const baseLayout = ({
+  title,
+  greeting,
+  content,
+  action,
+  code,
+  expiryText,
+  note = DEFAULT_NOTE,
+}: BaseEmail): string => {
   const safeTitle = escapeHtml(title);
-  const safeLink = actionLink ? escapeHtml(actionLink) : undefined;
-  const safeActionText = actionText ? escapeHtml(actionText) : undefined;
-  const safeCode = code ? escapeHtml(code) : undefined;
+  const preheader = escapeHtml(expiryText ?? title);
   const currentYear = new Date().getFullYear();
 
   return `<!doctype html>
@@ -36,71 +171,93 @@ const baseLayout = (
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
     <title>${safeTitle} | Ownashop</title>
+    <style>
+      @media only screen and (max-width: 480px) {
+        .email-pad { padding-left: 22px !important; padding-right: 22px !important; }
+        .email-title { font-size: 22px !important; line-height: 30px !important; }
+        .email-code { font-size: 26px !important; letter-spacing: 6px !important; }
+        .email-button-td { width: 100% !important; }
+        .email-button-table { width: 100% !important; }
+        .email-button { display: block !important; }
+      }
+    </style>
   </head>
-  <body style="margin:0;padding:0;background-color:#f3f5f8;color:#182230;font-family:Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f3f5f8;">
+  <body style="margin:0;padding:0;background-color:${ink.canvas};color:${ink.ink};font-family:${bodyFont};-webkit-font-smoothing:antialiased;">
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${preheader}${preheaderPad}</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:${ink.canvas};">
       <tr>
-        <td align="center" style="padding:40px 16px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#ffffff;border:1px solid #e4e9f0;border-radius:12px;overflow:hidden;">
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:${ink.card};border:1px solid ${ink.border};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="height:5px;background-color:#1769e0;font-size:0;line-height:0;">&nbsp;</td>
+              <td style="height:4px;background-color:${ink.lime};font-size:0;line-height:0;">&nbsp;</td>
             </tr>
             <tr>
-              <td style="padding:28px 40px;border-bottom:1px solid #edf0f4;">
-                <span style="font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.5px;color:#15243a;">Ownashop</span>
+              <td class="email-pad" style="padding:18px 32px;background-color:${ink.chrome};">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td width="10" height="10" style="width:10px;height:10px;background-color:${ink.lime};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>
+                    <td style="padding-left:9px;font-family:${headingFont};font-size:18px;line-height:22px;font-weight:800;letter-spacing:-0.3px;color:#ffffff;">Ownashop</td>
+                  </tr>
+                </table>
               </td>
             </tr>
             <tr>
-              <td style="padding:36px 40px 12px;">
-                <p style="margin:0 0 12px;font-size:14px;line-height:22px;font-weight:600;color:#1769e0;">${greeting}</p>
-                <h1 style="margin:0;font-size:26px;line-height:34px;font-weight:700;letter-spacing:-0.4px;color:#15243a;">${safeTitle}</h1>
+              <td class="email-pad" style="padding:32px 32px 0;">
+                <p style="margin:0 0 10px;font-size:13px;line-height:18px;font-weight:600;color:${ink.muted};">${greeting}</p>
+                <h1 class="email-title" style="margin:0;font-family:${headingFont};font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.4px;color:${ink.ink};">${safeTitle}</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:12px 40px 36px;font-size:15px;line-height:25px;color:#475467;">
+              <td class="email-pad" style="padding:20px 32px 32px;font-size:15px;line-height:25px;color:${ink.inkSoft};">
                 ${content}
                 ${
-                  safeCode
-                    ? `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto 20px;">
+                  code
+                    ? `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:26px auto 22px;">
                   <tr>
-                    <td style="padding:14px 24px;border:1px solid #d5e3f8;border-radius:8px;background-color:#f5f8fd;font-size:30px;line-height:38px;font-weight:700;letter-spacing:8px;color:#15243a;text-align:center;">${safeCode}</td>
+                    <td class="email-code" style="padding:16px 26px;border:1px solid ${ink.limeBorder};border-radius:12px;background-color:${ink.limeSoft};font-family:${headingFont};font-size:30px;line-height:38px;font-weight:700;letter-spacing:10px;color:${ink.ink};text-align:center;">${escapeHtml(code)}</td>
                   </tr>
                 </table>`
                     : ""
                 }
                 ${
-                  safeLink && safeActionText
-                    ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0;">
+                  action
+                    ? `<table class="email-button-table" role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 0;">
                   <tr>
-                    <td align="center" style="border-radius:7px;background-color:#1769e0;">
-                      <a href="${safeLink}" style="display:inline-block;padding:13px 22px;border:1px solid #1769e0;border-radius:7px;color:#ffffff;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">${safeActionText}</a>
+                    <td class="email-button-td" align="center" style="border-radius:999px;background-color:${ink.ink};">
+                      <a class="email-button" href="${escapeHtml(action.link)}" style="display:inline-block;padding:14px 30px;border:1px solid ${ink.ink};border-radius:999px;background-color:${ink.ink};color:#ffffff;font-family:${bodyFont};font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">${escapeHtml(action.label)}</a>
                     </td>
                   </tr>
                 </table>`
                     : ""
                 }
                 ${
-                  safeLink && safeActionText
-                    ? `<p style="margin:0 0 20px;font-size:13px;line-height:21px;color:#667085;">If the button doesn’t work, copy and paste this address into your browser:<br><a href="${safeLink}" style="color:#1769e0;word-break:break-all;text-decoration:underline;">${safeLink}</a></p>`
+                  action
+                    ? `<p style="margin:24px 0 0;font-size:13px;line-height:21px;color:${ink.muted};">If the button doesn’t work, copy and paste this address into your browser:<br><a href="${escapeHtml(action.link)}" style="color:${ink.ink};text-decoration:underline;word-break:break-all;">${escapeHtml(action.link)}</a></p>`
                     : ""
                 }
                 ${
                   expiryText
-                    ? `<p style="margin:20px 0 0;font-size:13px;line-height:21px;color:#667085;">${escapeHtml(expiryText)}</p>`
+                    ? `<p style="margin:20px 0 0;font-size:13px;line-height:21px;color:${ink.muted};">${escapeHtml(expiryText)}</p>`
                     : ""
                 }
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:32px;border-top:1px solid #e9edf2;">
+                ${
+                  note === null
+                    ? ""
+                    : `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:30px;border-top:1px solid ${ink.border};">
                   <tr>
-                    <td style="padding-top:20px;font-size:13px;line-height:21px;color:#667085;">If you didn’t request this, you can safely ignore this email. Your account remains secure.</td>
+                    <td style="padding-top:18px;font-size:13px;line-height:21px;color:${ink.muted};">${escapeHtml(note)}</td>
                   </tr>
-                </table>
+                </table>`
+                }
               </td>
             </tr>
             <tr>
-              <td style="padding:20px 40px;background-color:#f8fafc;border-top:1px solid #edf0f4;">
-                <p style="margin:0;font-size:12px;line-height:19px;color:#667085;">© ${currentYear} Ownashop. All rights reserved.</p>
-                <p style="margin:5px 0 0;font-size:12px;line-height:19px;color:#98a2b3;">A simpler way to manage your business.</p>
+              <td class="email-pad" style="padding:18px 32px;background-color:${ink.subtle};border-top:1px solid ${ink.border};">
+                <p style="margin:0;font-size:12px;line-height:18px;color:${ink.muted};">© ${currentYear} Ownashop. All rights reserved.</p>
+                <p style="margin:4px 0 0;font-size:12px;line-height:18px;color:${ink.muted};">A simpler way to manage your business.</p>
               </td>
             </tr>
           </table>
@@ -116,38 +273,37 @@ export const verifyAccountTemplate = (
   actionLink?: string,
   name?: string,
 ) =>
-  baseLayout(
-    "Verify your email",
-    `Welcome to Ownashop${name ? `, ${escapeHtml(name)}` : ""}.`,
-    `<p style="margin:0;">We’re glad you’re here. Confirm your email address to activate your Ownashop account.</p>
-      <p style="margin:16px 0 0;">Enter this verification code in Ownashop:</p>`,
-    actionLink,
-    "Verify email",
-    "This code expires in 15 minutes. For your security, don’t share it with anyone.",
+  baseLayout({
+    title: "Verify your email",
+    greeting: `Welcome to Ownashop${name ? `, ${escapeHtml(name)}` : ""}.`,
+    content: `${paragraph("We’re glad you’re here. Confirm your email address to activate your Ownashop account.")}
+      ${paragraph("Enter this verification code in Ownashop:", true)}`,
+    action: actionLink ? { link: actionLink, label: "Verify email" } : undefined,
     code,
-  );
+    expiryText:
+      "This code expires in 15 minutes. For your security, don’t share it with anyone.",
+  });
 
 export const resetPasswordTemplate = (resetLink: string, name?: string) =>
-  baseLayout(
-    "Reset your password",
-    `Welcome back to Ownashop${name ? `, ${escapeHtml(name)}` : ""}.`,
-    `<p style="margin:0;">We received a request to reset the password for your Ownashop account. Use the button below to choose a new password.</p>
-      <p style="margin:16px 0 0;">If you didn’t request a reset, you can ignore this message. Your password won’t change.</p>`,
-    resetLink,
-    "Reset password",
-    "This link expires in 15 minutes and can only be used once.",
-  );
+  baseLayout({
+    title: "Reset your password",
+    greeting: `Welcome back to Ownashop${name ? `, ${escapeHtml(name)}` : ""}.`,
+    content: `${paragraph("We received a request to reset the password for your Ownashop account. Use the button below to choose a new password.")}
+      ${paragraph("If you didn’t request a reset, you can ignore this message. Your password won’t change.", true)}`,
+    action: { link: resetLink, label: "Reset password" },
+    expiryText: "This link expires in 15 minutes and can only be used once.",
+  });
 
 export const accountExistsTemplate = (loginLink: string, name?: string) =>
-  baseLayout(
-    "You already have an account",
-    `Hello${name ? `, ${escapeHtml(name)}` : ""}.`,
-    `<p style="margin:0;">Someone tried to create an Ownashop account with these details, but an account already exists.</p>
-      <p style="margin:16px 0 0;">If this was you, log in to continue. If you forgot your password, choose “Forgot password” on the login page.</p>`,
-    loginLink,
-    "Log in to Ownashop",
-    "If you didn’t try to create an account, you can safely ignore this email.",
-  );
+  baseLayout({
+    title: "You already have an account",
+    greeting: `Hello${name ? `, ${escapeHtml(name)}` : ""}.`,
+    content: `${paragraph("Someone tried to create an Ownashop account with these details, but an account already exists.")}
+      ${paragraph("If this was you, log in to continue. If you forgot your password, choose “Forgot password” on the login page.", true)}`,
+    action: { link: loginLink, label: "Log in to Ownashop" },
+    expiryText:
+      "If you didn’t try to create an account, you can safely ignore this email.",
+  });
 
 export const tenantInviteTemplate = (
   inviteLink: string,
@@ -157,24 +313,18 @@ export const tenantInviteTemplate = (
   storeNames?: string[],
 ) => {
   const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
-  const locations =
-    storeNames && storeNames.length > 0
-      ? `<p style="margin:12px 0 0;"><strong>Location${storeNames.length > 1 ? "s" : ""}:</strong> ${storeNames.map((name) => escapeHtml(name)).join(", ")}</p>`
-      : "";
-  return baseLayout(
-    "You’re invited to join a team",
-    "Hello,",
-    `<p style="margin:0;"><strong>${escapeHtml(inviterName)}</strong> invited you to join <strong>${escapeHtml(tenantName)}</strong> on Ownashop as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
-      ${locations}
-      <p style="margin:16px 0 0;">Accept the invitation to work with your team. If you don’t have an Ownashop account yet, you’ll create one in the same step.</p>`,
-    inviteLink,
-    "Accept invitation",
-    "This invitation expires in 7 days. If you weren’t expecting it, you can ignore this email.",
-  );
+  return baseLayout({
+    title: "You’re invited to join a team",
+    greeting: "Hello,",
+    content: `${paragraph(`<strong style="font-weight:600;color:${ink.ink};">${escapeHtml(inviterName)}</strong> invited you to join <strong style="font-weight:600;color:${ink.ink};">${escapeHtml(tenantName)}</strong> on Ownashop as a ${strong(escapeHtml(roleLabel))}.`)}
+      ${storeNames && storeNames.length > 0 ? locationChips(storeNames) : ""}
+      ${paragraph("Accept the invitation to work with your team. If you don’t have an Ownashop account yet, you’ll create one in the same step.", true)}`,
+    action: { link: inviteLink, label: "Accept invitation" },
+    expiryText:
+      "This invitation expires in 7 days. If you weren’t expecting it, you can ignore this email.",
+    note: null,
+  });
 };
-
-const formatNaira = (kobo: number): string =>
-  `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
 export const invoiceTemplate = ({
   businessName,
@@ -195,40 +345,22 @@ export const invoiceTemplate = ({
   payLink: string;
   bankAccount?: { bankName: string; accountNumber: string; accountName: string } | null;
 }) =>
-  baseLayout(
-    `Invoice ${invoiceNumber}`,
-    `Hello ${escapeHtml(customerName)},`,
-    `<p style="margin:0;"><strong>${escapeHtml(businessName)}</strong> sent you invoice <strong>${escapeHtml(invoiceNumber)}</strong>.</p>
-      <table role="presentation" width="100%" style="margin:16px 0 0;border-collapse:collapse;font-size:14px;">
-        <tr>
-          <td style="padding:8px 0;color:#555;">Total</td>
-          <td align="right" style="padding:8px 0;font-weight:600;">${formatNaira(totalKobo)}</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 0;color:#555;border-top:1px solid #eee;">Balance due</td>
-          <td align="right" style="padding:8px 0;font-weight:700;border-top:1px solid #eee;">${formatNaira(balanceKobo)}</td>
-        </tr>
-        ${
-          dueDate
-            ? `<tr><td style="padding:8px 0;color:#555;border-top:1px solid #eee;">Due</td><td align="right" style="padding:8px 0;border-top:1px solid #eee;">${dueDate.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}</td></tr>`
-            : ""
-        }
-      </table>
-      <p style="margin:16px 0 0;">Open the link to see every item and pay online. You don’t need an account.</p>
-      ${
-        bankAccount
-          ? `<div style="margin:16px 0 0;padding:12px 14px;border:1px solid #eee;border-radius:12px;font-size:13px;">
-              <p style="margin:0;font-weight:600;">Or pay by bank transfer</p>
-              <p style="margin:6px 0 0;">${escapeHtml(bankAccount.bankName)} · ${escapeHtml(bankAccount.accountNumber)}</p>
-              <p style="margin:2px 0 0;color:#555;">${escapeHtml(bankAccount.accountName)}</p>
-              <p style="margin:6px 0 0;color:#555;">Use ${escapeHtml(invoiceNumber)} as the reference.</p>
-            </div>`
-          : ""
-      }`,
-    payLink,
-    "View and pay invoice",
-    "If you have already paid, you can ignore this email. Contact the business if anything looks wrong.",
-  );
+  baseLayout({
+    title: `Invoice ${invoiceNumber}`,
+    greeting: `Hello ${escapeHtml(customerName)},`,
+    content: `${paragraph(`${strong(escapeHtml(businessName))} sent you invoice ${strong(escapeHtml(invoiceNumber))}.`)}
+      ${summaryTable([
+        { label: "Total", value: formatNaira(totalKobo) },
+        ...(dueDate ? [{ label: "Due", value: shortDate(dueDate) }] : []),
+        { label: "Balance due", value: formatNaira(balanceKobo), emphasis: true },
+      ])}
+      ${paragraph("Open the link to see every item and pay online. You don’t need an account.", true)}
+      ${bankAccount ? bankTransferBox(bankAccount, invoiceNumber) : ""}`,
+    action: { link: payLink, label: "View and pay invoice" },
+    expiryText:
+      "If you have already paid, you can ignore this email. Contact the business if anything looks wrong.",
+    note: null,
+  });
 
 export const receiptTemplate = ({
   businessName,
@@ -249,75 +381,74 @@ export const receiptTemplate = ({
   payLink: string;
   logoUrl?: string;
 }) =>
-  baseLayout(
-    `Receipt for ${invoiceNumber}`,
-    `Hello ${escapeHtml(customerName)},`,
-    `<p style="margin:0;"><strong>${escapeHtml(businessName)}</strong> received your payment for invoice <strong>${escapeHtml(invoiceNumber)}</strong>.</p>
-      ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" width="48" height="48" style="display:block;margin:16px 0 0;border-radius:8px;object-fit:contain;" />` : ""}
-      <table role="presentation" width="100%" style="margin:16px 0 0;border-collapse:collapse;font-size:14px;">
-        <tr>
-          <td style="padding:8px 0;color:#555;">Amount paid</td>
-          <td align="right" style="padding:8px 0;font-weight:600;">${formatNaira(amountKobo)}</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 0;color:#555;border-top:1px solid #eee;">Remaining balance</td>
-          <td align="right" style="padding:8px 0;font-weight:700;border-top:1px solid #eee;">${formatNaira(balanceKobo)}</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 0;color:#555;border-top:1px solid #eee;">Date</td>
-          <td align="right" style="padding:8px 0;border-top:1px solid #eee;">${paidAt.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}</td>
-        </tr>
-      </table>
-      <p style="margin:16px 0 0;">${
+  baseLayout({
+    title: `Receipt for ${invoiceNumber}`,
+    greeting: `Hello ${escapeHtml(customerName)},`,
+    content: `${paragraph(`${strong(escapeHtml(businessName))} received your payment for invoice ${strong(escapeHtml(invoiceNumber))}.`)}
+      ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" width="48" height="48" style="display:block;margin:16px 0 0;border:1px solid ${ink.border};border-radius:12px;object-fit:contain;" />` : ""}
+      ${summaryTable([
+        { label: "Date", value: shortDate(paidAt) },
+        { label: "Amount paid", value: formatNaira(amountKobo), emphasis: true },
+        ...(balanceKobo > 0
+          ? [{ label: "Remaining balance", value: formatNaira(balanceKobo) }]
+          : []),
+      ])}
+      ${paragraph(
         balanceKobo > 0
           ? "Open the link to see the bill and pay the rest."
-          : "This bill is fully paid. Thank you!"
-      }</p>`,
-    payLink,
-    "View invoice",
-    "Keep this email as your receipt. Contact the business if anything looks wrong.",
-  );
+          : "This bill is fully paid. Thank you!",
+        true,
+      )}`,
+    action: { link: payLink, label: "View invoice" },
+    expiryText:
+      "Keep this email as your receipt. Contact the business if anything looks wrong.",
+    note: null,
+  });
 
 export const trialEndingTemplate = (
   daysLeft: number,
   planName: string,
   billingLink: string,
 ) =>
-  baseLayout(
-    "Your free trial is ending",
-    "Hello,",
-    `<p style="margin:0;">Your Ownashop free trial on the <strong>${escapeHtml(planName)}</strong> plan ends in <strong>${daysLeft} day${daysLeft === 1 ? "" : "s"}</strong>.</p>
-      <p style="margin:16px 0 0;">Choose a plan to keep adding products, customers, and invoices without interruption. Your data stays safe either way.</p>`,
-    billingLink,
-    "Choose a plan",
-    "You can still view your data after the trial; a plan is needed to add or change things.",
-  );
+  baseLayout({
+    title: "Your free trial is ending",
+    greeting: "Hello,",
+    content: `${paragraph(`Your Ownashop free trial on the ${strong(escapeHtml(planName))} plan ends in ${strong(`${daysLeft} day${daysLeft === 1 ? "" : "s"}`)}.`)}
+      ${paragraph("Choose a plan to keep adding products, customers, and invoices without interruption. Your data stays safe either way.", true)}`,
+    action: { link: billingLink, label: "Choose a plan" },
+    expiryText:
+      "You can still view your data after the trial; a plan is needed to add or change things.",
+    note: null,
+  });
 
 export const trialEndedTemplate = (billingLink: string) =>
-  baseLayout(
-    "Your free trial has ended",
-    "Hello,",
-    `<p style="margin:0;">Your Ownashop trial is over. You can still view your products, customers, and invoices, but you cannot add or change anything until you choose a plan.</p>`,
-    billingLink,
-    "Choose a plan",
-  );
+  baseLayout({
+    title: "Your free trial has ended",
+    greeting: "Hello,",
+    content: paragraph(
+      "Your Ownashop trial is over. You can still view your products, customers, and invoices, but you cannot add or change anything until you choose a plan.",
+    ),
+    action: { link: billingLink, label: "Choose a plan" },
+    note: null,
+  });
 
 export const dunningTemplate = (
   attempt: number,
   planName: string,
   billingLink: string,
 ) =>
-  baseLayout(
-    attempt <= 1
-      ? "We couldn't renew your plan"
-      : "Your Ownashop payment is still pending",
-    "Hello,",
-    `<p style="margin:0;">The payment for your Ownashop <strong>${escapeHtml(planName)}</strong> plan did not go through${attempt > 1 ? " again" : ""}.</p>
-      <p style="margin:16px 0 0;">Update your payment method to keep adding and changing stock. Nothing has been deleted - your data is safe.</p>`,
-    billingLink,
-    "Update payment",
-    `Reminder ${attempt}. If the payment keeps failing, paid access may end.`,
-  );
+  baseLayout({
+    title:
+      attempt <= 1
+        ? "We couldn’t renew your plan"
+        : "Your Ownashop payment is still pending",
+    greeting: "Hello,",
+    content: `${paragraph(`The payment for your Ownashop ${strong(escapeHtml(planName))} plan did not go through${attempt > 1 ? " again" : ""}.`)}
+      ${paragraph("Update your payment method to keep adding and changing stock. Nothing has been deleted - your data is safe.", true)}`,
+    action: { link: billingLink, label: "Update payment" },
+    expiryText: `Reminder ${attempt}. If the payment keeps failing, paid access may end.`,
+    note: null,
+  });
 
 export const invoiceReminderTemplate = ({
   businessName,
@@ -334,32 +465,18 @@ export const invoiceReminderTemplate = ({
   dueDate?: Date | null;
   payLink: string;
 }) =>
-  baseLayout(
-    `Reminder: invoice ${invoiceNumber}`,
-    `Hello ${escapeHtml(customerName)},`,
-    `<p style="margin:0;">This is a friendly reminder that invoice <strong>${escapeHtml(invoiceNumber)}</strong> from <strong>${escapeHtml(businessName)}</strong> is still open.</p>
-      <table role="presentation" width="100%" style="margin:16px 0 0;border-collapse:collapse;font-size:14px;">
-        <tr>
-          <td style="padding:8px 0;color:#555;">Balance due</td>
-          <td align="right" style="padding:8px 0;font-weight:700;">${formatNaira(balanceKobo)}</td>
-        </tr>
-        ${
-          dueDate
-            ? `<tr><td style="padding:8px 0;color:#555;border-top:1px solid #eee;">Due</td><td align="right" style="padding:8px 0;border-top:1px solid #eee;">${dueDate.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}</td></tr>`
-            : ""
-        }
-      </table>
-      <p style="margin:16px 0 0;">If you have already paid, please ignore this message.</p>`,
-    payLink,
-    "View and pay invoice",
-    "No account is needed - the link opens your bill.",
-  );
-
-const shortDate = (date: Date): string =>
-  date.toLocaleDateString("en-NG", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
+  baseLayout({
+    title: `Reminder: invoice ${invoiceNumber}`,
+    greeting: `Hello ${escapeHtml(customerName)},`,
+    content: `${paragraph(`This is a friendly reminder that invoice ${strong(escapeHtml(invoiceNumber))} from ${strong(escapeHtml(businessName))} is still open.`)}
+      ${summaryTable([
+        ...(dueDate ? [{ label: "Due", value: shortDate(dueDate) }] : []),
+        { label: "Balance due", value: formatNaira(balanceKobo), emphasis: true },
+      ])}
+      ${paragraph("If you have already paid, please ignore this message.", true)}`,
+    action: { link: payLink, label: "View and pay invoice" },
+    expiryText: "No account is needed - the link opens your bill.",
+    note: null,
   });
 
 /**
@@ -378,16 +495,27 @@ export const chargebackOpenedTemplate = ({
   dueDate?: Date | null;
   dashboardLink: string;
 }) =>
-  baseLayout(
-    "A customer disputed a payment",
-    "Hello,",
-    `<p style="margin:0;">The customer who paid invoice <strong>${escapeHtml(invoiceNumber)}</strong> has asked their bank to reverse <strong>${formatNaira(amountKobo)}</strong>.</p>
-      <p style="margin:16px 0 0;">The money is on hold while the dispute is decided. Open your Paystack dashboard and send proof of the sale - a receipt, delivery note, or your chat with the customer${dueDate ? ` - before <strong>${shortDate(dueDate)}</strong>` : ""}.</p>
-      <p style="margin:16px 0 0;">If no evidence is sent, the bank usually refunds the customer and the invoice reopens in Ownashop.</p>`,
-    dashboardLink,
-    "Respond in Paystack",
-    "Nothing is deducted from your Ownashop account for this.",
-  );
+  baseLayout({
+    title: "A customer disputed a payment",
+    greeting: "Hello,",
+    content: `${paragraph(`The customer who paid invoice ${strong(escapeHtml(invoiceNumber))} has asked their bank to reverse ${strong(formatNaira(amountKobo))}.`)}
+      ${paragraph("The money is on hold while the dispute is decided. Open your Paystack dashboard and send proof of the sale - a receipt, delivery note, or your chat with the customer.", true)}
+      ${
+        dueDate
+          ? callout({
+              tone: "urgent",
+              title: `Respond before ${shortDate(dueDate)}`,
+              text: "That is the bank’s deadline. If no evidence is sent, the bank usually refunds the customer and the invoice reopens in Ownashop.",
+            })
+          : paragraph(
+              "If no evidence is sent, the bank usually refunds the customer and the invoice reopens in Ownashop.",
+              true,
+            )
+      }`,
+    action: { link: dashboardLink, label: "Respond in Paystack" },
+    expiryText: "Nothing is deducted from your Ownashop account for this.",
+    note: null,
+  });
 
 /** Sent when the bank decides a dispute. */
 export const chargebackResolvedTemplate = ({
@@ -404,24 +532,90 @@ export const chargebackResolvedTemplate = ({
   dashboardLink: string;
 }) =>
   outcome === "won"
-    ? baseLayout(
-        "The chargeback went your way",
-        "Hello,",
-        `<p style="margin:0;">The bank decided the dispute on invoice <strong>${escapeHtml(invoiceNumber)}</strong> in your favour. The ${formatNaira(amountKobo)} stays with you and the invoice keeps its paid status.</p>`,
-        dashboardLink,
-        "Open Ownashop",
-      )
-    : baseLayout(
-        "You lost a chargeback",
-        "Hello,",
-        `<p style="margin:0;">The bank decided the dispute on invoice <strong>${escapeHtml(invoiceNumber)}</strong> in the customer's favour. ${formatNaira(amountKobo)} has gone back to the customer, and the invoice balance is open again in Ownashop.</p>
-         <p style="margin:16px 0 0;">Any dispute fee Paystack applies is taken from your settlement balance, not from Ownashop.</p>
+    ? baseLayout({
+        title: "The chargeback went your way",
+        greeting: "Hello,",
+        content: paragraph(
+          `The bank decided the dispute on invoice ${strong(escapeHtml(invoiceNumber))} in your favour. The ${strong(formatNaira(amountKobo))} stays with you and the invoice keeps its paid status.`,
+        ),
+        action: { link: dashboardLink, label: "Open Ownashop" },
+        note: null,
+      })
+    : baseLayout({
+        title: "You lost a chargeback",
+        greeting: "Hello,",
+        content: `${paragraph(`The bank decided the dispute on invoice ${strong(escapeHtml(invoiceNumber))} in the customer’s favour. ${strong(formatNaira(amountKobo))} has gone back to the customer, and the invoice balance is open again in Ownashop.`)}
+         ${paragraph("Any dispute fee Paystack applies is taken from your settlement balance, not from Ownashop.", true)}
          ${
            suspended
-             ? `<p style="margin:16px 0 0;">This is your ${MAX_LOST_DISPUTES}${MAX_LOST_DISPUTES === 2 ? "nd" : "th"} lost chargeback in ${SUSPENSION_WINDOW_DAYS} days, so new online payments are paused on your account. Bank transfer on your invoices still works, and none of your records were touched.</p>`
+             ? callout({
+                 tone: "urgent",
+                 title: "New online payments are paused",
+                 text: `This is your ${MAX_LOST_DISPUTES}${MAX_LOST_DISPUTES === 2 ? "nd" : "th"} lost chargeback in ${SUSPENSION_WINDOW_DAYS} days. Bank transfer on your invoices still works, and none of your records were touched.`,
+               })
              : ""
          }
-         <p style="margin:16px 0 0;">You can still collect what you are owed by bank transfer, and contact support any time.</p>`,
-        dashboardLink,
-        "Open Ownashop",
-      );
+         ${paragraph("You can still collect what you are owed by bank transfer, and contact support any time.", true)}`,
+        action: { link: dashboardLink, label: "Open Ownashop" },
+        note: null,
+      });
+
+/** One-time codes for sign-in and verification from Better Auth. */
+export const oneTimeCodeTemplate = ({
+  code,
+  title,
+  intro,
+  expiryText,
+}: {
+  code: string;
+  title: string;
+  intro: string;
+  expiryText: string;
+}) =>
+  baseLayout({
+    title,
+    greeting: "Hello,",
+    content: paragraph(intro),
+    code,
+    expiryText,
+  });
+
+/** The daily owner low-stock alert, one ledger row per affected location. */
+export const lowStockAlertTemplate = ({
+  productName,
+  locations,
+  dashboardLink,
+}: {
+  productName: string;
+  locations: LowStockAlertLocation[];
+  dashboardLink: string;
+}) => {
+  const lines = lowStockAlertLines(locations);
+  const rows = lines
+    .map(
+      (line, index) => `<tr>
+        <td style="padding:12px 0;${index > 0 ? `border-top:1px solid ${ink.border};` : ""}">
+          <p style="margin:0;font-size:14px;line-height:20px;font-weight:600;color:${ink.ink};">${escapeHtml(line.locationName)}</p>
+          <p style="margin:2px 0 0;font-size:13px;line-height:19px;color:${ink.muted};">${line.quantity} ${escapeHtml(line.sellingUnit)} left · ${escapeHtml(line.runOut)}</p>
+          <p style="margin:2px 0 0;font-size:12px;line-height:18px;color:${ink.muted};">Threshold ${line.threshold} · restock takes ${line.leadTimeDays} day${line.leadTimeDays === 1 ? "" : "s"}</p>
+        </td>
+      </tr>`,
+    )
+    .join("");
+
+  return baseLayout({
+    title: "Stock is running low",
+    greeting: "Hello,",
+    content: `${paragraph(`${strong(escapeHtml(productName))} needs attention at ${lines.length} location${lines.length === 1 ? "" : "s"}.`)}
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:18px 0 0;">
+        <tr>
+          <td style="padding:2px 16px;background-color:${ink.subtle};border:1px solid ${ink.border};border-radius:12px;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${rows}</table>
+          </td>
+        </tr>
+      </table>
+      ${paragraph("Reorder before it runs out so you don’t lose sales.", true)}`,
+    action: { link: dashboardLink, label: "Open stock" },
+    note: null,
+  });
+};

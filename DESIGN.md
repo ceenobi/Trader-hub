@@ -387,6 +387,28 @@ instead of stacking:
   `surface-subtle` track with the percentage printed inside; progress bars use
   status tokens (healthy/low/out) for stock and lime for positive progress.
 
+### Email templates
+
+Transactional email lives in `server/src/libs/email-templates.ts` and follows the same
+Ink & Lime direction, constrained by email clients:
+
+- Table layout and inline styles only, with literal hex values: email cannot load
+  `index.css`. The tokens are mirrored in the `ink` object there; change both when a
+  brand colour moves.
+- Off-white canvas `#f4f5f1`, a white 600px sheet with a `#e2e5dc` border and 16px radius,
+  a 4px lime `#c9f227` edge, and an ink `#171b14` letterhead with the white Ownashop
+  wordmark beside a lime mark.
+- Type uses Urbanist/Inter stacks with system fallbacks (recipients rarely have the
+  fonts): 24px bold titles, 15px/25 body in `#3a4237`, 13px muted `#626b60` small print.
+- The primary action is an ink pill (`#161a12`, white label, `999px` radius) that goes
+  full-width below 480px; one-time codes sit in a lime-soft `#f0f7d8` slip with a
+  `#dceba8` border.
+- Money keeps the app's ledger habit: a `#f3f5f0` block with muted labels, right-aligned
+  ink figures, hairline `#e2e5dc` rules, and the decisive number last in bold Urbanist.
+  Bank-transfer details use the warm `#fbf3e3` surface with `#7a4a16` labels.
+- Lime is never text on white; status tints keep their meaning (the deadline callout uses
+  the low-stock tint). Customer-facing emails drop the account-security footer note.
+
 ### Shared style helpers
 
 - [`client/src/lib/status.ts`](./client/src/lib/status.ts) exports the stock and

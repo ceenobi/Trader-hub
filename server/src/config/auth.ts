@@ -12,6 +12,7 @@ import tenantModel from "../models/tenant.model.js";
 import { businessSlug } from "../libs/slug.js";
 import { auditAuthAfter, auditAuthBefore } from "./auth-audit.js";
 import { normalizeEmail } from "../libs/email-normalize.js";
+import { oneTimeCodeTemplate } from "../libs/email-templates.js";
 
 // Better Auth talks to the database through the native driver, while the rest
 // of the app keeps using Mongoose on the same connection string. The client is
@@ -266,7 +267,13 @@ export const auth = betterAuth({
           await queueEmail(
             user.email,
             "Your Ownashop sign-in code",
-            `<p>Your Ownashop sign-in code is <strong>${otp}</strong>. It expires in a few minutes.</p><p>If this wasn't you, change your password.</p>`,
+            oneTimeCodeTemplate({
+              code: otp,
+              title: "Your sign-in code",
+              intro: "Enter this code to finish signing in to Ownashop.",
+              expiryText:
+                "It expires shortly. If this wasn’t you, change your password.",
+            }),
           );
         },
       },
@@ -293,7 +300,12 @@ export const auth = betterAuth({
         await queueEmail(
           email,
           "Your Ownashop verification code",
-          `<p>Your Ownashop code is <strong>${otp}</strong>. It expires in 15 minutes.</p>`,
+          oneTimeCodeTemplate({
+            code: otp,
+            title: "Your verification code",
+            intro: "Enter this code to continue in Ownashop.",
+            expiryText: "This code expires in 15 minutes.",
+          }),
         );
       },
     }),

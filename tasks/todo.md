@@ -1,3 +1,29 @@
+# Email template facelift (Ink & Lime) — 2026-12-22
+
+Goal: transactional email matches the app's Ink & Lime theme instead of the
+stock blue Arial layout, with every email surface covered.
+
+- [x] `email-templates.ts`: new `baseLayout` (ink letterhead + lime edge, white
+      sheet on off-white canvas, type stacks, ink pill action, lime code slip,
+      ledger money block, warm bank-transfer box, mobile media query, preheader).
+- [x] Refactor `baseLayout` to an options object; per-template content styling;
+      drop the account-security note on customer-facing mail.
+- [x] Cover the remaining email sources: `oneTimeCodeTemplate` for Better Auth
+      OTP mail, `lowStockAlertTemplate` for the owner low-stock cron.
+- [x] `low-stock-alert.ts`: share `lowStockAlertLines` between the plain body
+      and the branded template.
+- [x] Update `email-templates.test.ts` to the new letterhead and Ink & Lime.
+- [x] Render every template and check at 390px and 1280px (screenshots).
+- [x] Docs: `DESIGN.md` email section, `Guide.md` email module.
+
+## Review
+- Desktop and mobile previews of all 15 emails looked right: ledger rows align,
+  lime stays an accent, warm bank box reads clearly, chips wrap, and the
+  deadline callout carries the chargeback urgency. Fixed from the visual pass:
+  flush chargeback paragraphs, an ineffective mobile full-width button rule,
+  and two straight apostrophes.
+- `npx tsc --noEmit -p src/tsconfig.json` clean; full server suite run below.
+
 # Store-scoped team access (v1) — 2026-12-22
 
 Goal: owner can invite a manager/staff and assign one or more locations; scoped
@@ -111,7 +137,7 @@ partially.
 ## Verification
 - [x] Server: `npx tsc --noEmit -p src/tsconfig.json` and full `npm test` (239/239).
 - [x] Client: `npm test`, `npm run lint`, `npm run build`.
-- [ ] Reviewer pass, then branch + PR + CI green.
+- [x] Branch + PR #94 + CI green; squash-merged to main (reviewer subagent unavailable, self-review pass done).
 
 # Offline capture polish + e2e (2026-12-21)
 

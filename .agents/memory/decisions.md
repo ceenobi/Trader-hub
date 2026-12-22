@@ -3,6 +3,25 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Transactional email visual language — 2026-12-22
+
+- **Context:** Every email came from one stock blue (`#1769e0`) Arial layout that predated the
+  Ink & Lime identity, and two email sources were unstyled `<p>` fragments: Better Auth's OTP
+  emails and the daily low-stock alert. Customer-facing invoices also carried the
+  account-security footer note meant for auth mail.
+- **Decision:** All email HTML is rendered by `server/src/libs/email-templates.ts` in the app's
+  Ink & Lime theme: off-white canvas, white sheet, ink letterhead with a lime mark and a lime
+  edge, Urbanist/Inter stacks with system fallbacks, ink pill buttons, a lime code slip, a warm
+  bank-transfer box, and a ledger block for money with the decisive figure last. `baseLayout`
+  takes one options object, so a template names what it passes. `oneTimeCodeTemplate` covers
+  Better Auth OTP mail (`config/auth.ts`) and `lowStockAlertTemplate` wraps the shared facts from
+  `lowStockAlertLines` (`libs/low-stock-alert.ts`) for the owner alert cron. Customer-facing
+  templates pass `note: null` to drop the account-security note.
+- **Consequences:** Email cannot load the app's tokens or fonts, so `email-templates.ts`
+  mirrors the palette and stacks literally - update both when a brand colour moves (recorded in
+  `DESIGN.md`). New email markup belongs in `email-templates.ts`, not inline at the call site.
+  Previews are plain HTML: render them in a browser at 390px and 1280px before shipping.
+
 ## Store-scoped team access — 2026-12-22
 
 - **Context:** A trader can own several locations, but team roles were business-wide: a staff

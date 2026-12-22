@@ -1,17 +1,5 @@
 import { describeRunOut, type VelocityEstimate } from "./sales-velocity.js";
 
-const escapeHtml = (value: string): string =>
-  value.replace(/[&<>"']/g, (character) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-
 /**
  * A readable location for owner-facing alerts. The trader knows locations by
  * name (and address), never by the database id.
@@ -38,30 +26,36 @@ export type LowStockAlertLocation = {
   leadTimeDays: number;
 };
 
-/** Plain, escaped body for the daily owner low-stock email. */
-export const lowStockAlertHtml = ({
-  productName,
-  locations,
-}: {
-  productName: string;
-  locations: LowStockAlertLocation[];
-}): string => {
-  const items = locations
-    .map(
-      ({
-        locationName,
-        quantity,
-        sellingUnit,
-        estimate,
-        threshold,
-        leadTimeDays,
-      }) =>
-        `<li><strong>${escapeHtml(locationName)}</strong>: ${quantity} left (${escapeHtml(
-          describeRunOut(estimate, sellingUnit),
-        )}, threshold ${threshold}, restock takes ${leadTimeDays} day${
-          leadTimeDays === 1 ? "" : "s"
-        })</li>`,
-    )
-    .join("");
-  return `<p><strong>${escapeHtml(productName)}</strong> needs attention.</p><ul>${items}</ul>`;
+export type LowStockAlertLine = {
+  locationName: string;
+  quantity: number;
+  sellingUnit: string;
+  runOut: string;
+  threshold: number;
+  leadTimeDays: number;
 };
+
+/**
+ * The facts each alert shows, so the run-out wording is computed once for the
+ * branded email.
+ */
+export const lowStockAlertLines = (
+  locations: LowStockAlertLocation[],
+): LowStockAlertLine[] =>
+  locations.map(
+    ({
+      locationName,
+      quantity,
+      sellingUnit,
+      estimate,
+      threshold,
+      leadTimeDays,
+    }) => ({
+      locationName,
+      quantity,
+      sellingUnit,
+      runOut: describeRunOut(estimate, sellingUnit),
+      threshold,
+      leadTimeDays,
+    }),
+  );
