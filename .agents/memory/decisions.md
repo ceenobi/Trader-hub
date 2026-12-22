@@ -3,6 +3,22 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Global search scope — 2026-12-22
+
+- **Context:** Every list page had its own search, but finding "Chinedu's invoice"
+  meant several navigations, especially on a phone. Full search infrastructure was
+  overkill for a catalogue in the hundreds.
+- **Decision:** v1 is a "jump to" palette (approved scope b): customers by
+  name/phone, products by name, invoices by number, and sidebar pages, with
+  Cmd/Ctrl+K on desktop and an icon on mobile. It reuses the existing scoped list
+  endpoints (no new API), keeps previous results visible while the next search
+  loads, and darkens no new patterns: pages come from `sideBarLinks` so the
+  palette cannot drift from the sidebar.
+- **Consequences:** Location scope is enforced by the API, so a scoped member
+  only searches their own locations. A dedicated `/v1/search` endpoint is only
+  worth adding if the three list calls become slow; the products list scans the
+  catalogue for its summary, so that is the first place to look.
+
 ## Transactional email visual language — 2026-12-22
 
 - **Context:** Every email came from one stock blue (`#1769e0`) Arial layout that predated the
