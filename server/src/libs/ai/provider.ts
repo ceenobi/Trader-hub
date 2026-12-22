@@ -1,6 +1,7 @@
 import { env } from "../../config/keys.js";
 import {
   buildOrderExtractionPrompt,
+  buildOrderImagePrompt,
   parseOrderExtraction,
   type OrderExtraction,
 } from "./order-parser.js";
@@ -14,6 +15,8 @@ export type AiProvider = {
   name: string;
   /** Turns a trader's message into the extraction contract. */
   extractOrder(text: string): Promise<OrderExtraction>;
+  /** Reads a photo of an order (notebook, chat screenshot, receipt). */
+  extractOrderFromImage(photoDataUrl: string): Promise<OrderExtraction>;
   /** Dense vectors for the catalogue index (used from Phase 1). */
   embed(texts: string[]): Promise<number[][]>;
 };
@@ -69,41 +72,68 @@ export const createOpenAiCompatibleProvider = ({
     return response.json();
   };
 
+  const readExtraction = (payload: unknown): OrderExtraction => {
+    const content = (
+      payload as {
+        choices?: Array<{ message?: { content?: string | null } }>;
+      }
+    ).choices?.[0]?.message?.content;
+    if (!content) {
+      throw new AiProviderError("AI provider returned no content");
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(content);
+    } catch {
+      throw new AiProviderError("AI provider returned invalid JSON");
+    }
+    const extraction = parseOrderExtraction(json);
+    if (!extraction) {
+      throw new AiProviderError("AI provider returned an unusable order");
+    }
+    return extraction;
+  };
+
+  const systemPrompt =
+    "You extract wholesale orders. You answer with JSON only and never invent products, people or prices.";
+
   return {
     name: "openai-compatible",
 
     async extractOrder(text: string): Promise<OrderExtraction> {
-      const payload = (await post("/chat/completions", {
-        model,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You extract wholesale orders. You answer with JSON only and never invent products, people or prices.",
-          },
-          { role: "user", content: buildOrderExtractionPrompt(text) },
-        ],
-      })) as {
-        choices?: Array<{ message?: { content?: string | null } }>;
-      };
+      return readExtraction(
+        await post("/chat/completions", {
+          model,
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: buildOrderExtractionPrompt(text) },
+          ],
+        }),
+      );
+    },
 
-      const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new AiProviderError("AI provider returned no content");
-      }
-      let json: unknown;
-      try {
-        json = JSON.parse(content);
-      } catch {
-        throw new AiProviderError("AI provider returned invalid JSON");
-      }
-      const extraction = parseOrderExtraction(json);
-      if (!extraction) {
-        throw new AiProviderError("AI provider returned an unusable order");
-      }
-      return extraction;
+    async extractOrderFromImage(
+      photoDataUrl: string,
+    ): Promise<OrderExtraction> {
+      return readExtraction(
+        await post("/chat/completions", {
+          model,
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: buildOrderImagePrompt() },
+                { type: "image_url", image_url: { url: photoDataUrl } },
+              ],
+            },
+          ],
+        }),
+      );
     },
 
     async embed(texts: string[]): Promise<number[][]> {

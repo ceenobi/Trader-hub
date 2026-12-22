@@ -15,6 +15,15 @@ export const requestOrderDraft = (input: AiOrderDraftRequest) =>
 export const useOrderDraft = () =>
   useMutation({ mutationFn: requestOrderDraft });
 
+/** Same draft, read from a photo of the order (not stored server-side). */
+export const requestOrderPhotoDraft = (input: {
+  photo: string;
+  storeId: string;
+}) => api.post<AiOrderDraftResponse["body"]>("/ai/order-draft/photo", input);
+
+export const useOrderPhotoDraft = () =>
+  useMutation({ mutationFn: requestOrderPhotoDraft });
+
 export const setAiOrderCapture = (input: SetAiOrderCaptureRequest) =>
   api.patch<SetAiOrderCaptureResponse["body"]>("/tenant/ai", input);
 

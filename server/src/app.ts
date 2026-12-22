@@ -177,6 +177,16 @@ app.use("/v1", attachAuthSession, globalLimiter);
 app.use("/v1/upload", verifySession, requireVerifiedEmail, requireTenant);
 app.use("/v1/upload", express.json({ limit: "40mb" }));
 
+// An order photo is a single downscaled data URL (capped at 3 MB of text by
+// validation). Same rule: authenticate before parsing the larger body.
+app.use(
+  "/v1/ai/order-draft/photo",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  express.json({ limit: "4mb" }),
+);
+
 app.use(
   express.json({
     limit: "1mb",

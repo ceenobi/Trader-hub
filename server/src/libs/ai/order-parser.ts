@@ -44,25 +44,40 @@ export const parseOrderExtraction = (value: unknown): OrderExtraction | null => 
 };
 
 /**
- * Prompt for the extraction call. Kept next to the schema so the two cannot
- * drift: the model is told to answer with exactly this shape and nothing else.
+ * The rules both prompts (text and photo) share. One copy, so the two inputs
+ * cannot drift into different contracts.
  */
-export const buildOrderExtractionPrompt = (text: string): string =>
-  `You extract a wholesale order from a trader's message. The message may be in English, Nigerian Pidgin, or mix in local words. Traders often write quantities like "3 carton", "2 bags", "half dozen".
-
-Rules:
-- Return JSON only, with this shape:
+const ORDER_EXTRACTION_RULES = `- Return JSON only, with this shape:
   {"customer":{"rawName":"...","rawPhone":"..."},"items":[{"rawName":"...","quantity":1,"unit":"carton"}],"carryHintKobo":0,"note":"..."}
 - "rawName" must be the trader's own words for the product or customer. Do not translate, rename or invent products.
 - quantity is a positive integer. If a line says "2 cartons", quantity is 2 and unit is "carton".
 - Omit a field when the message does not mention it. Never invent a customer, a phone number, a price, or a product.
 - carryHintKobo is only for an explicitly mentioned old balance, in kobo (₦1 = 100). Omit it otherwise.
-- Keep each item separate even when the message joins them with "and".
+- Keep each item separate even when the message joins them with "and".`;
+
+/**
+ * Prompt for the text call. Kept next to the schema so the two cannot drift:
+ * the model is told to answer with exactly this shape and nothing else.
+ */
+export const buildOrderExtractionPrompt = (text: string): string =>
+  `You extract a wholesale order from a trader's message. The message may be in English, Nigerian Pidgin, or mix in local words. Traders often write quantities like "3 carton", "2 bags", "half dozen".
+
+Rules:
+${ORDER_EXTRACTION_RULES}
 
 Message:
 """
 ${text}
 """`;
+
+/** Prompt for the photo path: a notebook page, a chat screenshot or a receipt. */
+export const buildOrderImagePrompt = (): string =>
+  `You read a photo of a wholesale order: a trader's notebook page, a chat screenshot, or a supplier receipt. Handwriting may be rough and mix English with Nigerian Pidgin or local words.
+
+Read only what is visible. If a line is unreadable, leave it out rather than guessing. Do not treat prices printed on a receipt as product names.
+
+Rules:
+${ORDER_EXTRACTION_RULES}`;
 
 // ---------------------------------------------------------------------------
 // Name matching (pure, shared with the Mongo-only resolver in Phase 0)

@@ -1238,6 +1238,11 @@ feature and the endpoint answers `503`. Any OpenAI-compatible endpoint works
   candidates) and quantity, and the raw names nothing could explain. It creates no
   invoice and writes no prices; the client fills the normal invoice form and the
   existing issue endpoint revalidates stock, credit and pricing.
+- `POST /v1/ai/order-draft/photo` takes `{ photo, storeId }` where `photo` is a
+  JPEG/PNG/WebP data URL (about 2 MB of image) of a notebook page, chat screenshot or
+  supplier receipt, and returns the same draft shape. The client downscales before
+  sending; the server passes the image to the provider and never stores it. An
+  authenticated 4 MB JSON parser is mounted for this path before the global 1 MB one.
 - The extraction contract is `orderExtractionSchema` in
   `src/libs/ai/order-parser.ts`; the model returns raw names and quantities only.
   Name matching is a pure scorer (`scoreNameMatch`, unit and phone helpers), fed by

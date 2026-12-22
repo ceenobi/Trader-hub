@@ -334,6 +334,7 @@ export const buildOrderDraftService = async ({
   actorId,
   actorRole,
   text,
+  photo,
   storeId,
   scope,
   provider = getAiProvider(),
@@ -343,13 +344,25 @@ export const buildOrderDraftService = async ({
   tenantId: string;
   actorId: string;
   actorRole: "owner" | "manager" | "staff";
-  text: string;
+  /** Exactly one of text / photo is required. */
+  text?: string;
+  photo?: string;
   storeId: string;
   scope: StoreScope;
   provider?: AiProvider | null;
   vectorIndex?: VectorIndex | null;
   now?: Date;
 }): Promise<OrderDraftResult> => {
+  if (!text && !photo) {
+    return { success: false, status: 400, message: "Add an order to read." };
+  }
+  if (text && photo) {
+    return {
+      success: false,
+      status: 400,
+      message: "Send either a message or a photo, not both.",
+    };
+  }
   if (!isStoreInScope(scope, storeId)) {
     return {
       success: false,
@@ -390,7 +403,9 @@ export const buildOrderDraftService = async ({
 
   let draft: OrderDraft;
   try {
-    const extraction = await provider.extractOrder(text);
+    const extraction = photo
+      ? await provider.extractOrderFromImage(photo)
+      : await provider.extractOrder(text as string);
     const customer = await resolveCustomer(
       tenantId,
       extraction.customer,
