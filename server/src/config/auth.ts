@@ -322,6 +322,7 @@ export const auth = betterAuth({
           inviterName: inviter.user.name,
           tenantName: org.name,
           role: invitation.role,
+          tenantId: org.id,
         });
       },
       schema: {

@@ -3,24 +3,24 @@ import type { Request } from "express";
 /**
  * The client's address, as best as it can be known behind a proxy.
  *
- * `x-forwarded-for` cannot be trusted on its left side: Render appends to
+ * `x-forwarded-for` cannot be trusted on its left side: a proxy appends to
  * whatever the client sent, so the header arrives as
- * `<client-written>, <client>, <cloudflare>, <render>`. Only the entries the
- * edge added are real, and picking the client out of them would mean knowing
- * every provider's ranges. Cloudflare - which fronts Render - *overwrites*
- * `cf-connecting-ip` (and `true-client-ip`) with the address it saw, so those
- * are preferred. The rightmost forwarded entry is a best-effort fallback.
+ * `<client-written>, <client>, ...`. Only the rightmost entry was written by
+ * the nearest proxy, so that is the one used (the same hop Express takes with
+ * `trust proxy 1`).
  *
- * This is not a security boundary by itself: it decides what we record and
- * how rate limits are bucketed, and the edge header is the only part a client
- * cannot forge.
+ * Vendor edge headers (`cf-connecting-ip`, `true-client-ip`) are deliberately
+ * NOT read: unless the deployment actually sits behind that edge, a client can
+ * send any value and rotate it to dodge per-IP rate limits or forge audit IPs.
+ * If the app is ever put behind Cloudflare, trusting them becomes a deployment
+ * decision (a config switch), not a default.
+ *
+ * This is not a security boundary by itself: it decides what we record and how
+ * rate limits are bucketed.
  */
-const fromGetter = (
+const rightmostForwarded = (
   get: (name: string) => string | null | undefined,
 ): string | undefined => {
-  const edge = get("cf-connecting-ip") ?? get("true-client-ip");
-  if (edge?.trim()) return edge.trim();
-
   const forwarded = get("x-forwarded-for");
   if (!forwarded) return undefined;
   return forwarded
@@ -32,14 +32,16 @@ const fromGetter = (
 
 /** For callers that hold a Fetch-style `Headers` (the auth hooks). */
 export const clientIpFromHeaders = (headers: Headers): string | undefined =>
-  fromGetter((name) => headers.get(name));
+  rightmostForwarded((name) => headers.get(name));
 
 /**
- * For Express requests. Falls back to `req.ip` (the socket address, or the
- * rightmost forwarded hop under `trust proxy`) when no header is present.
+ * For Express requests. `req.ip` already resolves the rightmost forwarded hop
+ * under the app's `trust proxy 1`; the header read is a fallback for a request
+ * object without that setting.
  */
 export const clientIpFromRequest = (req: Request): string | undefined =>
-  fromGetter((name) => {
+  req.ip ??
+  rightmostForwarded((name) => {
     const value = req.headers[name];
     return Array.isArray(value) ? value[0] : value;
-  }) ?? req.ip;
+  });

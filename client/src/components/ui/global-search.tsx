@@ -29,6 +29,13 @@ import type { TenantRole } from "@/types";
 
 const RESULT_LIMIT = 5;
 
+/** Hint matches the binding: Cmd on Apple platforms, Ctrl everywhere else. */
+const shortcutLabel = (): string =>
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    ? "⌘K"
+    : "Ctrl K";
+
 /** Waits for typing to pause before hitting three list endpoints. */
 const useDebouncedValue = (value: string, delay: number): string => {
   const [debounced, setDebounced] = useState(value);
@@ -99,15 +106,26 @@ export default function GlobalSearch({
     () => filterPages(navPages(sideBarLinks, tenantRole), query),
     [query, tenantRole],
   );
+  // Entity rows only belong to a query of 2+ characters. This also hides a
+  // previous query's rows during the debounce after the user deletes text.
+  const showEntities = debouncedQuery.length >= 2;
   const groups = useMemo(
     () =>
       buildSearchGroups({
-        customers: customersQuery.data?.body.items ?? [],
-        products: productsQuery.data?.body.items ?? [],
-        invoices: invoicesQuery.data?.body.items ?? [],
+        customers: showEntities
+          ? (customersQuery.data?.body.items ?? [])
+          : [],
+        products: showEntities ? (productsQuery.data?.body.items ?? []) : [],
+        invoices: showEntities ? (invoicesQuery.data?.body.items ?? []) : [],
         pages,
       }),
-    [customersQuery.data, productsQuery.data, invoicesQuery.data, pages],
+    [
+      showEntities,
+      customersQuery.data,
+      productsQuery.data,
+      invoicesQuery.data,
+      pages,
+    ],
   );
   const items = useMemo(() => flattenResults(groups), [groups]);
 
@@ -189,7 +207,7 @@ export default function GlobalSearch({
       >
         <Search aria-hidden="true" className="size-4" />
         <span className="flex-1 text-left">Search…</span>
-        <Kbd>⌘K</Kbd>
+        <Kbd>{shortcutLabel()}</Kbd>
       </Button>
       <Button
         aria-label="Search"
@@ -217,6 +235,7 @@ export default function GlobalSearch({
               aria-autocomplete="list"
               aria-controls="global-search-results"
               aria-expanded={open}
+              aria-haspopup="listbox"
               aria-label="Search"
               autoFocus
               className="h-12 rounded-none border-0 bg-transparent px-0 text-body placeholder:text-ink-300 focus-visible:border-0 focus-visible:ring-0"

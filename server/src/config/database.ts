@@ -1,4 +1,5 @@
 import mongoose, { type ConnectOptions } from "mongoose";
+import type { Server } from "node:http";
 import { shutdownAnalytics } from "./analytics.js";
 import { env } from "./keys.js";
 import logger from "./logger.js";
@@ -87,10 +88,25 @@ export const connectToDB = async (): Promise<void> => {
   }
 };
 
+// The HTTP server is registered once it is listening so a shutdown signal can
+// stop accepting requests before the database connection closes.
+let httpServer: Server | null = null;
+
+export const setHttpServer = (server: Server): void => {
+  httpServer = server;
+};
+
 //handle graceful shutdown of server
 export const gracefulShutdown = async (): Promise<void> => {
   try {
     logger.info("Received shutdown signal. Closing server...");
+    if (httpServer) {
+      httpServer.closeIdleConnections?.();
+      await new Promise<void>((resolve) => {
+        httpServer?.close(() => resolve());
+      });
+      httpServer = null;
+    }
     // Flush queued analytics before the process exits.
     await shutdownAnalytics();
     // Close MongoDB connection

@@ -3,6 +3,34 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Rate-limit identity trusts only the nearest proxy hop — 2026-12-22
+
+- **Context:** Anonymous rate limiting keyed on `cf-connecting-ip` / `true-client-ip`.
+  Those headers are trustworthy only when the request actually passed through that
+  edge; on a direct Render deployment a client can send and rotate them, so the
+  limiter could be bypassed at will and audit rows could record forged addresses.
+- **Decision:** Use `req.ip` (already the rightmost forwarded hop under
+  `trust proxy 1`) for Express requests, and the rightmost `x-forwarded-for` entry
+  when only Fetch-style headers exist. Vendor edge headers are ignored.
+- **Consequences:** If the API is ever put behind Cloudflare, per-IP buckets would
+  collapse to the edge address until a deliberate deployment switch re-enables
+  reading `cf-connecting-ip`. That is the safe default, not a regression.
+
+## Tenant deletion covers every tenant-scoped collection — 2026-12-22
+
+- **Context:** An audit found `deleteTenantData` still missed `suppliers` and
+  `purchase-orders` (added after the previous sweep), so deleting a business left
+  supplier names, phones, emails and order history behind while `/privacy`
+  promised immediate deletion. Queued email addressed to a trader's customers
+  also survived because the queue had no tenant field.
+- **Decision:** Both collections are deleted with the tenant and included in the
+  account export; the email queue stores an optional `tenantId` (set by every
+  tenant-scoped sender) and deletion removes rows by tenant as well as by
+  member/invite address.
+- **Consequences:** Any new tenant-scoped collection must be added to
+  `deleteTenantData`, the export, and the `tenantScoped` list in
+  `account-deletion.integration.test.ts` in the same change.
+
 ## Global search scope — 2026-12-22
 
 - **Context:** Every list page had its own search, but finding "Chinedu's invoice"

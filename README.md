@@ -73,11 +73,14 @@ Server (`server/`):
 | Script | Purpose |
 | --- | --- |
 | `npm run dev` | Start with nodemon + tsx |
-| `npm test` | Focused unit tests (subscription, product, stock transfer, invoice, upload, payment, trial, password) |
-| `npx tsc --noEmit -p src/tsconfig.json` | Typecheck |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Unit tests plus the integration suite (needs `TEST_MONGO_URI`) |
+| `npm run qstash` | Local QStash dev server for workflows |
 | `npm run migrate:stock-conditions` | Backfill `condition` on legacy stock rows |
 | `npm run migrate:product-images` | Rebuild optimized Cloudinary URLs |
 | `npm run migrate:carried-balances` | Consolidate legacy carried-balance invoices |
+| `npm run migrate:normalize-emails` | Lowercase stored email addresses |
+| `npm run migrate:member-store-scope` | Pin team/invite rows to their locations |
 
 Client (`client/`):
 
@@ -92,8 +95,10 @@ Client (`client/`):
 CI runs on every push to `main`/`master` and every pull request:
 
 - **Server:** `npm ci --ignore-scripts`, rebuild only allow-listed native
-  packages (`bcrypt`, `esbuild`), typecheck, `npm test`.
-- **Client:** `npm ci --ignore-scripts`, lint, build.
+  packages (`bcrypt`, `esbuild`), typecheck, `npm test` against a MongoDB
+  replica set.
+- **Client:** `npm ci --ignore-scripts`, lint, unit tests, build.
+- **E2E:** the API and client smoke suite (Playwright) against a seeded database.
 
 Both jobs use a read-only token, SHA-pinned actions and cancel superseded runs.
 Dependabot keeps npm dependencies and action pins up to date.

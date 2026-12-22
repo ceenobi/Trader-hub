@@ -2,6 +2,12 @@ import mongoose, { Document, Schema } from 'mongoose'
 
 export interface IEmailQueue extends Document {
   _id: mongoose.Types.ObjectId
+  /**
+   * The business this mail belongs to, when it is tenant data (invoice,
+   * receipt, invite, billing). Account-security mail has none. Deleting a
+   * business deletes its queued mail by this field.
+   */
+  tenantId?: mongoose.Types.ObjectId
   to: string | string[]
   subject: string
   html: string
@@ -19,6 +25,10 @@ export interface IEmailQueue extends Document {
 
 const EmailQueueSchema = new Schema<IEmailQueue>(
   {
+    tenantId: {
+      type: Schema.Types.ObjectId,
+      index: true,
+    },
     to: {
       type: Schema.Types.Mixed,
       required: true,

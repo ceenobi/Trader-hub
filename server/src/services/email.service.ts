@@ -15,6 +15,7 @@ import {
 import { env } from "../config/keys.js";
 import { triggerImmediateDelivery } from "../jobs/emailcron.js";
 import EmailQueue from "../models/email.model.js";
+import type { Types } from "mongoose";
 
 /**
  * Auth emails are queue-first: persist immediately (due now), then attempt
@@ -26,11 +27,13 @@ export const queueEmail = async (
   to: string,
   subject: string,
   html: string,
+  options: { tenantId?: string | Types.ObjectId } = {},
 ): Promise<void> => {
   await EmailQueue.create({
     to,
     subject,
     html,
+    ...(options.tenantId && { tenantId: options.tenantId }),
     priority: "high",
     status: "queued",
     retryCount: 0,
@@ -88,6 +91,7 @@ export class EmailService {
     tenantName,
     role,
     storeNames,
+    tenantId,
   }: {
     email: string;
     inviteLink: string;
@@ -95,6 +99,7 @@ export class EmailService {
     tenantName: string;
     role: string;
     storeNames?: string[];
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     const htmlBody = tenantInviteTemplate(
       inviteLink,
@@ -107,6 +112,7 @@ export class EmailService {
       email,
       `Join ${tenantName} on Ownashop`,
       htmlBody,
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -121,6 +127,7 @@ export class EmailService {
     dueDate,
     payLink,
     bankAccount,
+    tenantId,
   }: {
     to: string;
     businessName: string;
@@ -135,6 +142,7 @@ export class EmailService {
       accountNumber: string;
       accountName: string;
     } | null;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     const htmlBody = invoiceTemplate({
       businessName,
@@ -150,6 +158,7 @@ export class EmailService {
       to,
       `Invoice ${invoiceNumber} from ${businessName}`,
       htmlBody,
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -164,6 +173,7 @@ export class EmailService {
     paidAt,
     payLink,
     logoUrl,
+    tenantId,
   }: {
     to: string;
     businessName: string;
@@ -174,6 +184,7 @@ export class EmailService {
     paidAt: Date;
     payLink: string;
     logoUrl?: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     const htmlBody = receiptTemplate({
       businessName,
@@ -189,6 +200,7 @@ export class EmailService {
       to,
       `Receipt for ${invoiceNumber} - ${businessName}`,
       htmlBody,
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -199,17 +211,20 @@ export class EmailService {
     amountKobo,
     dueDate,
     link,
+    tenantId,
   }: {
     to: string;
     invoiceNumber: string;
     amountKobo: number;
     dueDate?: Date | null;
     link: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     await queueEmail(
       to,
       `A customer disputed invoice ${invoiceNumber}`,
       chargebackOpenedTemplate({ invoiceNumber, amountKobo, dueDate, dashboardLink: link }),
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -221,6 +236,7 @@ export class EmailService {
     outcome,
     suspended,
     link,
+    tenantId,
   }: {
     to: string;
     invoiceNumber: string;
@@ -228,6 +244,7 @@ export class EmailService {
     outcome: "won" | "lost";
     suspended: boolean;
     link: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     await queueEmail(
       to,
@@ -241,6 +258,7 @@ export class EmailService {
         suspended,
         dashboardLink: link,
       }),
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -249,29 +267,35 @@ export class EmailService {
     to,
     daysLeft,
     planName,
+    tenantId,
   }: {
     to: string;
     daysLeft: number;
     planName: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     const billingLink = `${env.CLIENT_URL}/dashboard/settings/billing`;
     await queueEmail(
       to,
       "Your Ownashop trial is ending",
       trialEndingTemplate(daysLeft, planName, billingLink),
+      { tenantId },
     );
     return { success: true, queued: true };
   }
 
   static async sendTrialEndedEmail({
     to,
+    tenantId,
   }: {
     to: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     await queueEmail(
       to,
       "Your Ownashop trial has ended",
       trialEndedTemplate(`${env.CLIENT_URL}/dashboard/settings/billing`),
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -280,10 +304,12 @@ export class EmailService {
     to,
     attempt,
     planName,
+    tenantId,
   }: {
     to: string;
     attempt: number;
     planName: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     await queueEmail(
       to,
@@ -295,6 +321,7 @@ export class EmailService {
         planName,
         `${env.CLIENT_URL}/dashboard/settings/billing`,
       ),
+      { tenantId },
     );
     return { success: true, queued: true };
   }
@@ -307,6 +334,7 @@ export class EmailService {
     balanceKobo,
     dueDate,
     payLink,
+    tenantId,
   }: {
     to: string;
     businessName: string;
@@ -315,6 +343,7 @@ export class EmailService {
     balanceKobo: number;
     dueDate?: Date | null;
     payLink: string;
+    tenantId: string;
   }): Promise<{ success: boolean; queued: boolean }> {
     await queueEmail(
       to,
@@ -327,6 +356,7 @@ export class EmailService {
         dueDate,
         payLink,
       }),
+      { tenantId },
     );
     return { success: true, queued: true };
   }

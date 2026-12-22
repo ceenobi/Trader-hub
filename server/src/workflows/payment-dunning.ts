@@ -51,6 +51,7 @@ export const paymentDunningWorkflow = serve<DunningPayload>(
               planName:
                 BILLING_PLANS[subscription.planId]?.label ??
                 subscription.planId,
+              tenantId,
             });
           }
           return "sent";

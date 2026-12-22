@@ -168,6 +168,7 @@ export const startLowStockCron = async (): Promise<LowStockCronResult> => {
             locations: locationsToAlert,
             dashboardLink: `${env.CLIENT_URL}/dashboard/products`,
           }),
+          { tenantId },
         );
         await productModel.updateOne(
           { _id: product._id },

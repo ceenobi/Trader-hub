@@ -13,11 +13,19 @@ const isDev = env.NODE_ENV === "development";
 const isProduction = env.NODE_ENV === "production";
 
 // Query values that grant access or identify an account must not reach logs.
-const sanitizeUrl = (url: string | undefined): string | undefined =>
-  url?.replace(
-    /([?&](?:token|reference|email|otp)=)[^&]*/gi,
-    "$1[redacted]",
-  );
+// The same applies to bearer tokens carried in a path (public bill, customer
+// statement, invite acceptance), which are just as powerful as a query token.
+const sanitizeUrl = (url: string | undefined): string | undefined => {
+  if (!url) return url;
+  return url
+    .replace(/(\/pay\/)[^/?#]+/gi, "$1[redacted]")
+    .replace(/(\/statement\/[^/?#]+\/)[^/?#]+/gi, "$1[redacted]")
+    .replace(/(\/invites\/)[^/?#]+/gi, "$1[redacted]")
+    .replace(
+      /([?&](?:token|reference|email|otp)=)[^&]*/gi,
+      "$1[redacted]",
+    );
+};
 
 class ErrorResponse extends Error {
   statusCode: number;
@@ -51,13 +59,14 @@ export const createExpressLogger = () => {
         statusCode: res.statusCode,
       }),
     },
-    //only log in dev env
-    autoLogging: !isDev
-      ? {
-          ignore: (req: any) =>
-            req.url === "/health" || req.url?.startsWith("/assets"),
-        }
-      : true,
+    // Health checks and static assets would dominate the log; everything
+    // else is logged in every environment.
+    autoLogging: {
+      ignore: (req: any) =>
+        req.url === "/health" ||
+        req.url?.startsWith("/health/") ||
+        req.url?.startsWith("/assets"),
+    },
   });
 };
 

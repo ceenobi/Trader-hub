@@ -55,6 +55,7 @@ export const invoiceReminderWorkflow = serve<InvoicePayload>(
               balanceKobo: invoice.balanceKobo,
               dueDate: invoice.dueDate ?? null,
               payLink: invoicePayUrl(token),
+              tenantId: invoice.tenantId.toString(),
             });
           }
 

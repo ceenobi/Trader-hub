@@ -19,7 +19,9 @@ import memberModel from "../models/member.model.js";
 import notificationModel from "../models/notification.model.js";
 import paymentModel from "../models/payment.model.js";
 import productModel from "../models/product.model.js";
+import purchaseOrderModel from "../models/purchase-order.model.js";
 import StockAdjustment from "../models/stock-adjustment.model.js";
+import supplierModel from "../models/supplier.model.js";
 import stockTransferModel from "../models/stock-transfer.model.js";
 import storeModel from "../models/store.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
@@ -44,6 +46,8 @@ type ExportAccountResult =
         customers: unknown[];
         invoices: unknown[];
         payments: unknown[];
+        suppliers: unknown[];
+        purchaseOrders: unknown[];
         auditLogs: unknown[];
         subscription: unknown;
         subscriptionPayments: unknown[];
@@ -101,6 +105,8 @@ export const deleteTenantData = async (
     customerModel.deleteMany({ tenantId }),
     invoiceModel.deleteMany({ tenantId }),
     paymentModel.deleteMany({ tenantId }),
+    supplierModel.deleteMany({ tenantId }),
+    purchaseOrderModel.deleteMany({ tenantId }),
     LocationActivity.deleteMany({ tenantId }),
     invitationModel.deleteMany({ organizationId: tenantKey }),
     subscriptionModel.deleteMany({ tenant: tenantId }),
@@ -110,7 +116,10 @@ export const deleteTenantData = async (
     // Platform rows (`admin_*`) carry no tenantId and survive.
     AuditLog.deleteMany({ tenantId }),
     EmailQueue.deleteMany({
-      to: { $in: [...memberEmails, ...inviteEmails] },
+      $or: [
+        { tenantId },
+        { to: { $in: [...memberEmails, ...inviteEmails] } },
+      ],
     }),
     destroyTenantSessions(tenantKey, memberIds),
     deleteAuthUsers(memberIds),
@@ -166,6 +175,8 @@ export const exportAccountService = async (
         customers: [],
         invoices: [],
         payments: [],
+        suppliers: [],
+        purchaseOrders: [],
         auditLogs: [],
         subscription: null,
         subscriptionPayments: [],
@@ -197,6 +208,8 @@ export const exportAccountService = async (
     customers,
     invoices,
     payments,
+    suppliers,
+    purchaseOrders,
     auditLogs,
   ] = await Promise.all([
     tenantModel
@@ -236,6 +249,8 @@ export const exportAccountService = async (
     customerModel.find({ tenantId }).lean(),
     invoiceModel.find({ tenantId }).lean(),
     paymentModel.find({ tenantId }).lean(),
+    supplierModel.find({ tenantId }).lean(),
+    purchaseOrderModel.find({ tenantId }).lean(),
     // Same visibility as the in-app log: owner and manager.
     canSeeTeam
       ? AuditLog.find({ tenantId })
@@ -265,6 +280,8 @@ export const exportAccountService = async (
       customers,
       invoices,
       payments,
+      suppliers,
+      purchaseOrders,
       auditLogs,
       subscription,
       subscriptionPayments,

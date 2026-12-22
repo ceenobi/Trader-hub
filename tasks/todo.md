@@ -1,3 +1,32 @@
+# Application audit fixes — 2026-12-22
+
+Goal: resolve every finding from the audit before the next test run.
+
+## High
+- [x] Account deletion: also delete suppliers and purchase orders; add both to the account export.
+
+## Medium
+- [x] Invoice create: run stock deduction inside the transaction (re-read products with the session).
+- [x] Client IP: stop trusting `cf-connecting-ip` / `true-client-ip` unless the deployment is actually behind that edge.
+- [x] Logs: redact bearer tokens carried in URL paths (`/pay/:token`, `/statement/:id/:token`, `/v1/invites/:token`).
+
+## Low
+- [x] Paystack invoice callback origin from `PUBLIC_API_URL`, not the Host header.
+- [x] One set of process handlers; graceful shutdown closes the HTTP server.
+- [x] Queued email gets a `tenantId` so tenant deletion removes customer-addressed mail too.
+- [x] Global search: platform-aware ⌘/Ctrl hint, `aria-haspopup`, no stale rows under 2 characters.
+- [x] Offline payments: never queue with an empty user id. Pick-list keys cleared on sign-out.
+- [x] Docs/deps: update README scripts/CI, package name typo, move `shadcn` to devDependencies, drop `ts-node`/`@types/dotenv`.
+
+## Verification
+- [x] Server typecheck + focused tests; client lint/test/build.
+- [x] Full server suite with `TEST_MONGO_URI`: 241/241 pass.
+
+## Review
+- `server/.env.example` already documented every optional variable (the first read was truncated); no change needed.
+- The invoice create now re-reads products inside the transaction and passes the session to `applyStockMoves`; void already did the same.
+- Client: 102/102 tests, lint 0 errors (2 known warnings), build passes.
+
 # Global search palette (entities + pages) — 2026-12-22
 
 Goal: one search box in the navbar (⌘K / Ctrl K on desktop, icon on mobile)

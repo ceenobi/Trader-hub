@@ -103,6 +103,7 @@ const sendReceiptEmail = async (
       paidAt,
       payLink: invoicePayUrl(token),
       logoUrl: store?.logo?.url,
+      tenantId: invoice.tenantId.toString(),
     });
   } catch (error) {
     logger.error(

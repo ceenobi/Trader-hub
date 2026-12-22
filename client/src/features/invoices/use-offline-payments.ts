@@ -53,17 +53,20 @@ export const useSavePaymentOffline = (): ((payment: {
   amountKobo: number;
   method: "cash" | "manual";
   note?: string;
-}) => void) => {
+}) => boolean) => {
   const { data: session } = useQuery(getSessionQuery());
   const userId = session?._id;
 
   return useCallback(
     (payment) => {
+      // Without a resolved session the entry could never be shown or sent.
+      if (!userId) return false;
       queuePayment({
         key: crypto.randomUUID(),
-        userId: userId ?? "",
+        userId,
         ...payment,
       });
+      return true;
     },
     [userId],
   );
