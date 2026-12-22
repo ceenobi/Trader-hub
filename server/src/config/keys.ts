@@ -43,6 +43,10 @@ const ENV_VARS: EnvSpec[] = [
   { key: "CLOUDINARY_CLOUD_NAME", required: false },
   { key: "CLOUDINARY_API_KEY", required: false },
   { key: "CLOUDINARY_SECRET_KEY", required: false },
+  { key: "AI_API_KEY", required: false },
+  { key: "AI_BASE_URL", required: false },
+  { key: "AI_MODEL", required: false },
+  { key: "AI_EMBEDDING_MODEL", required: false },
 ];
 
 interface Env {
