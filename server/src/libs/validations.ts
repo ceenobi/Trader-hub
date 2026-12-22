@@ -549,7 +549,7 @@ export const updateBusinessProfileSchema = z  .strictObject({
     message: "Provide at least one field to update.",
   });
 
-const isSupportedProductImage = (value: string): boolean => {
+const isSupportedImageDataUrl = (value: string): boolean => {
   const prefix = [
     "data:image/jpeg;base64,",
     "data:image/png;base64,",
@@ -582,7 +582,7 @@ const isSupportedProductImage = (value: string): boolean => {
 const productImageDataUrlSchema = z
   .string()
   .max(7_000_000, { message: "Product image must be 5 MB or smaller." })
-  .refine(isSupportedProductImage, {
+  .refine(isSupportedImageDataUrl, {
     message: "Use a JPEG, PNG, or WebP image up to 5 MB.",
   });
 
@@ -1137,6 +1137,24 @@ export const orderDraftSchema = z.strictObject({
     .trim()
     .min(1, { message: "Paste the order first" })
     .max(2000, { message: "Keep the order under 2000 characters" }),
+  storeId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid location" }),
+});
+
+/**
+ * A photo of an order is read once and never stored, so it is capped tightly
+ * (about 2 MB of image) and must be a real image data URL.
+ */
+const orderPhotoDataUrlSchema = z
+  .string()
+  .max(3_000_000, { message: "The photo must be 2 MB or smaller." })
+  .refine(isSupportedImageDataUrl, {
+    message: "Use a JPEG, PNG, or WebP photo.",
+  });
+
+export const orderPhotoDraftSchema = z.strictObject({
+  photo: orderPhotoDataUrlSchema,
   storeId: z
     .string()
     .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid location" }),

@@ -89,6 +89,42 @@ test("extractOrder rejects invalid JSON and contract violations", async () => {
   await assert.rejects(() => empty.extractOrder("x"), AiProviderError);
 });
 
+test("extractOrderFromImage sends the photo as an image part", async () => {
+  const { fetchImpl, calls } = fakeFetch(() =>
+    jsonResponse({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              items: [{ rawName: "indomie", quantity: 2 }],
+            }),
+          },
+        },
+      ],
+    }),
+  );
+  const provider = createOpenAiCompatibleProvider({
+    fetchImpl,
+    apiKey: "test-key",
+    model: "vision-model",
+  });
+
+  const extraction = await provider.extractOrderFromImage(
+    "data:image/jpeg;base64,AAAA",
+  );
+  assert.equal(extraction.items[0].quantity, 2);
+
+  const body = JSON.parse(String(calls[0].init?.body));
+  assert.equal(body.model, "vision-model");
+  const content = body.messages[1].content;
+  assert.ok(Array.isArray(content));
+  assert.equal(content[0].type, "text");
+  assert.deepEqual(content[1], {
+    type: "image_url",
+    image_url: { url: "data:image/jpeg;base64,AAAA" },
+  });
+});
+
 test("a provider error keeps the status", async () => {
   const { fetchImpl } = fakeFetch(
     () => new Response("rate limited", { status: 429 }),

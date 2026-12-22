@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   adjustScoreForUnit,
   buildOrderExtractionPrompt,
+  buildOrderImagePrompt,
   normalizeName,
   normalizeSellingUnit,
   orderExtractionSchema,
@@ -86,4 +87,10 @@ test("the prompt carries the message and the exact JSON shape", () => {
   assert.ok(prompt.includes('"items"'));
   assert.ok(prompt.includes('"rawName"'));
   assert.ok(prompt.includes("Never invent"));
+
+  // The photo prompt shares the same contract rules.
+  const imagePrompt = buildOrderImagePrompt();
+  assert.ok(imagePrompt.includes('"items"'));
+  assert.ok(imagePrompt.includes("Never invent"));
+  assert.ok(imagePrompt.includes("unreadable"));
 });

@@ -168,9 +168,9 @@ the connection returns" queue needs a place to surface the finished draft.
 Alias learning remains Phase 4.
 
 ### Phase 2 - photo capture
-- [ ] Camera/photo picker; downscale before upload; size cap.
-- [ ] Multimodal extraction to the same `extractOrder` shape.
-- [ ] Privacy copy: the image is not stored server-side.
+- [x] Camera/photo picker; downscale before upload; size cap.
+- [x] Multimodal extraction to the same `extractOrder` shape.
+- [x] Privacy copy: the image is not stored server-side.
 
 ### Phase 3 - voice capture
 - [ ] Record audio; transcription provider; same pipeline.

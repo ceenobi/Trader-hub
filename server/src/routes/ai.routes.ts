@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { createOrderDraftController } from "../controllers/ai-order.controller.js";
-import { orderDraftSchema } from "../libs/validations.js";
+import { orderDraftSchema, orderPhotoDraftSchema } from "../libs/validations.js";
 import {
   requireActiveSubscription,
   requireTenant,
@@ -25,6 +25,15 @@ router.post(
   "/order-draft",
   customRateLimiter(10),
   validateFormData(orderDraftSchema),
+  createOrderDraftController,
+);
+
+// The photo arrives as a data URL; app.ts mounts an authenticated, larger
+// JSON parser for this path before the global 1 MB one.
+router.post(
+  "/order-draft/photo",
+  customRateLimiter(10),
+  validateFormData(orderPhotoDraftSchema),
   createOrderDraftController,
 );
 

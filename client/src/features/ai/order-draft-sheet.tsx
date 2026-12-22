@@ -1,10 +1,18 @@
-import { useState } from "react";
-import { Loader2, Package, Sparkles, TriangleAlert, UserRound } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ImagePlus,
+  Loader2,
+  Package,
+  Sparkles,
+  TriangleAlert,
+  UserRound,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { FormSelect } from "@/components/ui/form-select";
-import { useOrderDraft } from "./api";
+import { useOrderDraft, useOrderPhotoDraft } from "./api";
 import type { AiOrderDraft } from "@/types";
 
 /** What the invoice form receives after the trader reviews the draft. */
@@ -15,11 +23,38 @@ export type OrderDraftSelection = {
 
 const NONE = "none";
 const MAX_TEXT = 2000;
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PHOTO_MAX_EDGE = 1280;
+
+/**
+ * Shrinks a phone photo before it leaves the device: the server caps the data
+ * URL at 3 MB and only needs enough resolution to read an order.
+ */
+const downscalePhoto = async (file: File): Promise<string> => {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(
+      1,
+      PHOTO_MAX_EDGE / Math.max(bitmap.width, bitmap.height),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not read this photo.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.8);
+  } finally {
+    bitmap.close();
+  }
+};
 
 /**
  * "Paste order" sheet: the trader pastes the message they got (WhatsApp,
- * notebook, SMS), the server extracts and matches it, and this dialog shows
- * every line for review. Nothing is added to the form until "Use this draft".
+ * notebook, SMS) or picks a photo, the server extracts and matches it, and
+ * this dialog shows every line for review. Nothing is added to the form until
+ * "Use this draft".
  */
 export default function OrderDraftSheet({
   open,
@@ -32,41 +67,84 @@ export default function OrderDraftSheet({
   storeId: string;
   onApply: (selection: OrderDraftSelection) => void;
 }) {
-  const draft = useOrderDraft();
+  const textDraft = useOrderDraft();
+  const photoDraft = useOrderPhotoDraft();
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  // Local message for a photo that never left the device.
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [result, setResult] = useState<AiOrderDraft | null>(null);
   const [customerChoice, setCustomerChoice] = useState<string>(NONE);
   const [lineChoices, setLineChoices] = useState<Record<number, string>>({});
 
-  const close = () => {
-    onOpenChange(false);
-    draft.reset();
+  const pending = textDraft.isPending || photoDraft.isPending || photoBusy;
+  const error = textDraft.error ?? photoDraft.error;
+
+  const reset = () => {
+    textDraft.reset();
+    photoDraft.reset();
     setResult(null);
     setText("");
+    setPhoto(null);
     setCustomerChoice(NONE);
     setLineChoices({});
   };
 
+  const close = () => {
+    onOpenChange(false);
+    reset();
+  };
+
+  const showResult = (body: AiOrderDraft) => {
+    setResult(body);
+    setCustomerChoice(body.customer.match?.id ?? NONE);
+    setLineChoices(
+      Object.fromEntries(
+        body.items.map((item, index) => [index, item.match?.id ?? NONE]),
+      ),
+    );
+  };
+
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      setPhotoError("Choose a JPEG, PNG, or WebP photo.");
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoError("The photo must be 8 MB or smaller.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      setPhoto(await downscalePhoto(file));
+    } catch (photoError) {
+      setPhotoError(
+        photoError instanceof Error
+          ? photoError.message
+          : "Could not read this photo.",
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const submit = () => {
+    if (!storeId || pending) return;
+    if (photo) {
+      photoDraft.mutate(
+        { photo, storeId },
+        { onSuccess: (response) => showResult(response.body) },
+      );
+      return;
+    }
     const trimmed = text.trim();
-    if (trimmed.length < 3 || !storeId) return;
-    draft.mutate(
+    if (trimmed.length < 3) return;
+    textDraft.mutate(
       { text: trimmed, storeId },
-      {
-        onSuccess: (response) => {
-          const body = response.body;
-          setResult(body);
-          setCustomerChoice(body.customer.match?.id ?? NONE);
-          setLineChoices(
-            Object.fromEntries(
-              body.items.map((item, index) => [
-                index,
-                item.match?.id ?? NONE,
-              ]),
-            ),
-          );
-        },
-      },
+      { onSuccess: (response) => showResult(response.body) },
     );
   };
 
@@ -112,6 +190,8 @@ export default function OrderDraftSheet({
       }));
   };
 
+  const canSubmit = Boolean(photo) || text.trim().length >= 3;
+
   return (
     <Dialog
       onOpenChange={(next) => {
@@ -127,32 +207,61 @@ export default function OrderDraftSheet({
             Paste an order
           </h2>
           <p className="mt-1 text-caption text-softGray">
-            Paste the message the customer sent. We match it to your products
-            and customers, then fill the form for you to check.
+            Paste the message the customer sent, or pick a photo of the order.
+            We match it to your products and customers, then fill the form for
+            you to check.
           </p>
         </div>
 
         <div className="space-y-2">
-          <label className="text-micro font-semibold text-softGray" htmlFor="order-draft-text">
+          <label
+            className="text-micro font-semibold text-softGray"
+            htmlFor="order-draft-text"
+          >
             The order
           </label>
           <Textarea
-            disabled={draft.isPending}
+            disabled={pending || Boolean(photo)}
             id="order-draft-text"
             maxLength={MAX_TEXT}
             onChange={(event) => setText(event.target.value)}
             placeholder="e.g. 3 carton indomie and 2 bags rice for Mama Ngozi, she carry 45k"
             value={text}
           />
-          <div className="flex items-center justify-between text-micro text-softGray">
-            <span>{text.length}/{MAX_TEXT}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-softGray">
+            <div className="flex items-center gap-2">
+              <input
+                accept={PHOTO_TYPES.join(",")}
+                capture="environment"
+                className="sr-only"
+                id="order-draft-photo"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  void pickPhoto(file);
+                }}
+                ref={photoInputRef}
+                type="file"
+              />
+              <Button
+                className="h-11 rounded-full px-3 text-micro"
+                disabled={pending || Boolean(photo)}
+                onClick={() => photoInputRef.current?.click()}
+                type="button"
+                variant="outline"
+              >
+                <ImagePlus aria-hidden="true" />
+                Photo
+              </Button>
+              <span>{text.length}/{MAX_TEXT}</span>
+            </div>
             <Button
               className="h-11 rounded-full px-5"
-              disabled={draft.isPending || text.trim().length < 3}
+              disabled={pending || !canSubmit}
               onClick={submit}
               type="button"
             >
-              {draft.isPending ? (
+              {pending ? (
                 <>
                   <Loader2 aria-hidden="true" className="animate-spin" />
                   Reading…
@@ -165,15 +274,49 @@ export default function OrderDraftSheet({
               )}
             </Button>
           </div>
+
+          {photo && (
+            <div className="flex items-center gap-3 rounded-xl border border-border-soft p-2">
+              <img
+                alt="The order photo you chose"
+                className="h-16 w-16 rounded-lg object-cover"
+                src={photo}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-caption font-medium text-mainBlack">
+                  Photo ready to read
+                </p>
+                <p className="text-micro text-softGray">
+                  It is read once and not stored.
+                </p>
+              </div>
+              <Button
+                aria-label="Remove the photo"
+                className="size-11 rounded-full"
+                disabled={pending}
+                onClick={() => setPhoto(null)}
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+
+          {photoError && (
+            <p className="text-caption text-status-out" role="alert">
+              {photoError}
+            </p>
+          )}
         </div>
 
-        {draft.isError && (
+        {error && (
           <p
             className="flex items-start gap-2 rounded-xl bg-status-out-bg px-3 py-2.5 text-caption text-status-out"
             role="alert"
           >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            {draft.error.message}
+            {error.message}
           </p>
         )}
 

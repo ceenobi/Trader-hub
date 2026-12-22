@@ -189,6 +189,10 @@ test("order capture resolves fixture lines against a seeded catalogue", async (t
         customer: { rawName: "Mama Ngozi" },
         items: [{ rawName: "indomie", quantity: 3, unit: "carton" }],
       }),
+      extractOrderFromImage: async () => ({
+        customer: { rawName: "Mama Ngozi" },
+        items: [{ rawName: "indomie", quantity: 3, unit: "carton" }],
+      }),
       embed: async () => [],
     };
     const now = new Date("2026-12-22T10:00:00Z");
@@ -218,6 +222,23 @@ test("order capture resolves fixture lines against a seeded catalogue", async (t
     );
     let tenant = await tenantModel.findById(tenantId).select("aiUsage").lean();
     assert.equal(tenant?.aiUsage?.count, 1);
+
+    // The photo path produces the same draft shape.
+    const fromPhoto = await buildOrderDraftService({
+      ...base,
+      text: undefined,
+      photo: "data:image/jpeg;base64,AAAA",
+    });
+    assert.ok(fromPhoto.success);
+    assert.equal(fromPhoto.draft.items[0].match?.name, "Indomie Instant Noodles");
+
+    // Exactly one input, never both.
+    const both = await buildOrderDraftService({
+      ...base,
+      photo: "data:image/jpeg;base64,AAAA",
+    });
+    assert.equal(both.success, false);
+    if (!both.success) assert.equal(both.status, 400);
 
     // Owner switch off.
     await tenantModel.collection.updateOne(
