@@ -77,6 +77,29 @@ SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; 0-1, defaults to 0.1 in production
 
 Do not set `QSTASH_DEV` in production.
 
+### Connecting the AI provider (optional)
+
+AI order capture stays hidden until these exist on the service. Any
+OpenAI-compatible endpoint works; OpenCode's inference API is one:
+
+```
+AI_BASE_URL=https://opencode.ai/inference/openai/v1
+AI_API_KEY=<Console API key>                # Render env only, never the repo
+AI_MODEL=deepseek-v4.1-flash                # text + photo extraction
+AI_TRANSCRIPTION_MODEL=whisper-large-v3-turbo   # voice notes
+# Optional: fuzzy name matching (Upstash Vector index, one namespace per tenant)
+UPSTASH_VECTOR_REST_URL=...
+UPSTASH_VECTOR_REST_TOKEN=...
+```
+
+- `AI_EMBEDDING_MODEL` is not needed: Upstash Vector embeds the catalogue.
+- Free-tier models on OpenCode's inference API are refused (HTTP 403) to
+  non-OpenCode clients; the app needs paid models or a Go subscription.
+- After deploying, fill the Vector index once
+  (`cd server && npm run reindex:vectors`) and turn order capture on in
+  Settings -> Business profile (owner only). Leaving `AI_API_KEY` unset keeps
+  the feature hidden and everything else working.
+
 ## 3. Vercel (client)
 
 Import the repo and set the project root to `client`.
