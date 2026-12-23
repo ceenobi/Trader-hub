@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ImagePlus,
   Loader2,
@@ -15,6 +16,12 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { FormSelect } from "@/components/ui/form-select";
 import { useOrderDraft, useOrderPhotoDraft, useOrderVoiceDraft } from "./api";
+import {
+  clearOrderCaptureText,
+  loadOrderCaptureText,
+  saveOrderCaptureText,
+} from "@/lib/order-capture-draft";
+import { getSessionQuery } from "@/middlewares/auth";
 import {
   downscalePhoto,
   MAX_PHOTO_BYTES,
@@ -51,10 +58,14 @@ export default function OrderDraftSheet({
   const textDraft = useOrderDraft();
   const photoDraft = useOrderPhotoDraft();
   const voiceDraft = useOrderVoiceDraft();
+  const { data: session } = useQuery(getSessionQuery());
+  const userId = session?._id;
   const photoInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const [text, setText] = useState("");
+  // The sheet mounts when it opens, so this reads what the same user left
+  // behind last time (see lib/order-capture-draft).
+  const [text, setText] = useState(() => loadOrderCaptureText(userId));
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [audio, setAudio] = useState<string | null>(null);
@@ -76,6 +87,17 @@ export default function OrderDraftSheet({
     const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
   }, [recording]);
+
+  // Keep the typed message on this device while the sheet is open; closing
+  // saves it explicitly and applying clears it.
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(
+      () => saveOrderCaptureText(userId, text),
+      300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [open, text, userId]);
 
   // Stops an active recording without producing a clip (sheet closed/reset).
   const discardRecorder = () => {
@@ -106,7 +128,13 @@ export default function OrderDraftSheet({
     setLineChoices({});
   };
 
-  const close = () => {
+  /**
+   * Closing keeps the message for next time; applying it clears the saved copy.
+   * The save happens before the reset, and the save effect stops once closed.
+   */
+  const close = ({ keep = true }: { keep?: boolean } = {}) => {
+    if (keep) saveOrderCaptureText(userId, text);
+    else clearOrderCaptureText();
     onOpenChange(false);
     reset();
   };
@@ -522,7 +550,7 @@ export default function OrderDraftSheet({
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
               <Button
                 className="h-11 rounded-full"
-                onClick={close}
+                onClick={() => close()}
                 type="button"
                 variant="ghost"
               >
@@ -537,7 +565,7 @@ export default function OrderDraftSheet({
                       customerChoice === NONE ? null : customerChoice,
                     lines: selectedLines,
                   });
-                  close();
+                  close({ keep: false });
                 }}
                 type="button"
               >

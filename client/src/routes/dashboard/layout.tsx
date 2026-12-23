@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { identifyUser, resetAnalytics } from "@/lib/analytics";
 import { clearOfflineDeviceData } from "@/lib/offline-db";
 import { clearPickLists } from "@/lib/pick-list";
+import { clearOrderCaptureText } from "@/lib/order-capture-draft";
 import { clearOnboardingProgress } from "@/lib/onboarding-progress";
 import { cn, queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -57,6 +58,7 @@ export default function DashboardLayout() {
     onSuccess: async () => {
       await clearOfflineDeviceData();
       clearPickLists();
+      clearOrderCaptureText();
       resetAnalytics();
       clearOnboardingProgress();
       queryClient.clear();
