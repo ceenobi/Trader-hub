@@ -58,6 +58,7 @@ test("extractOrder posts the prompt and returns the validated contract", async (
   const body = JSON.parse(String(calls[0].init?.body));
   assert.equal(body.model, "small-model");
   assert.equal(body.temperature, 0);
+  assert.equal(body.max_tokens, 800, "output is capped");
   assert.equal(body.response_format.type, "json_object");
   assert.ok(String(body.messages[1].content).includes("3 carton indomie"));
 });
@@ -160,6 +161,8 @@ test("transcribe needs a transcription model", async () => {
     fetchImpl,
     apiKey: "test-key",
     model: "small-model",
+    // Explicit: the factory otherwise reads the developer's .env.
+    transcriptionModel: "",
   });
   await assert.rejects(
     () => provider.transcribe("data:audio/webm;base64,AAAA"),

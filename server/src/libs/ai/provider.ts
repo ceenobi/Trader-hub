@@ -125,6 +125,9 @@ export const createOpenAiCompatibleProvider = ({
 
   const systemPrompt =
     "You extract wholesale orders. You answer with JSON only and never invent products, people or prices.";
+  // A full extraction is a few hundred tokens; the cap is insurance against a
+  // runaway completion, not a functional limit.
+  const maxTokens = 800;
 
   return {
     name: "openai-compatible",
@@ -134,6 +137,7 @@ export const createOpenAiCompatibleProvider = ({
         await post("/chat/completions", {
           model,
           temperature: 0,
+          max_tokens: maxTokens,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: systemPrompt },
@@ -150,6 +154,7 @@ export const createOpenAiCompatibleProvider = ({
         await post("/chat/completions", {
           model,
           temperature: 0,
+          max_tokens: maxTokens,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: systemPrompt },
