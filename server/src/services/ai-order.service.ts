@@ -1,5 +1,7 @@
 import { Types } from "mongoose";
+import { createHash } from "node:crypto";
 import logger from "../config/logger.js";
+import { buildCacheKey, getCache, setCache } from "../libs/cache.js";
 import customerModel from "../models/customer.model.js";
 import productAliasModel from "../models/product-alias.model.js";
 import productModel from "../models/product.model.js";
@@ -17,6 +19,7 @@ import {
   AUTO_MATCH_SCORE,
   CANDIDATE_SCORE,
   normalizeName,
+  parseOrderExtraction,
   phoneTail,
   scoreNameMatch,
   type OrderExtraction,
@@ -318,6 +321,35 @@ export type OrderDraftResult =
 
 const monthKey = (date: Date): string => date.toISOString().slice(0, 7);
 
+const EXTRACTION_CACHE_TTL_SECONDS = 24 * 60 * 60;
+
+/**
+ * Cache key for one text extraction. Scoped by tenant on purpose: the value
+ * holds the trader's own words, and the shared Redis must never be a way to
+ * read another business's message fragments. The text is normalized, so a
+ * difference in case or punctuation still hits the same entry.
+ */
+export const orderExtractionCacheKey = (
+  tenantId: string,
+  text: string,
+): string =>
+  buildCacheKey(
+    "ai:order-extract",
+    `${tenantId}:${createHash("sha256").update(normalizeName(text)).digest("hex")}`,
+  );
+
+const readCachedExtraction = async (
+  key: string,
+): Promise<OrderExtraction | null> => {
+  const cached = await getCache(key);
+  if (!cached) return null;
+  try {
+    return parseOrderExtraction(JSON.parse(cached));
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Claims one draft from this month's allowance. Atomic so two requests cannot
  * both slip past the cap; the month rollover retries the guarded update once.
@@ -450,7 +482,21 @@ export const buildOrderDraftService = async ({
     } else if (photo) {
       extraction = await provider.extractOrderFromImage(photo);
     } else {
-      extraction = await provider.extractOrder(text as string);
+      const message = text as string;
+      const cacheKey = orderExtractionCacheKey(tenantId, message);
+      const cachedExtraction = await readCachedExtraction(cacheKey);
+      if (cachedExtraction) {
+        extraction = cachedExtraction;
+      } else {
+        extraction = await provider.extractOrder(message);
+        // Extraction depends only on the text, so a repeat (a retry, or the
+        // same message for another draft) costs nothing for a day.
+        await setCache(
+          cacheKey,
+          JSON.stringify(extraction),
+          EXTRACTION_CACHE_TTL_SECONDS,
+        );
+      }
     }
     const customer = await resolveCustomer(
       tenantId,
