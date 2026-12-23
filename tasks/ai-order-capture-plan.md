@@ -159,13 +159,13 @@ names, so Vector's Phase 1 value is scale and messy spelling, not basic recall.
 - [x] Client sheet on the invoice form; fills the form.
 - [x] Owner toggle + "AI is off" degradation; docs.
 
-**Phase 1 status (2026-12-22):** the server side and the client sheet are built
-and tested (service tests cover matching, cap, disabled tenant, provider
-failure, scope; the client builds and lints). The offline-parse part of the
-outbox entry is deliberately deferred: the sheet keeps its text while it is
-open and the invoice form still works offline, but a durable "parse this when
-the connection returns" queue needs a place to surface the finished draft.
-Alias learning remains Phase 4.
+**Phase 1 status (2026-12-22, updated 2026-12-23):** the server side and the
+client sheet are built and tested. Closing the sheet now keeps the message on
+the device (`lib/order-capture-draft.ts`: per user, 30-day expiry, cleared when
+applied or on sign-out), so a half-typed order survives a reload. The automatic
+offline-parse queue is still deliberately deferred: it needs a place to surface
+the finished draft and an idempotency key on the parse endpoint. Alias learning
+is Phase 4 and shipped.
 
 ### Phase 2 - photo capture
 - [x] Camera/photo picker; downscale before upload; size cap.

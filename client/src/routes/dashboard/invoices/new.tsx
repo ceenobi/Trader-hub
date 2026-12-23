@@ -864,12 +864,14 @@ export default function NewInvoice() {
         </aside>
       </form>
 
-      <OrderDraftSheet
-        onApply={applyOrderDraft}
-        onOpenChange={setOrderDraftOpen}
-        open={orderDraftOpen}
-        storeId={storeId}
-      />
+      {orderDraftOpen && (
+        <OrderDraftSheet
+          onApply={applyOrderDraft}
+          onOpenChange={setOrderDraftOpen}
+          open
+          storeId={storeId}
+        />
+      )}
     </div>
   );
 }
