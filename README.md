@@ -20,6 +20,7 @@ Render (API) + Vercel (client) + Atlas step-by-step: see [DEPLOY.md](./DEPLOY.md
 | `.agents/`, `.opencode/` | Agent memory, skills and agent definitions |
 | `tasks/` | Working notes, plans and checklists |
 | `DESIGN.md` | Design tokens and UI guidelines |
+| `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md` | Ownership, private vulnerability reporting, and how to contribute |
 | `Progress.md` | Running implementation notes |
 | `PRD.md` | Product requirements |
 | `PRIVACY.md` | Data retention statement |
@@ -111,3 +112,13 @@ Dependabot keeps npm dependencies and action pins up to date.
 - Forms use `react-hook-form` + Zod; UI composes the shadcn/Base UI primitives
   in `client/src/components/ui/`.
 - See `AGENTS.md` and `DESIGN.md` before making larger changes.
+
+## Security
+
+Do not open a public issue for a vulnerability. See [SECURITY.md](./SECURITY.md)
+for private reporting and scope.
+
+## License
+
+Proprietary - Copyright (c) 2026 Ownashop, all rights reserved. See
+[LICENSE](./LICENSE). No permission to reuse the code or the brand is granted.
