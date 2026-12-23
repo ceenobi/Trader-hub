@@ -1,0 +1,47 @@
+# Contributing
+
+Short version: branch from `main`, keep the change small, prove it works, open
+a pull request.
+
+## Setup
+
+```sh
+# API
+cd server
+cp .env.example .env   # fill in the required values
+npm install
+npm run dev            # http://localhost:3800
+
+# Client (second terminal)
+cd client
+npm install
+npm run dev            # http://localhost:3900, proxies /api to :3800
+```
+
+## Before opening a pull request
+
+- `server`: `npm run typecheck` and `npm test` (integration tests need
+  `TEST_MONGO_URI`).
+- `client`: `npm run lint`, `npm test` and `npm run build`.
+- New behaviour needs a test; a bug fix needs a test that failed before it.
+- No secrets, tokens or real customer data in code, tests, logs or screenshots.
+- Update the docs when behaviour changes: `Guide.md`, `PRIVACY.md`, or the
+  notes in `tasks/`.
+
+## Commits and pull requests
+
+- Imperative subject under ~72 characters, e.g.
+  `feat(ai): add order capture`.
+- The PR template asks what changed, how it was tested, and the rollback.
+- `main` is protected: pull requests only, CI green, squash merge.
+
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](./SECURITY.md),
+never in an issue.
+
+## Code conventions
+
+See [AGENTS.md](./AGENTS.md) for the server patterns (ESM `.js` imports, thin
+controllers, Zod validation, location scope) and [DESIGN.md](./DESIGN.md) for
+the client tokens and components.
