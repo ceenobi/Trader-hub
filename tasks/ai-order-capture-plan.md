@@ -177,8 +177,9 @@ Alias learning remains Phase 4.
 - [x] Language note: Pidgin/English first; local-language terms wait for the Phase 4 alias table.
 
 ### Phase 4 - learning and reuse
-- [ ] `productAliases` from confirmed drafts.
-- [ ] Reuse the matcher for supplier-receipt pre-fill and the data janitor.
+- [x] `productAliases` from confirmed drafts.
+- [x] Reuse the matcher for supplier-receipt pre-fill.
+- [ ] Data janitor (duplicate customer/product suggestions) - a separate slice.
 
 ## Acceptance criteria (v1)
 

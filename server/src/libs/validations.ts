@@ -1188,6 +1188,29 @@ export const orderVoiceDraftSchema = z.strictObject({
     .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid location" }),
 });
 
+/** A photo of a supplier's paper invoice, read into the receive form. */
+export const purchaseReceiptDraftSchema = z.strictObject({
+  purchaseOrderId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, { message: "Invalid purchase order" }),
+  photo: orderPhotoDataUrlSchema,
+});
+
+/** Confirmed draft lines, sent back so the business's vocabulary improves. */
+export const orderFeedbackSchema = z.strictObject({
+  matches: z
+    .array(
+      z.strictObject({
+        rawName: z.string().trim().min(1).max(160),
+        productId: z
+          .string()
+          .regex(/^[a-f\d]{24}$/i, { message: "Invalid product" }),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
+
 export const UploadSchema = z.strictObject({
   draftId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, {
     message: "Invalid upload session.",

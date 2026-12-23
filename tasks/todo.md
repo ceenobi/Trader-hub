@@ -38,7 +38,7 @@ issued without the trader.
 - [x] Phase 1: Vector index + tenant namespaces, resolution chain, `/v1/ai/order-draft`, client sheet, owner toggle. (offline parse queue deferred; see the spec)
 - [x] Phase 2: photo capture. (client downscales to 1280px, server caps at ~2 MB, image not stored)
 - [x] Phase 3: voice capture. (MediaRecorder in the sheet, transcription in the provider, transcript shown for review; alias learning stays Phase 4)
-- [ ] Phase 4: alias learning, supplier-receipt reuse.
+- [x] Phase 4: alias learning, supplier-receipt reuse. (data janitor left as a separate slice)
 
 # Global search palette (entities + pages) — 2026-12-22
 

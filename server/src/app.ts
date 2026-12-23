@@ -194,6 +194,13 @@ app.use(
   requireTenant,
   express.json({ limit: "6mb" }),
 );
+app.use(
+  "/v1/ai/purchase-receipt-draft",
+  verifySession,
+  requireVerifiedEmail,
+  requireTenant,
+  express.json({ limit: "4mb" }),
+);
 
 app.use(
   express.json({

@@ -1,7 +1,11 @@
 import { Types } from "mongoose";
 import logger from "../config/logger.js";
 import customerModel from "../models/customer.model.js";
+import productAliasModel from "../models/product-alias.model.js";
 import productModel from "../models/product.model.js";
+import purchaseOrderModel, {
+  type PurchaseOrderItem,
+} from "../models/purchase-order.model.js";
 import tenantModel from "../models/tenant.model.js";
 import {
   AiProviderError,
@@ -181,6 +185,35 @@ export const resolveProductLine = async (
   const tenantObjectId = new Types.ObjectId(tenantId);
   const normalized = normalizeName(input.rawName);
   if (!normalized) return { match: null, candidates: [] };
+
+  // The trader's own vocabulary wins over any fuzzy score: an alias was
+  // confirmed by a human on an earlier draft.
+  const alias = await productAliasModel
+    .findOne({ tenantId: tenantObjectId, rawName: normalized })
+    .select("productId")
+    .lean();
+  if (alias) {
+    const product = await productModel
+      .findOne({
+        _id: alias.productId,
+        tenantId: tenantObjectId,
+        archivedAt: { $exists: false },
+      })
+      .select("name category sellingUnit")
+      .lean();
+    if (product) {
+      return {
+        match: {
+          id: product._id.toString(),
+          name: product.name,
+          category: product.category,
+          sellingUnit: product.sellingUnit,
+          score: 1,
+        },
+        candidates: [],
+      };
+    }
+  }
 
   const tokens = normalized
     .split(" ")
@@ -486,6 +519,249 @@ export const buildOrderDraftService = async ({
       customerMatched: draft.customer.match ? 1 : 0,
       provider: provider.name,
       input: audio ? "voice" : photo ? "photo" : "text",
+    },
+  });
+
+  return { success: true, draft };
+};
+
+/**
+ * Learns the trader's vocabulary from a reviewed draft they chose to apply.
+ * Only called after a human confirmed the lines, and only for products the
+ * business actually owns. Repeats increase `hits` instead of duplicating.
+ */
+export const learnOrderAliasesService = async ({
+  tenantId,
+  matches,
+}: {
+  tenantId: string;
+  matches: Array<{ rawName: string; productId: string }>;
+}): Promise<
+  { success: true; learned: number } | { success: false; status: number; message: string }
+> => {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const entries = matches
+    .map((match) => ({
+      rawName: normalizeName(match.rawName),
+      productId: match.productId,
+    }))
+    .filter(
+      (entry) => entry.rawName && Types.ObjectId.isValid(entry.productId),
+    )
+    .slice(0, 10);
+  if (entries.length === 0) return { success: true, learned: 0 };
+
+  const productIds = [...new Set(entries.map((entry) => entry.productId))];
+  const owned = await productModel.countDocuments({
+    _id: { $in: productIds.map((id) => new Types.ObjectId(id)) },
+    tenantId: tenantObjectId,
+    archivedAt: { $exists: false },
+  });
+  if (owned !== productIds.length) {
+    return { success: false, status: 400, message: "One of the products was not found." };
+  }
+
+  await productAliasModel.bulkWrite(
+    entries.map((entry) => ({
+      updateOne: {
+        filter: { tenantId: tenantObjectId, rawName: entry.rawName },
+        update: {
+          $set: { productId: new Types.ObjectId(entry.productId) },
+          $inc: { hits: 1 },
+        },
+        upsert: true,
+      },
+    })),
+  );
+
+  return { success: true, learned: entries.length };
+};
+
+// ---------------------------------------------------------------------------
+// Supplier receipt -> purchase-order receipt
+// ---------------------------------------------------------------------------
+
+export type PurchaseReceiptDraftLine = {
+  /** Index into the purchase order's items array. */
+  index: number;
+  productId: string;
+  variantKey?: string;
+  name: string;
+  suggestedQuantity: number;
+  remainingQuantity: number;
+  confidence: number;
+};
+
+export type PurchaseReceiptDraft = {
+  lines: PurchaseReceiptDraftLine[];
+  /** Extracted text that matched no open line. */
+  unmatched: string[];
+};
+
+/**
+ * Reads a supplier's paper invoice and pre-fills the receive form of one
+ * purchase order. Advisory only: the trader still submits the receipt through
+ * the normal endpoint, which revalidates every quantity.
+ */
+export const buildPurchaseReceiptDraftService = async ({
+  tenantId,
+  actorId,
+  actorRole,
+  purchaseOrderId,
+  photo,
+  scope,
+  provider = getAiProvider(),
+  now = new Date(),
+}: {
+  tenantId: string;
+  actorId: string;
+  actorRole: "owner" | "manager" | "staff";
+  purchaseOrderId: string;
+  photo: string;
+  scope: StoreScope;
+  provider?: AiProvider | null;
+  now?: Date;
+}): Promise<
+  { success: true; draft: PurchaseReceiptDraft } | { success: false; status: number; message: string }
+> => {
+  if (!Types.ObjectId.isValid(purchaseOrderId)) {
+    return { success: false, status: 400, message: "Invalid purchase order." };
+  }
+  if (!photo) {
+    return {
+      success: false,
+      status: 400,
+      message: "Add a photo of the supplier receipt.",
+    };
+  }
+
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const order = await purchaseOrderModel
+    .findOne({
+      _id: new Types.ObjectId(purchaseOrderId),
+      tenantId: tenantObjectId,
+    })
+    .lean();
+  if (!order || !isStoreInScope(scope, order.storeId.toString())) {
+    return { success: false, status: 404, message: "Purchase order not found." };
+  }
+  if (order.status !== "ordered" && order.status !== "partially_received") {
+    return {
+      success: false,
+      status: 409,
+      message: "Only an ordered purchase order can be received.",
+    };
+  }
+
+  const tenant = await tenantModel
+    .findById(tenantObjectId)
+    .select("aiEnabled")
+    .lean();
+  if (!tenant?.aiEnabled) {
+    return {
+      success: false,
+      status: 403,
+      message: "Order capture is turned off for this business.",
+    };
+  }
+  if (!provider) {
+    return {
+      success: false,
+      status: 503,
+      message: "Order capture is not configured on this server.",
+    };
+  }
+
+  const month = monthKey(now);
+  if (!(await reserveDraftSlot(tenantObjectId, month))) {
+    return {
+      success: false,
+      status: 429,
+      message:
+        "This business has reached its monthly order-capture limit. Try again next month or type the receipt by hand.",
+    };
+  }
+
+  let draft: PurchaseReceiptDraft;
+  try {
+    const extraction = await provider.extractOrderFromImage(photo);
+
+    const remaining = order.items.map((item: PurchaseOrderItem) =>
+      Math.max(
+        0,
+        item.quantity - item.receivedQuantity - (item.cancelledQuantity ?? 0),
+      ),
+    );
+    const suggested = new Map<number, number>();
+    const bestScore = new Map<number, number>();
+    const unmatched: string[] = [];
+    for (const line of extraction.items) {
+      let best: { index: number; score: number } | null = null;
+      order.items.forEach((item: PurchaseOrderItem, index: number) => {
+        if (remaining[index] <= 0) return;
+        const score = scoreNameMatch(line.rawName, item.name);
+        if (!best || score > best.score) best = { index, score };
+      });
+      const chosen = best as { index: number; score: number } | null;
+      if (!chosen || chosen.score < CANDIDATE_SCORE) {
+        unmatched.push(line.rawName);
+        continue;
+      }
+      // Two extracted lines can describe the same order line; never exceed
+      // what is still expected.
+      suggested.set(
+        chosen.index,
+        Math.min(
+          remaining[chosen.index],
+          (suggested.get(chosen.index) ?? 0) + line.quantity,
+        ),
+      );
+      bestScore.set(
+        chosen.index,
+        Math.max(bestScore.get(chosen.index) ?? 0, chosen.score),
+      );
+    }
+
+    draft = {
+      lines: [...suggested.entries()].map(([index, quantity]) => {
+        const item = order.items[index];
+        return {
+          index,
+          productId: item.productId.toString(),
+          ...(item.variantKey && { variantKey: item.variantKey }),
+          name: item.name,
+          suggestedQuantity: quantity,
+          remainingQuantity: remaining[index],
+          confidence: bestScore.get(index) ?? 0,
+        };
+      }),
+      unmatched,
+    };
+  } catch (error) {
+    await releaseDraftSlot(tenantObjectId, month);
+    logger.warn({ err: error }, "Supplier receipt read failed");
+    return {
+      success: false,
+      status: 502,
+      message:
+        "The receipt could not be read. Try again, or enter the quantities by hand.",
+    };
+  }
+
+  await recordAudit({
+    tenantId,
+    actorId,
+    actorRole,
+    storeId: order.storeId.toString(),
+    action: "ai_order_capture",
+    targetType: "purchase_order",
+    targetId: purchaseOrderId,
+    summary: "Read a supplier receipt into a receipt draft",
+    metadata: {
+      lines: draft.lines.length,
+      unmatched: draft.unmatched.length,
+      provider: provider.name,
+      input: "supplier_receipt",
     },
   });
 

@@ -1,9 +1,15 @@
 import { Router } from "express";
-import { createOrderDraftController } from "../controllers/ai-order.controller.js";
+import {
+  createOrderDraftController,
+  createPurchaseReceiptDraftController,
+  learnOrderAliasesController,
+} from "../controllers/ai-order.controller.js";
 import {
   orderDraftSchema,
+  orderFeedbackSchema,
   orderPhotoDraftSchema,
   orderVoiceDraftSchema,
+  purchaseReceiptDraftSchema,
 } from "../libs/validations.js";
 import {
   requireActiveSubscription,
@@ -48,6 +54,22 @@ router.post(
   customRateLimiter(10),
   validateFormData(orderVoiceDraftSchema),
   createOrderDraftController,
+);
+
+// Cheap write: the reviewed lines a trader applied, so their vocabulary sticks.
+router.post(
+  "/order-feedback",
+  customRateLimiter(30),
+  validateFormData(orderFeedbackSchema),
+  learnOrderAliasesController,
+);
+
+// Supplier receipt photo -> suggested quantities for the receive form.
+router.post(
+  "/purchase-receipt-draft",
+  customRateLimiter(10),
+  validateFormData(purchaseReceiptDraftSchema),
+  createPurchaseReceiptDraftController,
 );
 
 export default router;
