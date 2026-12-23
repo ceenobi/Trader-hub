@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -6,10 +6,13 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardList,
+  ImagePlus,
+  Loader2,
   MapPin,
   MessageCircle,
   PackageCheck,
   Phone,
+  Sparkles,
   Undo2,
   XCircle,
 } from "lucide-react";
@@ -32,6 +35,12 @@ import {
   useReceivePurchaseOrder,
   useReturnPurchaseOrder,
 } from "@/features/purchase-orders/api";
+import { usePurchaseReceiptDraft } from "@/features/ai/api";
+import {
+  downscalePhoto,
+  MAX_PHOTO_BYTES,
+  PHOTO_TYPES,
+} from "@/features/ai/downscale-photo";
 import {
   buildCancellationLines,
   buildPurchaseOrderShareMessage,
@@ -79,6 +88,8 @@ export default function PurchaseOrderDetailPage() {
   const receiveMutation = useReceivePurchaseOrder();
   const cancelMutation = useCancelPurchaseOrder();
   const returnMutation = useReturnPurchaseOrder();
+  const receiptDraft = usePurchaseReceiptDraft();
+  const receiptPhotoInputRef = useRef<HTMLInputElement>(null);
   const sessionQuery = useQuery(getSessionQuery());
   const role = sessionQuery.data?.tenantRole;
   const canManage = role === "owner" || role === "manager";
@@ -88,6 +99,7 @@ export default function PurchaseOrderDetailPage() {
     {},
   );
   const [receiptNote, setReceiptNote] = useState("");
+  const [receiptHint, setReceiptHint] = useState<string | null>(null);
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnInputs, setReturnInputs] = useState<Record<number, string>>({});
   const [returnReason, setReturnReason] = useState("");
@@ -126,7 +138,45 @@ export default function PurchaseOrderDetailPage() {
     });
     setReceiptInputs(defaults);
     setReceiptNote("");
+    setReceiptHint(null);
     setReceiveOpen(true);
+  };
+
+  const readReceiptPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      toast.error("Choose a JPEG, PNG, or WebP photo.");
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      toast.error("The photo must be 8 MB or smaller.");
+      return;
+    }
+    try {
+      const photo = await downscalePhoto(file);
+      receiptDraft.mutate(
+        { purchaseOrderId: order._id, photo },
+        {
+          onSuccess: (response) => {
+            const next: Record<number, string> = {};
+            for (const line of response.body.lines) {
+              next[line.index] = String(line.suggestedQuantity);
+            }
+            setReceiptInputs(next);
+            setReceiptHint(
+              response.body.unmatched.length > 0
+                ? `Read ${response.body.lines.length} line(s). Not on this order: ${response.body.unmatched.join(", ")}.`
+                : `Read ${response.body.lines.length} line(s) from the receipt. Check the quantities before recording.`,
+            );
+          },
+          onError: (error) => toast.error(error.message),
+        },
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not read this photo.",
+      );
+    }
   };
 
   const submitReceipt = () => {
@@ -566,6 +616,50 @@ export default function PurchaseOrderDetailPage() {
         title={`Receive stock on ${order.reference}`}
       >
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              accept={PHOTO_TYPES.join(",")}
+              capture="environment"
+              className="sr-only"
+              id="receive-receipt-photo"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void readReceiptPhoto(file);
+              }}
+              ref={receiptPhotoInputRef}
+              type="file"
+            />
+            <Button
+              className="h-11 rounded-full px-3 text-micro"
+              disabled={receiptDraft.isPending}
+              onClick={() => receiptPhotoInputRef.current?.click()}
+              type="button"
+              variant="outline"
+            >
+              {receiptDraft.isPending ? (
+                <>
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                  Reading…
+                </>
+              ) : (
+                <>
+                  <ImagePlus aria-hidden="true" />
+                  Read supplier receipt
+                </>
+              )}
+            </Button>
+            <span className="flex items-center gap-1 text-micro text-ink-500">
+              <Sparkles aria-hidden="true" className="size-3.5" />
+              Fills the quantities below; you still confirm. The photo is not
+              stored.
+            </span>
+          </div>
+          {receiptHint && (
+            <p className="rounded-xl bg-surface-subtle px-3 py-2 text-micro text-ink-500">
+              {receiptHint}
+            </p>
+          )}
           <ul className="space-y-3">
             {order.items.map((item, index) => {
               const remaining = item.remainingQuantity;

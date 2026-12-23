@@ -20,6 +20,7 @@ import notificationModel from "../models/notification.model.js";
 import paymentModel from "../models/payment.model.js";
 import productModel from "../models/product.model.js";
 import purchaseOrderModel from "../models/purchase-order.model.js";
+import productAliasModel from "../models/product-alias.model.js";
 import StockAdjustment from "../models/stock-adjustment.model.js";
 import supplierModel from "../models/supplier.model.js";
 import { deleteTenantCatalogueIndex } from "./catalogue-index.service.js";
@@ -108,6 +109,7 @@ export const deleteTenantData = async (
     paymentModel.deleteMany({ tenantId }),
     supplierModel.deleteMany({ tenantId }),
     purchaseOrderModel.deleteMany({ tenantId }),
+    productAliasModel.deleteMany({ tenantId }),
     LocationActivity.deleteMany({ tenantId }),
     invitationModel.deleteMany({ organizationId: tenantKey }),
     subscriptionModel.deleteMany({ tenant: tenantId }),

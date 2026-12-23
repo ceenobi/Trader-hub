@@ -332,4 +332,151 @@ test("order capture resolves fixture lines against a seeded catalogue", async (t
       1,
     );
   });
+
+  await t.test("a confirmed alias is checked before fuzzy matching", async () => {
+    const [{ learnOrderAliasesService }, { default: productAliasModel }] =
+      await Promise.all([
+        import("../services/ai-order.service.js"),
+        import("../models/product-alias.model.js"),
+      ]);
+    const peak = await productModel
+      .findOne({ tenantId, name: "Peak Milk Powder" })
+      .select("_id")
+      .lean();
+    assert.ok(peak);
+
+    const learned = await learnOrderAliasesService({
+      tenantId: tenantId.toString(),
+      matches: [
+        { rawName: "powder milk", productId: peak._id.toString() },
+      ],
+    });
+    assert.ok(learned.success);
+    assert.equal(learned.learned, 1);
+
+    // "powder milk" is not found by the Mongo anchors alone (see the vector
+    // test above); the alias is what makes it exact now.
+    const resolved = await resolveProductLine(
+      tenantId.toString(),
+      { rawName: "powder milk" },
+      null,
+    );
+    assert.equal(resolved.match?.name, "Peak Milk Powder");
+    assert.equal(resolved.match?.score, 1);
+
+    // A second confirmation increases hits rather than duplicating.
+    await learnOrderAliasesService({
+      tenantId: tenantId.toString(),
+      matches: [
+        { rawName: "powder milk", productId: peak._id.toString() },
+      ],
+    });
+    const alias = await productAliasModel
+      .findOne({ tenantId, rawName: "powder milk" })
+      .lean();
+    assert.equal(alias?.hits, 2);
+
+    // Another business cannot learn this alias about our product...
+    const foreign = await learnOrderAliasesService({
+      tenantId: new Types.ObjectId().toString(),
+      matches: [
+        { rawName: "powder milk", productId: peak._id.toString() },
+      ],
+    });
+    assert.equal(foreign.success, false);
+    // ...and does not inherit it.
+    const other = await resolveProductLine(
+      new Types.ObjectId().toString(),
+      { rawName: "powder milk" },
+      null,
+    );
+    assert.equal(other.match, null);
+  });
+
+  await t.test("a supplier receipt fills the receive quantities", async () => {
+    const [{ buildPurchaseReceiptDraftService }, { default: purchaseOrderModel }, { default: tenantModel }] =
+      await Promise.all([
+        import("../services/ai-order.service.js"),
+        import("../models/purchase-order.model.js"),
+        import("../models/tenant.model.js"),
+      ]);
+
+    // The previous subtests left the switch off and the counter dirty.
+    await tenantModel.collection.updateOne(
+      { _id: tenantId },
+      { $set: { aiEnabled: true, aiUsage: { month: "2026-12", count: 0 } } },
+    );
+
+    const purchaseOrderId = new Types.ObjectId();
+    const storeId = new Types.ObjectId();
+    await purchaseOrderModel.collection.insertOne({
+      _id: purchaseOrderId,
+      tenantId,
+      storeId,
+      reference: `PO-${Date.now()}`,
+      status: "ordered",
+      items: [
+        {
+          productId: new Types.ObjectId(),
+          name: "Indomie Instant Noodles",
+          quantity: 10,
+          receivedQuantity: 0,
+          cancelledQuantity: 0,
+        },
+        {
+          productId: new Types.ObjectId(),
+          name: "Peak Milk Powder",
+          quantity: 5,
+          receivedQuantity: 1,
+          cancelledQuantity: 0,
+        },
+      ],
+    });
+
+    const provider = {
+      name: "fake",
+      extractOrder: async () => ({ items: [] }),
+      extractOrderFromImage: async () => ({
+        items: [
+          { rawName: "indomie noodles", quantity: 7 },
+          { rawName: "peak milk", quantity: 9 },
+          { rawName: "unknown thing", quantity: 1 },
+        ],
+      }),
+      transcribe: async () => "",
+      embed: async () => [],
+    };
+
+    const result = await buildPurchaseReceiptDraftService({
+      tenantId: tenantId.toString(),
+      actorId: new Types.ObjectId().toString(),
+      actorRole: "owner",
+      purchaseOrderId: purchaseOrderId.toString(),
+      photo: "data:image/jpeg;base64,AAAA",
+      scope: null,
+      provider,
+      now: new Date("2026-12-22T10:00:00Z"),
+    });
+    assert.ok(result.success);
+    const byIndex = new Map(
+      result.draft.lines.map((line) => [line.index, line]),
+    );
+    assert.equal(byIndex.get(0)?.suggestedQuantity, 7);
+    // Never more than is still expected: 5 ordered - 1 received = 4.
+    assert.equal(byIndex.get(1)?.suggestedQuantity, 4);
+    assert.deepEqual(result.draft.unmatched, ["unknown thing"]);
+
+    // A member who cannot see the order's location gets a 404.
+    const denied = await buildPurchaseReceiptDraftService({
+      tenantId: tenantId.toString(),
+      actorId: new Types.ObjectId().toString(),
+      actorRole: "staff",
+      purchaseOrderId: purchaseOrderId.toString(),
+      photo: "data:image/jpeg;base64,AAAA",
+      scope: [new Types.ObjectId().toString()],
+      provider,
+    });
+    assert.equal(denied.success, false);
+    if (!denied.success) assert.equal(denied.status, 404);
+  });
 });

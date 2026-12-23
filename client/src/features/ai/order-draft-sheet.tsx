@@ -15,42 +15,21 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { FormSelect } from "@/components/ui/form-select";
 import { useOrderDraft, useOrderPhotoDraft, useOrderVoiceDraft } from "./api";
+import {
+  downscalePhoto,
+  MAX_PHOTO_BYTES,
+  PHOTO_TYPES,
+} from "./downscale-photo";
 import type { AiOrderDraft } from "@/types";
 
 /** What the invoice form receives after the trader reviews the draft. */
 export type OrderDraftSelection = {
   customerId: string | null;
-  lines: Array<{ productId: string; quantity: number }>;
+  lines: Array<{ productId: string; quantity: number; rawName: string }>;
 };
 
 const NONE = "none";
 const MAX_TEXT = 2000;
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const PHOTO_MAX_EDGE = 1280;
-
-/**
- * Shrinks a phone photo before it leaves the device: the server caps the data
- * URL at 3 MB and only needs enough resolution to read an order.
- */
-const downscalePhoto = async (file: File): Promise<string> => {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const scale = Math.min(
-      1,
-      PHOTO_MAX_EDGE / Math.max(bitmap.width, bitmap.height),
-    );
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Could not read this photo.");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.8);
-  } finally {
-    bitmap.close();
-  }
-};
 
 /**
  * "Paste order" sheet: the trader pastes the message they got (WhatsApp,
@@ -236,7 +215,7 @@ export default function OrderDraftSheet({
   const selectedLines = (result?.items ?? []).flatMap((item, index) => {
     const productId = lineChoices[index];
     return productId && productId !== NONE
-      ? [{ productId, quantity: item.quantity }]
+      ? [{ productId, quantity: item.quantity, rawName: item.rawName }]
       : [];
   });
 

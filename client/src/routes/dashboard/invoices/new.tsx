@@ -26,6 +26,7 @@ import {
 import OrderDraftSheet, {
   type OrderDraftSelection,
 } from "@/features/ai/order-draft-sheet";
+import { reportOrderDraftChoices } from "@/features/ai/api";
 import { ApiError } from "@/lib/api";
 import { formatDateTime, formatKobo } from "@/lib/utils";
 import { invoiceFormSchema } from "@/lib/validations";
@@ -339,6 +340,13 @@ export default function NewInvoice() {
       return;
     }
     replace(next);
+    // Fire-and-forget: learning must never block or fail the form.
+    void reportOrderDraftChoices(
+      lines.slice(0, 10).map((line) => ({
+        rawName: line.rawName,
+        productId: line.productId,
+      })),
+    ).catch(() => undefined);
     if (lines.length > 10) {
       toast.error("Only the first 10 lines were added.");
     }

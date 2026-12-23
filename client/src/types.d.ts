@@ -1366,6 +1366,24 @@ export type SetAiOrderCaptureResponse = ApiSuccessResponse<{
   aiEnabled: boolean;
 }>;
 
+export type PurchaseReceiptDraftLine = {
+  index: number;
+  productId: string;
+  variantKey?: string;
+  name: string;
+  suggestedQuantity: number;
+  remainingQuantity: number;
+  confidence: number;
+};
+
+export type PurchaseReceiptDraft = {
+  lines: PurchaseReceiptDraftLine[];
+  unmatched: string[];
+};
+
+export type PurchaseReceiptDraftResponse =
+  ApiSuccessResponse<PurchaseReceiptDraft>;
+
 export type TenantMember = {
   _id: string;
   name: string;

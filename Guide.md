@@ -1247,6 +1247,14 @@ feature and the endpoint answers `503`. Any OpenAI-compatible endpoint works
   MediaRecorder data URL (webm/mp4/ogg/wav/mp3, capped at ~3.7 MB), transcribes it with
   `AI_TRANSCRIPTION_MODEL`, then runs the same extraction. The draft includes
   `transcript` so the trader can check what was heard. The recording is not stored.
+- `POST /v1/ai/purchase-receipt-draft` takes `{ purchaseOrderId, photo }` and reads a
+  supplier's paper invoice into suggested receive quantities for that order (never more
+  than remains). Advisory: the trader still records the receipt through the normal
+  endpoint, which revalidates every quantity.
+- `POST /v1/ai/order-feedback` takes the reviewed lines a trader applied
+  (`{ matches: [{ rawName, productId }] }`) and learns them in the `productaliases`
+  collection (`{ tenantId, rawName, productId, hits }`, unique per business and phrase).
+  An alias is checked before fuzzy matching; it is deleted with the tenant.
 - The extraction contract is `orderExtractionSchema` in
   `src/libs/ai/order-parser.ts`; the model returns raw names and quantities only.
   Name matching is a pure scorer (`scoreNameMatch`, unit and phone helpers), fed by
