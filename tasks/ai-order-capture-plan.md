@@ -179,7 +179,7 @@ Alias learning remains Phase 4.
 ### Phase 4 - learning and reuse
 - [x] `productAliases` from confirmed drafts.
 - [x] Reuse the matcher for supplier-receipt pre-fill.
-- [ ] Data janitor (duplicate customer/product suggestions) - a separate slice.
+- [x] Data janitor (duplicate customer/product suggestions).
 
 ## Acceptance criteria (v1)
 

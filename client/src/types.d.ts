@@ -1384,6 +1384,21 @@ export type PurchaseReceiptDraft = {
 export type PurchaseReceiptDraftResponse =
   ApiSuccessResponse<PurchaseReceiptDraft>;
 
+export type DataQualityRecord = { id: string; name: string; detail: string };
+
+export type DataQualityGroup = {
+  reason: "phone" | "name" | "similar-name";
+  score: number;
+  records: DataQualityRecord[];
+};
+
+export type DataQualityReport = {
+  customers: DataQualityGroup[];
+  products: DataQualityGroup[];
+};
+
+export type DataQualityResponse = ApiSuccessResponse<DataQualityReport>;
+
 export type TenantMember = {
   _id: string;
   name: string;

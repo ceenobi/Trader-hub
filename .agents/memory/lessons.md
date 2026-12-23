@@ -398,6 +398,12 @@ thumb: a cleanup that catches and discards its own error must be proven on the
 real target, not just locally where permissions differ. Check
 `listDatabases` after a run before trusting a "skipped" integration test.
 
+**Update (2026-12-23):** the cleanup still leaks whenever a test file fails before
+its own `db.close()` (a failed assertion skips it), so the cluster can fill again.
+Recovery is `npm run clean:test-dbs` (drops only `ownashop_test_*` databases) -
+run it before a suite if integration tests start failing with Atlas error 8000
+"cannot create a new collection".
+
 ## GitHub Actions service `options` are docker flags (2026-12-16)
 
 `services.mongo.options: --replSet rs0` failed with `unknown flag: --replSet`:
