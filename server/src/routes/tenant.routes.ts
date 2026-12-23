@@ -13,6 +13,7 @@ import {
   updateBusinessProfileController,
   updateTenantMemberRoleController,
 } from "../controllers/tenant.controller.js";
+import { getDataQualityController } from "../controllers/data-quality.controller.js";
 import {
   updateTenantMemberSchema,
   createTenantInviteSchema,
@@ -59,6 +60,13 @@ router.patch(
   requireTenantRole("owner"),
   validateFormData(setAiOrderCaptureSchema),
   setAiOrderCaptureController,
+);
+
+// Housekeeping suggestions (possible duplicate customers/products); read-only.
+router.get(
+  "/data-quality",
+  requireTenantRole("owner", "manager"),
+  getDataQualityController,
 );
 
 router.delete(

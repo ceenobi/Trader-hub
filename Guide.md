@@ -1272,6 +1272,15 @@ feature and the endpoint answers `503`. Any OpenAI-compatible endpoint works
   `PRIVACY.md`, `/privacy` and the sub-processor list first. Prompts and raw order
   text are never logged.
 
+## Data check module
+
+`GET /v1/tenant/data-quality` (owner/manager) returns possible duplicates without
+merging anything: customers grouped by a shared phone tail, an identical normalized
+name, or a close name, and products grouped by an identical normalized name. It scans
+at most the newest 2,000 rows of each kind per business. The client shows the groups in
+Settings -> Business profile as links to each record, and the check is advisory: a
+merge moves credit, invoices and stock, so a human does it in the normal screens.
+
 ## Migration
 
 The multi-tenant backfill has been completed in every environment. Its one-time script and the

@@ -81,6 +81,8 @@ Server (`server/`):
 | `npm run migrate:carried-balances` | Consolidate legacy carried-balance invoices |
 | `npm run migrate:normalize-emails` | Lowercase stored email addresses |
 | `npm run migrate:member-store-scope` | Pin team/invite rows to their locations |
+| `npm run reindex:vectors` | Rebuild the AI catalogue index (`--dry-run`, `--tenant=`, `--reset`) |
+| `npm run clean:test-dbs` | Drop leftover `ownashop_test_*` databases from failed runs |
 
 Client (`client/`):
 

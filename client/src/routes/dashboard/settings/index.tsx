@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ImagePlus, Sparkles } from "lucide-react";
+import { ImagePlus, ListChecks, Sparkles } from "lucide-react";
 import { useForm } from "react-hook-form";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import type z from "zod";
 import ActionBtn from "@/components/ui/actionBtn";
@@ -22,6 +23,7 @@ import { businessProfileFormSchema } from "@/lib/validations";
 import { getSessionQuery } from "@/middlewares/auth";
 import { getTenantSummaryQuery } from "@/features/tenant/api";
 import { useSetAiOrderCapture } from "@/features/ai/api";
+import { getDataQualityQuery } from "@/features/data-quality/api";
 import type { StoreSummary } from "@/types";
 
 type BusinessProfileFormData = z.infer<typeof businessProfileFormSchema>;
@@ -315,6 +317,99 @@ function AiOrderCaptureSettings() {
   );
 }
 
+function DataQualityCard() {
+  const sessionQuery = useQuery(getSessionQuery());
+  const role = sessionQuery.data?.tenantRole;
+  const canSee = role === "owner" || role === "manager";
+  const reportQuery = useQuery({ ...getDataQualityQuery(), enabled: canSee });
+  if (!canSee) return null;
+
+  const report = reportQuery.data?.body;
+  const groups = [
+    ...(report?.customers ?? []).map((group) => ({
+      ...group,
+      kind: "customer" as const,
+    })),
+    ...(report?.products ?? []).map((group) => ({
+      ...group,
+      kind: "product" as const,
+    })),
+  ];
+
+  return (
+    <section className="mt-5 space-y-4 rounded-2xl border border-border-soft bg-card p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime-soft text-ink-950">
+          <ListChecks aria-hidden="true" className="size-5" />
+        </span>
+        <div>
+          <h2 className="text-title font-semibold text-mainBlack">
+            Possible duplicates
+          </h2>
+          <p className="mt-1 text-body text-softGray">
+            Records that look like the same person or product entered twice.
+            Nothing is merged automatically - open a record and tidy it up.
+          </p>
+        </div>
+      </div>
+
+      {reportQuery.isPending ? (
+        <Skeleton className="h-20 w-full rounded-2xl" />
+      ) : reportQuery.isError ? (
+        <p className="text-caption text-status-out" role="alert">
+          Could not run the data check.
+        </p>
+      ) : groups.length === 0 ? (
+        <p className="rounded-xl bg-surface-subtle px-3 py-2 text-caption text-softGray">
+          No obvious duplicates found.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {groups.slice(0, 8).map((group, index) => (
+            <li
+              className="rounded-xl border border-border-soft p-3"
+              key={`${group.kind}-${index}`}
+            >
+              <p className="text-micro font-semibold uppercase tracking-wide text-softGray">
+                {group.kind === "customer" ? "Customers" : "Products"} ·{" "}
+                {group.reason === "phone"
+                  ? "same phone"
+                  : group.reason === "name"
+                    ? "same name"
+                    : "similar name"}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {group.records.map((record) => (
+                  <Link
+                    className="inline-flex min-h-9 items-center rounded-full border border-border-soft bg-surface-subtle px-3 text-micro font-medium text-mainBlack hover:border-ink-300"
+                    key={record.id}
+                    to={
+                      group.kind === "customer"
+                        ? `/dashboard/customers/${record.id}`
+                        : `/dashboard/products/${record.id}/${encodeURIComponent(record.name)}`
+                    }
+                  >
+                    {record.name}
+                    <span className="ml-1.5 text-softGray">
+                      {record.detail}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {groups.length > 8 && (
+        <p className="text-micro text-softGray">
+          {groups.length - 8} more group(s). Run the check again after tidying
+          these up.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function BusinessProfileSettings() {
   const storesQuery = useStores();
   const sessionQuery = useQuery(getSessionQuery());
@@ -354,6 +449,7 @@ export default function BusinessProfileSettings() {
       )}
       </section>
       <AiOrderCaptureSettings />
+      <DataQualityCard />
     </>
   );
 }
