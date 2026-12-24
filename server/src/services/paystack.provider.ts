@@ -77,6 +77,18 @@ const planCodeFor = (planId: BillingPlanId): string | undefined => {
   return codes[planId];
 };
 
+const planIdForCode = (planCode: string | undefined): BillingPlanId | undefined => {
+  if (!planCode) return undefined;
+  return (Object.keys(BILLING_PLANS) as BillingPlanId[]).find(
+    (planId) => planCodeFor(planId) === planCode,
+  );
+};
+
+const readPlanCode = (data: Record<string, unknown> | null): string | undefined =>
+  getString(data, "plan") ??
+  getString(getRecord(data, "plan"), "plan_code") ??
+  getString(getRecord(data, "plan_object"), "plan_code");
+
 const providerErrorMessage = (error: unknown): string => {
   if (axios.isAxiosError(error)) {
     const response = asRecord(error.response?.data);
@@ -113,6 +125,7 @@ const toPaymentEvent = (
 
   const customer = getRecord(data, "customer");
   const subscription = readSubscriptionDetails(data);
+  const planId = planIdForCode(readPlanCode(data));
   return {
     type: "payment.succeeded",
     reference,
@@ -123,6 +136,7 @@ const toPaymentEvent = (
     customerCode:
       getString(customer, "customer_code") ??
       getString(data, "customer_code"),
+    ...(planId && { planId }),
     ...subscription,
   };
 };

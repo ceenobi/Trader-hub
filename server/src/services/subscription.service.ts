@@ -696,14 +696,53 @@ const activateFromSuccessfulPayment = async (
     // the payment already `succeeded`. It still needs the payment notification
     // exactly once, unlike a replay that finds the row already succeeded.
     let createdRenewalPayment = false;
-    if (!payment && event.subscriptionCode) {
-      const subscription = await subscriptionModel
-        .findOne({
+    if (!payment) {
+      // A renewal charge.success carries the plan and customer but no
+      // subscription code; invoice.update carries the code. Either can arrive
+      // before subscription.create has stored the code, so fall back to the
+      // customer code saved at checkout.
+      let subscription = event.subscriptionCode
+        ? await subscriptionModel
+            .findOne({
+              provider: provider.name,
+              providerSubscriptionCode: event.subscriptionCode,
+            })
+            .session(session ?? null)
+        : null;
+      if (
+        !subscription &&
+        event.customerCode &&
+        (event.subscriptionCode || event.planId)
+      ) {
+        const filter: Record<string, unknown> = {
           provider: provider.name,
-          providerSubscriptionCode: event.subscriptionCode,
-        })
-        .session(session ?? null);
-      if (!subscription) return { kind: "noop" };
+          providerCustomerCode: event.customerCode,
+          ...(event.planId && { planId: event.planId }),
+        };
+        if (event.subscriptionCode) {
+          filter.$or = [
+            { providerSubscriptionCode: { $exists: false } },
+            { providerSubscriptionCode: null },
+            { providerSubscriptionCode: event.subscriptionCode },
+          ];
+        }
+        subscription = await subscriptionModel
+          .findOne(filter)
+          .session(session ?? null);
+      }
+      if (!subscription) {
+        if (event.subscriptionCode || event.planId) {
+          logger.warn(
+            {
+              reference: event.reference,
+              subscriptionCode: event.subscriptionCode,
+              planId: event.planId,
+            },
+            "Subscription payment could not be matched to a business",
+          );
+        }
+        return { kind: "noop" };
+      }
 
       const owner = await getTenantOwner(subscription.tenant, session);
       const renewalPlan = BILLING_PLANS[subscription.planId];
@@ -939,10 +978,12 @@ export const processProviderPaymentEvent = async (
         .select("organizationId")
         .lean();
       if (!member) return;
+      // subscription.create is sent around the first payment, while the local
+      // row can still be trialing, expired or active; record the code on
+      // whichever row the business has.
       const subscription = await subscriptionModel.findOne({
         tenant: new Types.ObjectId(member.organizationId),
         provider: provider.name,
-        status: { $in: ["pending", "active", "past_due", "non_renewing"] },
       });
       if (!subscription) return;
 
@@ -953,7 +994,7 @@ export const processProviderPaymentEvent = async (
       if (
         event.nextPaymentAt &&
         event.nextPaymentAt > new Date() &&
-        subscription.status !== "pending" &&
+        ["active", "past_due", "non_renewing"].includes(subscription.status) &&
         (!subscription.currentPeriodEnd ||
           event.nextPaymentAt > subscription.currentPeriodEnd)
       ) {

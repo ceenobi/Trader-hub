@@ -60,6 +60,8 @@ export type ProviderPaymentEvent =
       amount: number;
       currency: string;
       paidAt: Date;
+      /** Plan attached to the charge, when the provider includes one. */
+      planId?: BillingPlanId;
       subscriptionCode?: string;
       customerCode?: string;
       customerEmail?: string;
