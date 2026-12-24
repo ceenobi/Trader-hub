@@ -128,7 +128,10 @@ and the 404 page work. There is no Vite proxy in production, so `VITE_API_URL` m
   - Authorized redirect URI: `https://api.example.com/api/auth/callback/google`
   - Keep `http://localhost:3800/api/auth/callback/google` for local development.
 - **Paystack**: webhook URL `https://api.example.com/webhooks/paystack`; callback URLs must point
-  at the Vercel origin.
+  at the Vercel origin. Enable `charge.success`, `invoice.create`, `invoice.update`,
+  `invoice.payment_failed`, `subscription.create`, `subscription.disable`,
+  `subscription.not_renew`, and `charge.dispute.*`; renewals need `subscription.create` and
+  `invoice.update` (or a plan-tagged `charge.success`) to stay in sync.
 
 ## 5. Scheduling the cron endpoints
 

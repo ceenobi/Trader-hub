@@ -724,3 +724,247 @@ test("cancelling a trial records cancelledAt, and paying afterwards clears it", 
     await db.close();
   }
 });
+
+test("subscription.create stores the code while the business is still on trial", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      { processProviderPaymentEvent },
+      { paystackProvider },
+      { default: subscriptionModel },
+      { default: memberModel },
+      fixtures,
+    ] = await Promise.all([
+      import("../services/subscription.service.js"),
+      import("../services/paystack.provider.js"),
+      import("../models/subscription.model.js"),
+      import("../models/member.model.js"),
+      import("./fixtures.js"),
+    ]);
+
+    const owner = await fixtures.makeUser();
+    const tenant = await fixtures.makeTenant({ owner: owner._id });
+    await memberModel.create({
+      userId: owner._id,
+      organizationId: tenant._id,
+      role: "owner",
+    });
+    await subscriptionModel.create({
+      tenant: tenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "trialing",
+      trialStartedAt: new Date(),
+      trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+      willRenew: false,
+    });
+
+    await processProviderPaymentEvent(
+      {
+        type: "subscription.created",
+        subscriptionCode: "SUB-IR6-CODE",
+        customerCode: "CUS-IR6",
+        customerEmail: owner.email,
+        nextPaymentAt: new Date("2027-01-23T11:14:00.000Z"),
+      },
+      paystackProvider,
+    );
+
+    const row = await subscriptionModel.findOne({ tenant: tenant._id }).lean();
+    assert.equal(row?.status, "trialing");
+    assert.equal(row?.providerSubscriptionCode, "SUB-IR6-CODE");
+    assert.equal(row?.providerCustomerCode, "CUS-IR6");
+    assert.equal(row?.currentPeriodEnd, undefined);
+  } finally {
+    await db.close();
+  }
+});
+
+test("a Paystack renewal applies even when the stored subscription code is missing", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      { processProviderPaymentEvent },
+      { paystackProvider },
+      { default: subscriptionModel },
+      { default: subscriptionPaymentModel },
+      { default: notificationModel },
+      fixtures,
+    ] = await Promise.all([
+      import("../services/subscription.service.js"),
+      import("../services/paystack.provider.js"),
+      import("../models/subscription.model.js"),
+      import("../models/subscription-payment.model.js"),
+      import("../models/notification.model.js"),
+      import("./fixtures.js"),
+    ]);
+
+    const owner = await fixtures.makeUser();
+    const tenant = await fixtures.makeTenant({ owner: owner._id });
+    await subscriptionModel.create({
+      tenant: tenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "expired",
+      providerCustomerCode: "CUS-RENEW-1",
+      currentPeriodEnd: new Date("2026-12-23T11:14:01.000Z"),
+      willRenew: true,
+    });
+
+    const event = {
+      type: "payment.succeeded" as const,
+      reference: "renewal-reference-1",
+      amount: 500_000,
+      currency: "NGN",
+      paidAt: new Date("2026-12-23T11:15:44.000Z"),
+      nextPaymentAt: new Date("2027-01-23T11:14:00.000Z"),
+      subscriptionCode: "SUB-RENEW-1",
+      customerCode: "CUS-RENEW-1",
+      customerEmail: owner.email,
+      planId: "monthly" as const,
+    };
+
+    await processProviderPaymentEvent(event, paystackProvider);
+    await processProviderPaymentEvent(event, paystackProvider);
+
+    const payment = await subscriptionPaymentModel
+      .findOne({ reference: "renewal-reference-1" })
+      .lean();
+    assert.equal(payment?.status, "succeeded");
+    assert.equal(payment?.tenant?.toString(), tenant._id.toString());
+    assert.equal(payment?.periodEnd?.toISOString(), "2027-01-23T11:14:00.000Z");
+    assert.equal(
+      await subscriptionPaymentModel.countDocuments({
+        reference: "renewal-reference-1",
+      }),
+      1,
+    );
+
+    const subscription = await subscriptionModel
+      .findOne({ tenant: tenant._id })
+      .lean();
+    assert.equal(subscription?.status, "active");
+    assert.equal(subscription?.providerSubscriptionCode, "SUB-RENEW-1");
+    assert.equal(
+      subscription?.currentPeriodEnd?.toISOString(),
+      "2027-01-23T11:14:00.000Z",
+    );
+    assert.equal(
+      subscription?.lastPaymentReference,
+      "renewal-reference-1",
+    );
+    assert.equal(
+      await notificationModel.countDocuments({
+        tenantId: tenant._id,
+        type: "subscription_payment",
+        dedupeKey: "subscription_payment:renewal-reference-1",
+      }),
+      1,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("a renewal charge.success matches by customer and plan, and unrelated charges are ignored", async (t) => {
+  const db = await connectTestDb();
+  if (!db) {
+    t.skip("TEST_MONGO_URI is not set");
+    return;
+  }
+
+  try {
+    const [
+      { processProviderPaymentEvent },
+      { paystackProvider },
+      { default: subscriptionModel },
+      { default: subscriptionPaymentModel },
+      fixtures,
+    ] = await Promise.all([
+      import("../services/subscription.service.js"),
+      import("../services/paystack.provider.js"),
+      import("../models/subscription.model.js"),
+      import("../models/subscription-payment.model.js"),
+      import("./fixtures.js"),
+    ]);
+
+    const owner = await fixtures.makeUser();
+    const tenant = await fixtures.makeTenant({ owner: owner._id });
+    await subscriptionModel.create({
+      tenant: tenant._id,
+      provider: "paystack",
+      planId: "monthly",
+      status: "expired",
+      providerCustomerCode: "CUS-RENEW-2",
+      currentPeriodEnd: new Date("2026-12-23T11:14:01.000Z"),
+      willRenew: true,
+    });
+
+    // A trader invoice charge (no plan, no subscription code) must not be
+    // mistaken for a subscription renewal even if the customer code matches.
+    await processProviderPaymentEvent(
+      {
+        type: "payment.succeeded",
+        reference: "INVPAY-unrelated-1",
+        amount: 500_000,
+        currency: "NGN",
+        paidAt: new Date("2026-12-23T11:20:00.000Z"),
+        customerCode: "CUS-RENEW-2",
+        customerEmail: owner.email,
+      },
+      paystackProvider,
+    );
+    assert.equal(
+      await subscriptionPaymentModel.countDocuments({
+        reference: "INVPAY-unrelated-1",
+      }),
+      0,
+    );
+    let subscription = await subscriptionModel
+      .findOne({ tenant: tenant._id })
+      .lean();
+    assert.equal(subscription?.status, "expired");
+
+    // A renewal charge.success has no subscription code: the plan and customer
+    // code saved at checkout identify the same subscription.
+    await processProviderPaymentEvent(
+      {
+        type: "payment.succeeded",
+        reference: "renewal-reference-2",
+        amount: 500_000,
+        currency: "NGN",
+        paidAt: new Date("2026-12-23T11:25:00.000Z"),
+        customerCode: "CUS-RENEW-2",
+        customerEmail: owner.email,
+        planId: "monthly",
+      },
+      paystackProvider,
+    );
+
+    const payment = await subscriptionPaymentModel
+      .findOne({ reference: "renewal-reference-2" })
+      .lean();
+    assert.equal(payment?.status, "succeeded");
+    assert.equal(payment?.tenant?.toString(), tenant._id.toString());
+    subscription = await subscriptionModel
+      .findOne({ tenant: tenant._id })
+      .lean();
+    assert.equal(subscription?.status, "active");
+    assert.equal(
+      subscription?.currentPeriodEnd?.toISOString(),
+      "2027-01-23T11:25:00.000Z",
+    );
+  } finally {
+    await db.close();
+  }
+});
