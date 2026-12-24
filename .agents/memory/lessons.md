@@ -3,6 +3,12 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Paystack subscription webhooks need status-agnostic code storage and matching fallbacks (2026-12-24)
+
+- **Store `providerSubscriptionCode` whenever `subscription.create` arrives, regardless of the local status.** That event can reach us while the local row is still `trialing` or `expired`; filtering it to active-ish statuses silently dropped the code, so renewals could not be matched. Only active-ish rows should move their `currentPeriodEnd` from `next_payment_date`.
+- **Match renewal payments by subscription code first, then fall back to stored `providerCustomerCode` (plus the plan id for `charge.success`).** Paystack `charge.success` renewals carry plan + customer code but no subscription code, and `invoice.update` can arrive before the code was stored; storing the code when matched lets later events find it. Never treat a charge with no plan and no subscription tag (trader invoice payments such as `INVPAY-...`) as a subscription renewal even if the customer code matches.
+- **A 200 webhook delivery only means the event was acknowledged, not applied.** Return 200 to stop retries, but log a warning when a subscription-tagged charge matches no business so silent no-ops are visible; when reconciling, always re-check provider status and replay through the fixed handler rather than editing rows by hand.
+
 ## One test database connection per process (2026-12-22)
 
 - **Keep integration files to a single `connectTestDb()` (one top-level test with subtests).** Better Auth's native client (`authDb` in `config/auth.ts`) is bound when the module is first imported, while Mongoose connects per call; repeated connect/disconnect cycles in one process can leave them pointing at different databases, so a test user verified through Mongoose looked unverified to Better Auth (403 "Verify your email address"). One connection for the whole file keeps both on the same database and matches the existing suites.
@@ -534,14 +540,6 @@ hid for months because every test used a fresh user with no membership.
   amount to customer credit (like `unallocatedKobo`). Dry-run migrations that process multiple
   candidates need a shared in-memory overlay (or a rolled-back transaction) so later candidates
   see earlier projected mutations; per-candidate dry runs can diverge from the real run.
-- Paystack subscription webhooks are only reliable if `providerSubscriptionCode` is stored the
-  first time `subscription.create` arrives: that event can reach us while the local row is still
-  `trialing`/`expired`, so never filter it by active status (only let active-ish rows move their
-  period end). Renewals also need fallbacks: `charge.success` renewals carry plan + customer
-  code but no subscription code, and `invoice.update` can arrive before the code was stored, so
-  match on subscription code first, then customer code + (for `charge.success`) the plan code.
-  A delivered webhook is not a processed one: return 200 only after real work and warn when a
-  subscription-tagged charge matches nothing.
 - In service mutations that touch money and stock, re-read and re-validate the document inside
   `runInTransaction` and put `applyStockMoves` inside the same transaction (with the session);
   validating before the transaction lets a concurrent carry/payment slip through and restoring

@@ -3,6 +3,81 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Paystack renewals match by customer code and plan when the subscription code is missing — 2026-12-24
+
+- **Context:** A live monthly renewal was charged successfully by Paystack, but the local
+  subscription stayed `expired`. `subscription.create` had arrived while the business was still
+  `trialing`, and the handler dropped it because it only accepted active-ish rows, so
+  `providerSubscriptionCode` was never stored. The renewal (`invoice.update` /
+  `charge.success`) then matched nothing, and the webhook still returned `200`.
+- **Decision:** `subscription.create` records the provider codes on whichever local subscription
+  row the tenant has, regardless of status; only active-ish rows move `currentPeriodEnd` from
+  `next_payment_date`. `charge.success` normalization also exposes the configured plan id. A
+  payment without a local checkout row resolves by subscription code first, then by stored
+  `providerCustomerCode` (plus plan id for `charge.success` renewals that carry no subscription
+  code), and persists the code when found. Charges with no plan and no subscription tag (trader
+  `INVPAY-...` invoice payments) are never treated as renewals. Unmatched subscription-tagged
+  charges log a warning while the webhook still returns `200` to stop retries.
+- **Consequences:** Paystack webhooks must include `subscription.create`, `invoice.update`,
+  `invoice.payment_failed`, `subscription.not_renew`, and `charge.success` (documented in
+  `DEPLOY.md`). Businesses whose subscription code was previously lost can be repaired by
+  replaying the verified event through the fixed handler; the existing Ownatek renewal was
+  applied that way. A `200` delivery is only an acknowledgement, so reconciliation checks must
+  not assume every delivered event mutated state.
+
+## AI order capture stays a draft until the trader issues — 2026-12-22
+
+- **Context:** Traders paste WhatsApp orders or photograph notebook pages and want them turned
+  into invoices without retyping lines, but product matching and prices must stay under the
+  server's rules and no AI output should create or bill anything unreviewed.
+- **Decision:** Build the feature behind a vendor-agnostic `AiProvider` interface (`extractOrder`,
+  `extractOrderFromImage`, `transcribe`, `embed`) with one OpenAI-compatible implementation,
+  configured by `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_EMBEDDING_MODEL` and
+  `AI_TRANSCRIPTION_MODEL`. Without a key/model the endpoints return 503 and the UI hides the
+  feature. Matching tries Mongo first and falls back to Upstash Vector (hybrid dense + sparse
+  index, one namespace per tenant named `tenant-<id>`, rebuilt by `npm run reindex:vectors`);
+  the index is optional when Vector is not configured. Existing `requireTenant` + `storeIds`
+  scoping applies, the endpoint is rate-limited with a monthly per-tenant atomic cap
+  (`AI_ORDER_DRAFT_MONTHLY_LIMIT` = 500, released on failure), and parses are audited
+  (`ai_order_capture`, `ai_settings_changed`). The output is only a draft: AI never issues an
+  invoice, and the existing issue endpoint still revalidates stock, credit and pricing. Photos
+  are not stored server-side; confirmed drafts feed per-tenant product aliases and duplicate
+  customer/product suggestions.
+- **Consequences:** Any real AI provider must be added as a sub-processor in `/privacy` and
+  `PRIVACY.md` before production use. Live AI extraction requires provider credit; photo/voice
+  paths are covered by fakes/unit tests until then. Tooling such as Upstash Box was not adopted
+  because the Render server plus QStash/Workflow cover the phases.
+
+## AI cost guards: cap output and cache repeat parses — 2026-12-23
+
+- **Context:** A copied WhatsApp message can be parsed repeatedly, and an unbounded completion
+  makes a single extraction expensive relative to a ₦5,000/month plan.
+- **Decision:** Every chat completion sends `max_tokens: 800`; successful text extraction is
+  cached in Redis for 24 hours under a tenant-scoped key derived from the normalized text, while
+  transcription and failed parses are never cached. Extraction failures release the monthly
+  usage claim, and the provider test passes an explicit empty `AI_TRANSCRIPTION_MODEL` so
+  ambient `.env` values cannot leak into tests.
+- **Consequences:** If the extraction prompt or contract changes, the cache-key material must be
+  revisited so stale extractions are not served; cached responses still mark the parse as
+  audited but avoid another provider call.
+
+## Proprietary license and private security process — 2026-12-23
+
+- **Context:** Ownashop is preparing for public use and the repository is publicly visible;
+  it needs explicit usage terms, vulnerability reporting and contribution rules, plus branch
+  protection on `main`.
+- **Decision:** The code is proprietary (`LICENSE`, all rights reserved; package manifests point
+  at it with `SEE LICENSE IN LICENSE` and the server package stays private). `SECURITY.md`
+  directs reports to `support@ownashop.com` or GitHub private vulnerability reporting, with a
+  3-business-day acknowledgement target and a 30-day fix target plus safe harbour.
+  `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and `.github/CODEOWNERS` (`* @ceenobi`) define
+  contribution ownership. `main` is protected by a ruleset requiring a PR and green CI
+  (server typecheck/tests, client lint/build/e2e, CodeQL, GitGuardian, Vercel preview), with
+  Dependabot alerts/updates, secret scanning + push protection and CodeQL default setup enabled.
+- **Consequences:** Do not assume open-source reuse rights; add a dedicated `security@` mailbox
+  later if desired. Land every change through a feature branch + PR and wait for CI before
+  squash-merging on owner confirmation.
+
 ## Rate-limit identity trusts only the nearest proxy hop — 2026-12-22
 
 - **Context:** Anonymous rate limiting keyed on `cf-connecting-ip` / `true-client-ip`.

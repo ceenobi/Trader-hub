@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-15
+Updated: 2026-12-24
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -145,8 +145,14 @@ described in [PRD.md](./PRD.md).
   subscription and marks the user onboarded without contacting Paystack or
   storing a card. One trial per tenant; a later payment activates the paid plan
   while keeping trial dates as history. `GET /v1/subscriptions/current` exposes
-  trial/subscription state and lazily marks expired trials. Expiry is a soft
-  prompt, not a write block.
+  trial/subscription state and lazily marks expired trials; the trial workflow
+  and `/cron-subscriptions` close stale trials. Expiry keeps reads open but
+  blocks subscription-gated writes until the business renews. Owners can cancel
+  a trial or paid subscription from Settings → Billing and open Paystack's
+  hosted card management link while active. Paystack subscription codes are
+  stored on `subscription.create` regardless of local trial/paid status, and
+  renewals match by code or by saved customer code + plan so a renewal still
+  applies when the code was previously missing.
 - `GET /v1/stores` lets onboarding restore its store ID after a failed payment
   or when returning from the dashboard, instead of restarting at step 1.
 - `PATCH /v1/stores/:storeId/default` is owner-only and marks one location as
@@ -225,43 +231,99 @@ described in [PRD.md](./PRD.md).
   server already supports. The products empty state also got a distinct
   archived-view message and the shared empty-panel styling.
 
+### Later additions (2026-12-16 → 2026-12-24)
+
+- **AI order capture (text, photo, voice):** owner-enabled per business; turns
+  pasted order text, a notebook/receipt photo, or a voice note into a reviewed
+  invoice draft. Vendor-agnostic provider adapter configured by `AI_*` env vars
+  (feature hidden / 503 when unconfigured); Mongo-first product matching with
+  optional Upstash Vector fallback (hybrid index, one namespace per tenant);
+  store-scoped; monthly per-tenant cap (500 drafts, released on failure); audit
+  rows for parses and settings; capped output (`max_tokens: 800`) and a 24h
+  cache of repeat text extractions. AI never issues an invoice — the existing
+  issue path still validates stock, credit and pricing. Photos are not stored;
+  confirmed drafts teach product aliases and prefill supplier receipts.
+- **Data-quality suggestions:** duplicate customer/product candidates surfaced
+  for review, plus supplier-receipt reuse.
+- **Global search palette:** Cmd/Ctrl+K on desktop, icon on mobile; customers
+  (name/phone), products (name), invoices (number) and sidebar pages, reusing
+  existing scoped list endpoints with location access enforced by the API.
+- **Offline capture:** offline invoices sync with a client-generated
+  `idempotencyKey` (replay returns the original invoice); the client keeps an
+  IndexedDB outbox and cached catalogue, with failed items marked "needs
+  attention". The AI order-capture sheet keeps its typed/pasted message on the
+  device for 30 days; the automatic background parse queue remains deferred.
+- **Billing hardening:** renewal matching fallback (see Server above),
+  subscription cancellation/card update flows, cancelled-trial handling, and
+  richer trial/dunning workflows.
+- **Repository policy:** proprietary `LICENSE`, `SECURITY.md` (private
+  reporting at support@ownashop.com, 3-business-day acknowledgement / 30-day
+  fix targets), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`,
+  and `DEPLOY.md` Paystack webhook event checklist.
+
 ## Not yet implemented
 
-- Product inventory, multi-location transfers, customer records/balances, invoices with a
-  public no-login payment page, and threshold-based low-stock email alerts exist. Offline
-  synchronization is still absent.
-- Subscription gates writes for stores, products, and transfers; reads stay open. A
-  self-service subscription cancellation/management screen is still absent.
-- Automatic trial conversion (Paystack card authorization + delayed first debit)
-  and dunning for failed renewal charges.
-- Automated coverage now includes integration tests against a real replica-set MongoDB:
-  money transactions (commit, rollback, write-conflict retries), manual/offline payment
-  recording with idempotency and concurrent replays, Paystack invoice webhooks, partial and
-  concurrent refunds, chargeback reversal/suspension, subscription activation and renewals,
-  notification change-stream fan-out, account deletion, payment reversal, and audit logging.
-  HTTP integration tests drive the real Express app on an ephemeral port for every route
-  family (auth, tenant, inventory, sales, payments, reports, subscriptions, webhooks,
-  cron gates), and service-level tests cover sales velocity, product and location
-  performance, profit reports and CSV export, notification feed/preferences, stock
-  adjustments and stocktake, team invitations, and payment listing/receipts.
-  Unit tests cover subscription plans, billing periods, webhook signatures, retry rules,
-  product validation, and trial dates. CI runs typecheck/tests and lint/build on every push and
-  PR; integration tests run serially against its replica-set Mongo service. Live
-  database/Paystack checks are listed in `tasks/smoke-test.md` and still need to be run on
-  staging.
+- Automatic trial conversion (Paystack card authorization + delayed first
+  debit): trials never store a card or auto-charge; the owner starts paid
+  checkout explicitly.
+- Deferred offline AI parse queue: the message is kept on the device and parsed
+  on demand, not automatically in the background when connectivity returns.
+  Card payments and online checkout are also online-only; only offline
+  cash/manual payments are queued.
+- AI provider production readiness: real live extraction requires provider
+  credit, photo/voice flows are covered only by fakes/unit tests so far, and
+  `/privacy` + `PRIVACY.md` still need the AI sub-processor entry before
+  turning a real provider on in production.
+- Live staging/production smoke checks in `tasks/smoke-test.md` still need to be
+  run; also confirm the production Paystack webhook is subscribed to
+  `subscription.create`, `invoice.update`, `invoice.payment_failed`,
+  `subscription.not_renew` and `charge.success`, and run the data migrations
+  listed below.
+
+## Automated coverage
+
+- Integration tests run against a real replica-set MongoDB and cover money
+  transactions (commit, rollback, write-conflict retries), manual/offline
+  payment recording with idempotency and concurrent replays, Paystack invoice
+  webhooks, partial and concurrent refunds, chargeback reversal/suspension,
+  subscription activation and renewals (including missing-code fallback and
+  trial-time `subscription.create`), carried balances, notifications and
+  change-stream fan-out, account deletion, payment reversal, audit logging,
+  carried-balance migration, AI order capture/data quality, and others.
+- HTTP integration tests drive the real Express app on an ephemeral port for
+  every route family (auth, tenant, inventory, sales, payments, reports,
+  subscriptions, webhooks, cron gates). Unit tests cover subscription plans,
+  billing periods, webhook signatures, retry rules, product validation, trial
+  dates, invoice math, AI parsing/provider guards, and related helpers. CI runs
+  typecheck/tests and lint/build on every push and PR, with integration tests
+  serial against its replica-set Mongo service.
 
 ## Verification
 
-- Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes.
-- Server tests: `TEST_MONGO_URI=<replica-set-uri> npm test` — 188/188 pass
-  (integration tests skip without `TEST_MONGO_URI`). Runs serially in CI in
-  about 4 minutes. Coverage (`npx c8 --all npm test`) is 82.89% of statements
-  and lines, 77.22% of functions, 69.64% of branches over every server source
-  file.
+- Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes
+  (2026-12-24).
+- Server tests: `TEST_MONGO_URI=<replica-set-uri> npm test -- --test-concurrency=1`
+  — **273/273 pass** (2026-12-24). Test databases can be cleaned with
+  `npm run clean:test-dbs`.
 - Client build/type-check: `npm run build` — passes.
 - Client lint: `npm run lint` — passes (0 errors, 2 known react-hook-form warnings).
-- Before deploying to an existing database, run `npm run migrate:tenants` and
-  `npm run migrate:stock-conditions` once from `server/`.
+- Before deploying to an existing database, run `npm run migrate:tenants`,
+  `npm run migrate:stock-conditions`, and `npm run migrate:carried-balances`
+  once from `server/` (all idempotent).
+
+### Recent live checks (2026-12-23 → 2026-12-24)
+
+- **AI provider wiring:** provider endpoint/key verified reachable and
+  authenticated; HTTP flow tested on a seeded trialing tenant (`PATCH
+  /v1/tenant/ai` 200, `POST /v1/ai/order-draft` maps provider 402 to a clean
+  502, empty text 400). Live extraction was blocked only by empty provider
+  balance.
+- **Upstash Vector:** `npm run reindex:vectors -- --tenant=<id> --reset`
+  indexed a seeded tenant's catalogue (2 vectors).
+- **Paystack renewal repair:** Ownatek's 23 Dec renewal was reconciled by
+  replaying the verified Paystack event through the fixed handler —
+  subscription active, period end 23 Jan 2027, code
+  `SUB_ir6w2i2b9fkvex0`, payment + notification recorded once.
 
 ### Staging checks run (2026-12-15)
 
