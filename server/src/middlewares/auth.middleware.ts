@@ -6,6 +6,9 @@ import { sendErrorResponse } from "../libs/response-handlers.js";
 import { env } from "../config/keys.js";
 import { Receiver } from "@upstash/qstash";
 import { auth } from "../config/auth.js";
+import authUserModel from "../models/auth-user.model.js";
+import tenantModel from "../models/tenant.model.js";
+import { destroyTenantSessions, destroyUserSessions } from "../libs/session.js";
 import memberModel from "../models/member.model.js";
 import storeModel from "../models/store.model.js";
 import { getTenantSubscription } from "../services/subscription.service.js";
@@ -145,6 +148,20 @@ export const requireTenant = async (
 
   const tenantId = member.organizationId.toString();
 
+  // --- Tenant suspension enforcement ---
+  const tenant = await tenantModel.findById(tenantId).lean();
+  if (tenant?.suspendedAt) {
+    // Revoke all active sessions for this user
+    await destroyTenantSessions(tenantId, [userId]);
+    await destroyUserSessions(userId);
+    return sendErrorResponse(
+      res,
+      403,
+      "Your account is currently suspended. Please contact support.",
+    );
+  }
+  // -----------------------------------
+
   // Resolve the location scope fresh on every request so reassignment takes
   // effect on the next click. Owners are always unrestricted; legacy members
   // without `storeIds` fall back to every active location until backfilled.
@@ -252,9 +269,54 @@ export const requireAdmin = (
   return sendErrorResponse(res, 403, "Access denied. Admin access required.");
 };
 
-// Verify the scheduled-job secret (cron endpoints)
-//
-// Two ways in:
+export const requireAdminCapability = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  // First check session role as a quick pre-flight (kept in sync with DB below).
+  const sessionRole = req.session?.role ?? "user";
+  if (!(sessionRole === "admin" || sessionRole === "super_admin")) {
+    return sendErrorResponse(res, 403, "Access denied. Admin access required.");
+  }
+
+  // Fresh DB check: admin accounts have no tenant membership row.
+  const userId = req.session?.userId;
+  if (!userId) {
+    sendErrorResponse(res, 401, "Access denied. Please log in.");
+    return;
+  }
+
+  const member = await memberModel.findOne({ userId }).lean();
+  if (member) {
+    // Staff users (with a member row) are not platform staff.
+    return sendErrorResponse(res, 403, "Access denied. Admin access required.");
+  }
+
+  // Check suspension and 2FA from the user row.
+  const user = await authUserModel.findById(userId).select("isSuspended twoFactorEnabled").lean();
+  if (!user) {
+    sendErrorResponse(res, 401, "User not found.");
+    return;
+  }
+  if (user.isSuspended) {
+    return sendErrorResponse(res, 403, "Access denied. Your account is currently suspended.");
+  }
+  if (!user.twoFactorEnabled) {
+    // Machine-readable gate signal; the portal shows a dedicated enrollment screen.
+    return sendErrorResponse(res, 403, "Two-factor authentication is required for admin access.", { code: "ADMIN_2FA_REQUIRED" });
+  }
+
+  // Re-attach the session so downstream guards see the DB-fresh state.
+  req.session = {
+    ...req.session,
+    userId,
+    role: sessionRole,
+  };
+  next();
+};
+
+/** Verify the scheduled-job secret (cron endpoints) */
 // - `x-cron-secret` for manual runs and any external scheduler.
 // - a QStash signature, so a QStash schedule needs no shared secret. The
 //   signature covers the body and (when the URL is passed) the endpoint, and

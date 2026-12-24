@@ -31,6 +31,14 @@ export interface ITenant extends Document {
     month?: string;
     count: number;
   };
+  /**
+   * Tenant suspension: when true, the business cannot sign in, access the app,
+   * or use public invoice/statement pages. Admin sets this; sessions are revoked.
+   * Distinct from `paymentsSuspendedAt` (which pauses only online payments;
+   * bank transfer stays working).
+   */
+  suspendedAt?: Date;
+  suspendedBy?: mongoose.Types.ObjectId;
 }
 
 const TenantSchema: Schema<ITenant> = new Schema(

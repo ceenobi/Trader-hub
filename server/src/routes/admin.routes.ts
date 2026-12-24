@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { adminListAuditController } from "../controllers/admin.controller.js";
 import { adminListAuditQuerySchema } from "../libs/validations.js";
-import { requireAdmin, verifySession } from "../middlewares/auth.middleware.js";
+import { requireAdminCapability, verifySession } from "../middlewares/auth.middleware.js";
 import { validateQuery } from "../middlewares/schema.middleware.js";
 
 const router = Router();
@@ -11,7 +11,7 @@ const router = Router();
 router.get(
   "/audit",
   verifySession,
-  requireAdmin,
+  requireAdminCapability,
   validateQuery(adminListAuditQuerySchema),
   adminListAuditController,
 );
