@@ -1,3 +1,30 @@
+# Paystack renewal matching fix — 2026-12-24
+
+Diagnosed a live monthly renewal that Paystack charged successfully but the
+webhook silently ignored (`subscription.create` arrived while trialing and was
+filtered out, so the subscription code was never stored).
+
+- [x] Record `subscription.create` codes on any local status; only active-ish rows move period end.
+- [x] Normalize plan id from `charge.success`; renewal lookup falls back to customer code + plan, ignores trader invoice charges, warns when unmatched.
+- [x] Repair Ownatek via replay of verified Paystack event (`7b8f89cc…`): active until 2027-01-23, code `SUB_ir6w2i2b9fkvex0`, payment + notification once.
+- [x] DEPLOY.md Paystack webhook event checklist; unit + integration regression tests (trial-time code storage, missing-code renewal + replay idempotency, charge.success plan matching, non-renewal invoice charge).
+- [x] Verification: server typecheck clean; full serial suite 273/273 pass; test DBs cleaned.
+- [x] PR #112 CI green (server, client, e2e, CodeQL, GitGuardian, Vercel) and squash-merged to `main` (`419c4b2`).
+
+# AI cost guards, device draft, data-quality suggestions — 2026-12-23
+
+- [x] `max_tokens: 800` on every chat completion; 24h tenant-scoped Redis extraction cache keyed by tenant + SHA-256 of normalized text; transcription and failed parses never cached.
+- [x] Order-capture message kept on device per user for 30 days (`lib/order-capture-draft.ts`), cleared when applied or on sign-out; automatic offline parse queue still deferred.
+- [x] Duplicate customer/product suggestions (data-quality check) and supplier-receipt/alias reuse shipped in phase 4 / PR #104.
+- [x] Tests: provider test passes explicit empty transcription model so ambient env cannot leak; full suite 267/267 at that time; PR #104/#105/#107 merged.
+
+# Repo licenses, security and contribution docs — 2026-12-23
+
+- [x] Proprietary `LICENSE`; README security/license sections; package manifests point to license (`SEE LICENSE IN LICENSE`), server private.
+- [x] `SECURITY.md` (private reporting `support@ownashop.com`, 3-business-day ack / 30-day fix target, safe harbour), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`.
+- [x] GitHub settings confirmed by owner: description/topics, Dependabot alerts + updates, secret scanning + push protection, CodeQL default setup, private vulnerability reporting, `main` ruleset.
+- [x] PR #108 merged (`6caad6a`).
+
 # Application audit fixes — 2026-12-22
 
 Goal: resolve every finding from the audit before the next test run.
