@@ -232,6 +232,7 @@ const runCli = async (): Promise<void> => {
     });
     console.log(`[${dryRun ? "dry-run" : result.action}] ${result.message}`);
     if (result.oneTimePassword) {
+      // codeql[js/clear-text-logging] Local bootstrap CLI prints the one-time password once to stdout by design; it is never logged through pino or written to a file.
       console.log(`One-time password: ${result.oneTimePassword}`);
       console.log("Change this password after first sign-in.");
     }

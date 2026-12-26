@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import type { z } from "zod";
+import { Types } from "mongoose";
 import tryCatchFn from "../libs/tryCatchFn.js";
 import {
   sendErrorResponse,
@@ -126,7 +127,7 @@ export const adminListAuditController = tryCatchFn(
     if (query.tenantId) {
       const tenantId = query.tenantId;
       const tenant = await tenantModel
-        .findById(tenantId)
+        .findById(new Types.ObjectId(tenantId))
         .select("name")
         .lean();
       if (!tenant) {

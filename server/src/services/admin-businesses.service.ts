@@ -65,7 +65,7 @@ export const listBusinesses = async (query: ListBusinessesQuery) => {
 
   if (query.subscriptionStatus) {
     const tenantIds = await Subscription.distinct("tenant", {
-      status: query.subscriptionStatus,
+      status: { $eq: query.subscriptionStatus },
     });
     and.push({ _id: { $in: tenantIds } });
   }

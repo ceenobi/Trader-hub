@@ -237,10 +237,10 @@ export const listAdminWebhookEvents = async (
   limit: number;
 }> => {
   const filter: Record<string, unknown> = {};
-  if (query.outcome) filter.outcome = query.outcome;
-  if (query.eventType) filter.eventType = query.eventType;
-  if (query.tenantId) filter.tenantId = query.tenantId;
-  if (query.reference) filter.reference = query.reference;
+  if (query.outcome) filter.outcome = { $eq: query.outcome };
+  if (query.eventType) filter.eventType = { $eq: query.eventType };
+  if (query.tenantId) filter.tenantId = { $eq: query.tenantId };
+  if (query.reference) filter.reference = { $eq: query.reference };
   if (query.from || query.to) {
     filter.createdAt = {
       ...(query.from && { $gte: query.from }),
