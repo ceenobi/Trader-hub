@@ -322,9 +322,22 @@ described in [PRD.md](./PRD.md).
   2FA go to `/admin/setup-2fa`; trader guards redirect real staff accounts away
   from the tenant dashboard/onboarding. Unknown `/admin/*` paths render an
   in-shell not-found page.
+- **Deployed (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
+  (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
+  Production health returns 200, `/admin/login` serves the SPA, and
+  unauthenticated `GET /v1/admin/overview` returns 401 with `Cache-Control:
+  no-store`. The one remaining staff account (`super-test@example.com`) is a
+  `super_admin` with zero memberships and 2FA enabled; live interactive
+  login/2FA smoke still requires its credentials. `npm run
+  migrate:stock-conditions -- --dry-run` and `npm run migrate:carried-balances --
+  --dry-run` both reported 0 rows on the production database (the older
+  `migrate:tenants` script no longer exists).
 - **Deferred (Phase 2+):** any admin mutation UI/API (suspend/restore business,
   pause/resume online payments, stock adjustments, AI toggle, webhook
-  replay/retry, staff management) is intentionally not implemented.
+  replay/retry, staff management) is intentionally not implemented. Build packet
+  for the agreed Phase 2 controls (business suspend/restore and online-payments
+  pause/resume) is in `tasks/admin-phase2-plan.md` and awaits product-owner
+  approval.
 
 ## Not yet implemented
 
@@ -340,10 +353,11 @@ described in [PRD.md](./PRD.md).
   `/privacy` + `PRIVACY.md` still need the AI sub-processor entry before
   turning a real provider on in production.
 - Live staging/production smoke checks in `tasks/smoke-test.md` still need to be
-  run; also confirm the production Paystack webhook is subscribed to
+  run end to end (interactive staff login + 2FA and trader redirect need
+  credentials); also confirm the production Paystack webhook is subscribed to
   `subscription.create`, `invoice.update`, `invoice.payment_failed`,
-  `subscription.not_renew` and `charge.success`, and run the data migrations
-  listed below.
+  `subscription.not_renew` and `charge.success`. The existing-database migrations
+  dry-ran clean on 2026-12-26 (no rows to change).
 
 ## Automated coverage
 
@@ -391,9 +405,10 @@ described in [PRD.md](./PRD.md).
   lands on `/admin/setup-2fa`; staff with 2FA renders the overview shell and
   businesses screen with URL filters; unknown `/admin/*` renders the in-shell
   not-found page (2026-12-25).
-- Before deploying to an existing database, run `npm run migrate:tenants`,
-  `npm run migrate:stock-conditions`, and `npm run migrate:carried-balances`
-  once from `server/` (all idempotent).
+- Existing-database migrations: `npm run migrate:stock-conditions` and
+  `npm run migrate:carried-balances` from `server/` (both idempotent,
+  `--dry-run` supported). Both dry-ran clean (0 rows) on production on
+  2026-12-26.
 
 ### Recent live checks (2026-12-23 → 2026-12-24)
 

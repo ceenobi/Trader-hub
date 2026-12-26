@@ -3,6 +3,15 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Verify migration script names against package.json before deploy (2026-12-26)
+
+- **Deployment docs drifted from the scripts:** `Progress.md` told operators to run
+  `npm run migrate:tenants`, but that script was removed in an earlier change. Before listing or
+  running migrations in a deploy checklist, confirm the script exists in `server/package.json`.
+  The current existing-database backfills are `migrate:stock-conditions`,
+  `migrate:carried-balances`, `migrate:normalize-emails`, `migrate:product-images`, and
+  `migrate:member-store-scope`; prefer `--dry-run` first where supported.
+
 ## Client staff checks must mirror server membership rules (2026-12-25)
 
 - **A role string alone is not enough to classify platform staff on the client.** The server
