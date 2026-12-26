@@ -1,8 +1,11 @@
 # Admin portal — Phase 2 build packet (business controls)
 
-- **Status:** Implemented 2026-12-26 — local server/client verification green
-  (see `Progress.md`; full server run had one Atlas collection-limit failure
-  whose suite reran 5/5 pass); CI pending final sign-off
+- **Status:** Implemented, verified, merged (PR #117, `c9eb6f9`) and deployed
+  2026-12-26 — server typecheck and focused/full test coverage plus client
+  lint/tests/build and a mocked browser smoke are green; live deployment checks
+  recorded in `Progress.md`. Full server run locally had one Atlas
+  collection-limit failure whose suite reran 5/5 pass; CI (including CodeQL)
+  passed on the PR.
 - **Date:** 2026-12-26
 - **Base:** `feat/admin-portal-phase1` (Phase 1 read-only portal + Phase 0 suspension services)
 - **Scope source:** Phase 2 controls agreed in the product brief
