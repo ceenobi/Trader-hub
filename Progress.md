@@ -354,12 +354,14 @@ described in [PRD.md](./PRD.md).
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and
   unauthenticated `GET /v1/admin/overview` returns 401 with `Cache-Control:
-  no-store`. The one remaining staff account (`super-test@example.com`) is a
-  `super_admin` with zero memberships and 2FA enabled; live interactive
-  login/2FA smoke still requires its credentials. `npm run
+  no-store`. In the local `ojahub` database, the one remaining staff account
+  (`super-test@example.com`) is a `super_admin` with zero memberships and 2FA
+  enabled; the deployed API's `ownashop-prod` database is empty, so the
+  account does not exist there (see the database mismatch note below). `npm run
   migrate:stock-conditions -- --dry-run` and `npm run migrate:carried-balances --
-  --dry-run` both reported 0 rows on the production database (the older
-  `migrate:tenants` script no longer exists).
+  --dry-run` both reported 0 rows, but that check ran with `server/.env`
+  against `ojahub`, not against the deployed `ownashop-prod` database (the
+  older `migrate:tenants` script no longer exists).
 - **Deployed Phase 2 (2026-12-26):** merged in PR #117 (`c9eb6f9`) and live
   on Render (`ownashop-api` and `ownashop-staging`) and Vercel production
   (`ownashop`; staging build also READY at that commit). Production and
@@ -369,8 +371,46 @@ described in [PRD.md](./PRD.md).
   no-store` (no session, no mutation). A Playwright smoke against
   `https://ownashop.vercel.app/admin/businesses/:tenantId` (mocked API) confirmed
   the deployed bundle renders the Business controls card and suspend dialog
-  with required reason and exact confirmation fields. Live interactive
-  super-admin mutation smoke still requires staff credentials.
+  with required reason and exact confirmation fields.
+- **Production database mismatch (2026-12-26):** the deployed API at
+  `https://ownashop-api.onrender.com` (commit `181d022`) reads the
+  `ownashop-prod` database, which is empty (0 `user`, `tenants`, `member`,
+  `account`, `twoFactor` documents), not the local `ojahub` database that holds
+  `super-test@example.com`, E2E Textiles and the other test tenants. A real
+  production login with the supplied credentials returns generic `401 Invalid
+  email, phone, or password`; Better Auth logs `User not found`, and the failed
+  probes wrote two `signin_failed` audit rows to `ownashop-prod`. No business
+  state was changed. Earlier notes calling `ojahub` data or migration dry-runs
+  "production" were incorrect; production staff/data setup needs a deliberate
+  database decision before live mutation smoke can run there.
+- **Interactive super-admin business-controls smoke (2026-12-26, local):**
+  36/36 real Playwright assertions passed against the Vite client
+  (`http://localhost:3900`) and local Express API (`http://localhost:3800`,
+  database `ojahub`), with no API mocks, using the real staff password login and
+  a generated TOTP. On E2E Textiles (`6b29248c8cf1a5b51fee599a`): the suspend
+  dialog rejected an empty reason and confirmation; suspend showed `Business
+  suspended.`, refreshed controls, stored `suspendedBy` and the reason, and
+  wrote one `business_suspended` audit row with `actorRole: super_admin`;
+  repeating suspend returned `200 { changed: false }` with `Business was already
+  suspended.`, wrote no row and kept the original reason. Pause payments while
+  suspended showed `Online payments paused.`, refreshed both states and the
+  independence note, wrote one `business_payments_paused` row with
+  `super_admin` and the reason; repeating pause returned `200 { changed: false
+  }` with no row and preserved the reason. Restore with the optional reason
+  omitted showed `Business restored.`, cleared only suspension fields including
+  `suspendedBy` while payments stayed paused, and wrote one `business_restored`
+  row with `super_admin` and no reason; repeating restore was a no-op
+  (`Business was not suspended.`) with no row. Resume with a whitespace-padded
+  optional reason trimmed it to `Live smoke complete`, showed `Online payments
+  resumed.`, restored active state with both controls clear, wrote one
+  `business_payments_resumed` row with `super_admin` and the trimmed reason;
+  repeating resume was a no-op (`Online payments were not paused.`) with no row.
+  UI sign-out completed through `/admin/login` (`Signed out.`). Final DB state:
+  `isActive: true` with no `suspendedAt`/`suspendedReason`/`suspendedBy` and no
+  `paymentsSuspendedAt`/`paymentsSuspendedReason`; audit deltas were exactly +1
+  for each successful transition and +0 for all four repeats. Two browser
+  console 401s were expected unauthenticated session probes before login.
+  Temporary smoke scripts and screenshots were removed.
 - **Deferred (Phase 2+ remaining):** stock adjustments, AI toggle, webhook
   replay/retry, and staff management remain unimplemented. Phase 2 business
   controls (suspend/restore business and pause/resume online payments) are

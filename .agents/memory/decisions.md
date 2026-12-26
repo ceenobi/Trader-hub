@@ -839,6 +839,14 @@ See `.agents/memory/index.md` for the format and rules.
   (client `ownashop.vercel.app`, API `onrender.com`), so production cookies are
   `SameSite=None; Secure`. Safari may still block third-party cookies; a custom domain later
   removes that risk.
+- **Update (2026-12-26):** the deployed API (`ownashop-api`) reads `ownashop-prod`,
+  which currently has 0 users and 0 tenants, while `server/.env` and local development use
+  `ojahub`, which holds the test staff account `super-test@example.com` and test tenant
+  E2E Textiles. The production auth endpoint is live, but staff login with that account
+  returns a generic 401 because Better Auth cannot find the user in `ownashop-prod`.
+  Treat `ojahub` as local/dev data, not as the deployed database; before any live smoke or
+  migration, verify which database the deployed service writes to (for example via its
+  logs and audit rows) instead of assuming it matches `server/.env`.
 
 ## Chargebacks: trader owns the dispute, Ownashop keeps the books
 

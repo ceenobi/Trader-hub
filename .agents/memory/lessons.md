@@ -604,3 +604,13 @@ hid for months because every test used a fresh user with no membership.
   `runInTransaction` and put `applyStockMoves` inside the same transaction (with the session);
   validating before the transaction lets a concurrent carry/payment slip through and restoring
   stock before the transaction leaks stock if the transaction aborts.
+
+## Do not assume the local `.env` database is what the deployed API reads (2026-12-26)
+
+`server/.env` points at `ojahub`, which held `super-test@example.com` and test tenants, but
+the deployed Render API wrote to the empty `ownashop-prod` database. A production login
+returned a generic `401` while Better Auth logged `User not found`, and the `signin_failed`
+audit row landed in `ownashop-prod`. Before planning live admin smoke or calling migration
+checks "production", confirm which database the deployed service actually uses (logs,
+audit rows, or config) and never label local DB evidence as production. No tenant/business
+state was changed by the failed probes.

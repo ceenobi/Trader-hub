@@ -5,7 +5,10 @@
   lint/tests/build and a mocked browser smoke are green; live deployment checks
   recorded in `Progress.md`. Full server run locally had one Atlas
   collection-limit failure whose suite reran 5/5 pass; CI (including CodeQL)
-  passed on the PR.
+  passed on the PR. Interactive super-admin mutation smoke passed locally
+  (36/36) against `ojahub`; live production mutation smoke is blocked because
+  the deployed API reads the empty `ownashop-prod` database, where the supplied
+  staff account does not exist (see `Progress.md`).
 - **Date:** 2026-12-26
 - **Base:** `feat/admin-portal-phase1` (Phase 1 read-only portal + Phase 0 suspension services)
 - **Scope source:** Phase 2 controls agreed in the product brief
