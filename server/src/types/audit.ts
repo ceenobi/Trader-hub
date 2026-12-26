@@ -69,6 +69,8 @@ export const AUDIT_ACTIONS = [
   "admin_granted",
   "business_suspended",
   "business_restored",
+  "business_payments_paused",
+  "business_payments_resumed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -158,6 +160,8 @@ export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
     "admin_granted",
     "business_suspended",
     "business_restored",
+    "business_payments_paused",
+    "business_payments_resumed",
   ],
 } satisfies Record<AuditGroup, readonly AuditAction[]>;
 

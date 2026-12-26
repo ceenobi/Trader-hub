@@ -5,6 +5,11 @@ export const BLOCKED_SIGN_IN_MESSAGE =
 export const ADMIN_ACCESS_DENIED_MESSAGE =
   "Access denied. Admin access required.";
 
+export const ADMIN_SUPER_ADMIN_REQUIRED_MESSAGE =
+  "Only a super admin can change a business's standing or online payments.";
+
+export const ADMIN_SUPER_ADMIN_REQUIRED_CODE = "ADMIN_SUPER_ADMIN_REQUIRED";
+
 export const ADMIN_2FA_REQUIRED_MESSAGE =
   "Two-factor authentication is required for admin access.";
 

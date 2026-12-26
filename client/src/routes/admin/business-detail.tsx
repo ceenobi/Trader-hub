@@ -25,6 +25,7 @@ import {
   SubscriptionStatusBadge,
 } from "@/features/admin/components";
 import { useAdminBusinessDetail, useAdminQueryGuard } from "@/features/admin/api";
+import BusinessControlsCard from "@/features/admin/business-controls";
 import {
   AUDIT_ROLE_LABELS,
   PLAN_LABELS,
@@ -51,39 +52,47 @@ const DetailRow = ({
 
 function StandingDetails({ data }: { data: AdminBusinessDetailBody }) {
   const business = data.business;
-  if (business.status === "suspended") {
+  const isSuspended = Boolean(business.suspendedAt);
+  const isPaymentsPaused = Boolean(business.paymentsSuspendedAt);
+
+  if (!isSuspended && !isPaymentsPaused) {
     return (
-      <>
-        <DetailRow label="Suspended at">
-          {business.suspendedAt ? formatDateTime(business.suspendedAt) : "—"}
-        </DetailRow>
-        <DetailRow label="Reason">
-          {business.suspendedReason || "No reason recorded"}
-        </DetailRow>
-        <DetailRow label="Suspended by">
-          {business.suspendedBy?.name ?? "Unknown staff member"}
-        </DetailRow>
-      </>
+      <DetailRow label="Standing">
+        Active businesses can sign in, trade and accept online payments.
+      </DetailRow>
     );
   }
-  if (business.status === "payments_paused") {
-    return (
-      <>
-        <DetailRow label="Payments paused at">
-          {business.paymentsSuspendedAt
-            ? formatDateTime(business.paymentsSuspendedAt)
-            : "—"}
-        </DetailRow>
-        <DetailRow label="Reason">
-          {business.paymentsSuspendedReason || "No reason recorded"}
-        </DetailRow>
-      </>
-    );
-  }
+
   return (
-    <DetailRow label="Standing">
-      Active businesses can sign in, trade and accept online payments.
-    </DetailRow>
+    <>
+      {isSuspended && (
+        <>
+          <DetailRow label="Suspended at">
+            {business.suspendedAt
+              ? formatDateTime(business.suspendedAt)
+              : "—"}
+          </DetailRow>
+          <DetailRow label="Suspension reason">
+            {business.suspendedReason || "No reason recorded"}
+          </DetailRow>
+          <DetailRow label="Suspended by">
+            {business.suspendedBy?.name ?? "Unknown staff member"}
+          </DetailRow>
+        </>
+      )}
+      {isPaymentsPaused && (
+        <>
+          <DetailRow label="Payments paused at">
+            {business.paymentsSuspendedAt
+              ? formatDateTime(business.paymentsSuspendedAt)
+              : "—"}
+          </DetailRow>
+          <DetailRow label="Payments pause reason">
+            {business.paymentsSuspendedReason || "No reason recorded"}
+          </DetailRow>
+        </>
+      )}
+    </>
   );
 }
 
@@ -214,6 +223,8 @@ export default function AdminBusinessDetailPage() {
           value={counts.pendingPayments}
         />
       </section>
+
+      <BusinessControlsCard business={business} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <AdminSectionCard
@@ -489,7 +500,7 @@ export default function AdminBusinessDetailPage() {
 
       <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
         <Building2 aria-hidden="true" className="size-3.5" />
-        Read-only view. This business view was recorded in the admin audit
+        Views and business-control changes are recorded in the admin audit
         trail.
       </p>
     </div>

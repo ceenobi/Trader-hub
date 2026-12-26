@@ -11,7 +11,17 @@ import {
   listPlatformAudit,
   listTenantAudit,
   recordRequestAudit,
+  resolveActorRole,
 } from "../services/audit.service.js";
+import { clientIpFromRequest } from "../libs/client-ip.js";
+import {
+  restoreTenantService,
+  suspendTenantService,
+} from "../services/tenant-suspension.service.js";
+import {
+  pauseTenantPaymentsService,
+  resumeTenantPaymentsService,
+} from "../services/tenant-payments.service.js";
 import tenantModel from "../models/tenant.model.js";
 import { getAdminOverview } from "../services/admin-overview.service.js";
 import {
@@ -26,6 +36,10 @@ import type {
   adminListAuditQuerySchema,
   adminListBusinessesQuerySchema,
   adminListWebhookEventsQuerySchema,
+  adminPausePaymentsSchema,
+  adminRestoreBusinessSchema,
+  adminResumePaymentsSchema,
+  adminSuspendBusinessSchema,
   adminTenantIdParamSchema,
 } from "../libs/validations.js";
 
@@ -223,6 +237,117 @@ export const adminListWebhookEventsController = tryCatchFn(
       success: true,
       message: "Webhook events retrieved.",
       body: result,
+    });
+  },
+);
+
+const adminControlActor = (req: Request) => ({
+  actorId: req.session?.userId ?? null,
+  actorRole: resolveActorRole(req),
+  ip: clientIpFromRequest(req),
+  userAgent: req.get("user-agent") ?? undefined,
+});
+
+/**
+ * Phase 2 business controls. Each service owns the single transition audit
+ * row, so controllers never call `recordRequestAudit`.
+ */
+export const adminSuspendBusinessController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminSuspendBusinessSchema>;
+    const result = await suspendTenantService({
+      tenantId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Business suspended."
+        : "Business was already suspended.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminRestoreBusinessController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminRestoreBusinessSchema>;
+    const result = await restoreTenantService({
+      tenantId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Business restored."
+        : "Business was not suspended.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminPausePaymentsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminPausePaymentsSchema>;
+    const result = await pauseTenantPaymentsService({
+      tenantId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Online payments paused."
+        : "Online payments were already paused.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminResumePaymentsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminResumePaymentsSchema>;
+    const result = await resumeTenantPaymentsService({
+      tenantId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Online payments resumed."
+        : "Online payments were not paused.",
+      body: { changed: result.changed },
     });
   },
 );

@@ -1,6 +1,8 @@
 # Admin portal — Phase 2 build packet (business controls)
 
-- **Status:** Approved 2026-12-26 — all four defaults confirmed; ready for implementation
+- **Status:** Implemented 2026-12-26 — local server/client verification green
+  (see `Progress.md`; full server run had one Atlas collection-limit failure
+  whose suite reran 5/5 pass); CI pending final sign-off
 - **Date:** 2026-12-26
 - **Base:** `feat/admin-portal-phase1` (Phase 1 read-only portal + Phase 0 suspension services)
 - **Scope source:** Phase 2 controls agreed in the product brief

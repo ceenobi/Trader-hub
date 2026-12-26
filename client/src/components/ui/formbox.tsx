@@ -48,6 +48,7 @@ type FormFieldProps<T extends FieldValues> = {
   control?: Control<T>;
   options?: SelectOption[];
   styles?: string;
+  autoComplete?: string;
   onValueChange?: (value: string | null) => void;
 };
 
@@ -68,6 +69,7 @@ export function FormBox<T extends FieldValues>({
   registerOptions,
   control,
   options,
+  autoComplete,
   onValueChange,
   // styles,
 }: FormFieldProps<T>) {
@@ -80,6 +82,7 @@ export function FormBox<T extends FieldValues>({
           <Textarea
             id={id}
             {...register(name, registerOptions)}
+            autoComplete={autoComplete}
             disabled={disabled}
             placeholder={placeholder}
             aria-invalid={errors ? true : undefined}
@@ -217,6 +220,7 @@ export function FormBox<T extends FieldValues>({
             <Input
               type={isVisible ? "text" : type}
               placeholder={placeholder}
+              autoComplete={autoComplete}
               aria-invalid={errors ? true : undefined}
               aria-describedby={errors?.message ? `${id}-error` : undefined}
               className={cn(

@@ -3,6 +3,42 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Admin Phase 2 business controls are super-admin-only, independent, and audited — 2026-12-26
+
+- **Context:** Phase 1 shipped a read-only `/admin` portal. Support needs four
+  contained business controls without reopening the portal-wide mutation risk.
+- **Decision:** All four Phase 2 mutations are `super_admin` only; `admin` stays
+  read-only. `POST /v1/admin/businesses/:tenantId/suspend`, `/restore`,
+  `/payments/pause`, and `/payments/resume` run after the existing DB-fresh
+  `requireAdminCapability`, then `requireSuperAdminCapability` (403
+  `ADMIN_SUPER_ADMIN_REQUIRED`), strict-Zod params/body validation, and exact
+  confirmation phrases (`SUSPEND`, `RESTORE`, `PAUSE`, `RESUME`). Suspend and
+  pause require a trimmed 1–300 character reason; restore and resume accept an
+  optional reason. Every response returns only `{ changed: boolean }` with
+  `Cache-Control: no-store`. Repeats are no-ops (`changed: false`) that write no
+  audit row and preserve the original state/reason. Each actual transition
+  writes exactly one service-owned audit row (`business_suspended`,
+  `business_restored`, `business_payments_paused`, `business_payments_resumed`)
+  with actor/role/IP/user-agent; metadata includes a trimmed reason when
+  supplied (audit metadata truncates at 200 chars). The payment-pause actor
+  lives in audit only; no `paymentsSuspendedBy` field or migration was added.
+- **Decision (policy):** Suspension (`suspendedAt`) and online-payments pause
+  (`paymentsSuspendedAt`) are independent controls: suspend/restore never
+  changes payments pause and pause/resume never changes suspension. Derived
+  standing precedence remains `suspended > payments_paused > active`. A
+  super_admin may manually resume online payments while lost chargebacks remain
+  inside the 90-day window; the next lost chargeback can auto-pause again under
+  existing rules. Chargeback auto-pause rules and provider calls are unchanged.
+- **Consequences:** Admin clients gate the controls with
+  `canManageBusinessControls` (`super_admin` staff session with empty
+  `tenantId`) and handle `ADMIN_SUPER_ADMIN_REQUIRED` by invalidating the
+  session query and showing a toast. Successful controls refresh only the
+  business detail, business lists, overview, and audit queries. Any future admin
+  mutation should follow the same guard order, confirmation/validation, single
+  service-owned audit row, no-op semantics, and `no-store` envelope. Still
+  deferred: stock adjustments, AI toggle, webhook replay/retry, staff
+  management.
+
 ## Client staff guards must also require no tenant membership — 2026-12-25
 
 - **Context:** A business owner whose user row had `role: "admin"` was redirected from
