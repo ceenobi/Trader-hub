@@ -360,10 +360,21 @@ described in [PRD.md](./PRD.md).
   migrate:stock-conditions -- --dry-run` and `npm run migrate:carried-balances --
   --dry-run` both reported 0 rows on the production database (the older
   `migrate:tenants` script no longer exists).
+- **Deployed Phase 2 (2026-12-26):** merged in PR #117 (`c9eb6f9`) and live
+  on Render (`ownashop-api` and `ownashop-staging`) and Vercel production
+  (`ownashop`; staging build also READY at that commit). Production and
+  staging `/health` return 200; `/admin/login` serves the new SPA;
+  unauthenticated `GET /v1/admin/overview` and `POST
+  /v1/admin/businesses/:tenantId/suspend` both return 401 with `Cache-Control:
+  no-store` (no session, no mutation). A Playwright smoke against
+  `https://ownashop.vercel.app/admin/businesses/:tenantId` (mocked API) confirmed
+  the deployed bundle renders the Business controls card and suspend dialog
+  with required reason and exact confirmation fields. Live interactive
+  super-admin mutation smoke still requires staff credentials.
 - **Deferred (Phase 2+ remaining):** stock adjustments, AI toggle, webhook
-  replay/retry, and staff management remain unimplemented. The approved Phase 2
-  business controls (suspend/restore business and pause/resume online payments)
-  are implemented from `tasks/admin-phase2-plan.md`.
+  replay/retry, and staff management remain unimplemented. Phase 2 business
+  controls (suspend/restore business and pause/resume online payments) are
+  implemented from `tasks/admin-phase2-plan.md` and deployed.
 
 ## Not yet implemented
 
