@@ -1,6 +1,6 @@
 # Admin portal — Phase 2 build packet (business controls)
 
-- **Status:** Ready for implementation
+- **Status:** Approved 2026-12-26 — all four defaults confirmed; ready for implementation
 - **Date:** 2026-12-26
 - **Base:** `feat/admin-portal-phase1` (Phase 1 read-only portal + Phase 0 suspension services)
 - **Scope source:** Phase 2 controls agreed in the product brief
@@ -601,17 +601,10 @@ skipped) and CI's `Server (typecheck + tests)` and `Client (lint + build)` jobs 
 - `tasks/admin-portal-plan.md` remains historical Phase 0/1 evidence; this packet supersedes its
   read-only Phase 2 deferral for these four controls only.
 
-## Open questions
+## Decisions (confirmed 2026-12-26)
 
-Defaults below are implemented unless the product owner changes them before merge:
-
-1. **Confirm super-admin-only mutations** (recommended default). Should `admin` remain read-only,
-   or should `admin` be allowed to pause/resume online payments while only `super_admin` can
-   suspend/restore? Default: `super_admin` for all four.
-2. **Manual resume of chargeback-driven pause:** should a super admin be able to resume online
-   payments while lost chargebacks are still inside the 90-day window, relying on the next lost
-   chargeback to re-pause? Default: yes, with reason + audit; no extra block.
-3. **Optional reason on restore/resume:** default optional (stored in audit metadata when given).
-   Should they instead require a reason for every mutation?
-4. **Payment-pause actor on business detail:** default shows actor only in audit trail (no
-   `paymentsSuspendedBy` field). Is a dedicated `paymentsSuspendedBy` tenant field needed later?
+1. **super-admin-only mutations** — `admin` stays read-only for all four controls.
+2. **Manual resume of chargeback-driven pause** — allowed with reason/audit; a later lost
+   chargeback inside the 90-day window re-pauses under existing rules.
+3. **Optional reason on restore/resume** — required for suspend/pause, optional for restore/resume.
+4. **Payment-pause actor** — audit trail only; no `paymentsSuspendedBy` tenant field in Phase 2.
