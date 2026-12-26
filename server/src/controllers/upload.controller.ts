@@ -12,6 +12,7 @@ import {
 	sendSuccessResponse,
 } from "../libs/response-handlers.js";
 import tryCatchFn from "../libs/tryCatchFn.js";
+import { runCronWithHeartbeat } from "../libs/cron-heartbeat.js";
 import {
 	LEGACY_PRODUCT_UPLOAD_FOLDER,
 	PRODUCT_UPLOAD_FOLDER,
@@ -144,7 +145,9 @@ export const deleteFile = tryCatchFn(async (req: Request, res: Response) => {
 export const checkUploadCron = tryCatchFn(
 	async (_req: Request, res: Response) => {
 		// Secret is verified by verifyCronSecret on the route.
-		const result = await startUploadCron();
+		const result = await runCronWithHeartbeat("uploads", () =>
+			startUploadCron(),
+		);
 		return sendSuccessResponse(res, 200, {
 			success: true,
 			message: "Upload cleanup cron job completed",

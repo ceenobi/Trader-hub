@@ -2,6 +2,8 @@ import mongoose, { Document, Schema } from "mongoose";
 
 export interface ITenant extends Document {
   _id: mongoose.Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
   name: string;
   owner: mongoose.Types.ObjectId;
   isActive: boolean;
@@ -31,6 +33,15 @@ export interface ITenant extends Document {
     month?: string;
     count: number;
   };
+  /**
+   * Tenant suspension: when true, the business cannot sign in, access the app,
+   * or use public invoice/statement pages. Admin sets this; sessions are revoked.
+   * Distinct from `paymentsSuspendedAt` (which pauses only online payments;
+   * bank transfer stays working).
+   */
+  suspendedAt?: Date;
+  suspendedReason?: string;
+  suspendedBy?: mongoose.Types.ObjectId;
 }
 
 const TenantSchema: Schema<ITenant> = new Schema(
@@ -90,6 +101,12 @@ const TenantSchema: Schema<ITenant> = new Schema(
     },
     paymentsSuspendedAt: Date,
     paymentsSuspendedReason: { type: String, trim: true, maxlength: 300 },
+    suspendedAt: Date,
+    suspendedReason: { type: String, trim: true, maxlength: 300 },
+    suspendedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+    },
     lostChargebackCount: { type: Number, default: 0, min: 0, required: true },
     aiEnabled: { type: Boolean, default: false, required: true },
     aiUsage: {
@@ -105,6 +122,7 @@ const TenantSchema: Schema<ITenant> = new Schema(
 );
 
 TenantSchema.index({ createdAt: -1 });
+TenantSchema.index({ suspendedAt: 1 });
 
 const existingTenantModel = mongoose.models.Tenant as
   | mongoose.Model<ITenant>

@@ -3,6 +3,57 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Client staff checks must mirror server membership rules (2026-12-25)
+
+- **A role string alone is not enough to classify platform staff on the client.** The server
+  treats an account as staff only with a staff role **and** zero `member` rows; the client
+  originally used only `role === admin|super_admin`. A trader account with a leftover `admin`
+  role therefore got redirected into `/admin` after login while every admin API returned 403.
+  Use a shared `isStaffSession` predicate (role + empty `tenantId`) in all client guards, and
+  keep the server's fresh DB check authoritative.
+
+## Refuse ineligible admin login server-side before session creation (2026-12-25)
+
+- **A client-side role check followed by logout is not access prevention.** When
+  `/admin/login` accepted trader credentials through `/v1/auth/login`, the server issued a real
+  session (and audit signin row) before the client noticed the role and signed out. Add a
+  server-recognised portal marker or dedicated login path and reject ineligible accounts
+  before Better Auth creates a session/pending 2FA cookie; keep the client check only as
+  defense in depth, and verify no `Set-Cookie` or session row results in integration tests.
+
+## Clean throwaway test databases after interrupted integration runs (2026-12-25)
+
+- **Killing a `tsx --test` run before each file's `connectTestDb().close()` can leave
+  `ownashop_test_*` collections behind; Atlas free clusters then fail new tests with "already
+  using 500 collections". Run `cd server && npm run clean:test-dbs` after interrupted runs (it only
+  touches that prefix). If Atlas DNS returns `querySrv ETIMEOUT` during connection setup, rerun the
+  focused suite rather than treating it as an application failure.
+
+## Seed unique/sparse-indexed fields with distinct non-null values (2026-12-25)
+
+- **Integration test seeds for models with unique or sparse compound indexes (for example
+  `Subscription.providerSubscriptionCode`, `Payment.reference`) must give each inserted document
+  a distinct non-null value.** Two seeded rows with the field missing/null caused `E11000
+  duplicate key` errors in the admin portal integration test. Read the model's index block and
+  supply unique seeded values (or `$unset` where appropriate) before inserting test fixtures.
+
+## Verify admin service contracts before asserting integration shapes (2026-12-25)
+
+- **Admin list/detail contracts are stricter than they look:** business list `counts.members`
+  counts active `member` rows only, business detail `team` comes from `member` rows (the owner is
+  in `tenant.owner`, not necessarily a member row in seeded fixtures), list audit metadata omits
+  undefined keys, and `WebhookEvent` is a named model export rather than a default export.
+  Re-read the service/model before adding assertions; count expected audit rows by tracing every
+  successful request instead of assuming one per action.
+
+## Refresh memory against implemented code, not only the PRD (2026-12-25)
+
+- **A project-state refresh must reconcile the PRD with current routes, models, services,
+  client features, and `AGENTS.md`.** Historical guides can describe shipped work accurately
+  and still lag after later slices, so no planning decision should rely on a stale document
+  alone. Record durable decisions and reusable corrections in this memory directory, with a
+  date, without copying secrets or environment values.
+
 ## Paystack subscription webhooks need status-agnostic code storage and matching fallbacks (2026-12-24)
 
 - **Store `providerSubscriptionCode` whenever `subscription.create` arrives, regardless of the local status.** That event can reach us while the local row is still `trialing` or `expired`; filtering it to active-ish statuses silently dropped the code, so renewals could not be matched. Only active-ish rows should move their `currentPeriodEnd` from `next_payment_date`.

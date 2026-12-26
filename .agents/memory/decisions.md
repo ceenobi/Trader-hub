@@ -3,6 +3,102 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Client staff guards must also require no tenant membership — 2026-12-25
+
+- **Context:** A business owner whose user row had `role: "admin"` was redirected from
+  `/dashboard` into the admin routes after login, even though the server denies admin access to
+  any account with a `member` row.
+- **Decision:** Client staff classification uses `isStaffSession`: role `admin`/`super_admin`
+  **and** empty `tenantId` (no business membership). `staffEntryPath`, `adminGateRedirect`, the
+  admin login fallback, and the 2FA setup screen all use it; a staff-role tenant member stays in
+  the trader app. The server remains authoritative via its fresh `member` row check.
+- **Consequences:** Trader guards, admin guards, and server capability checks now agree on who
+  is staff. Any future client-side staff check must use `isStaffSession`, not raw `isStaffRole`.
+
+## Admin portal login refuses non-staff before creating a session — 2026-12-25
+
+- **Context:** A trader could sign in successfully on `/admin/login` because the client only
+  checked the role after Better Auth had already issued a session, then logged it out.
+- **Decision:** `/admin/login` sends `portal: "admin"` to the existing `/v1/auth/login`. The
+  server verifies eligibility (staff role with no `member` row) before calling Better Auth; a
+  non-staff correct password gets 403 `ADMIN_ACCESS_DENIED_MESSAGE` with no session cookie or
+  session row, while a wrong password stays a generic 401. The client keeps its post-login
+  role check/logout as defense in depth only.
+- **Consequences:** Admin login attempts by traders never create a session or pending 2FA
+  challenge. Normal `/v1/auth/login` without the portal marker remains the trader login path,
+  and any future admin login endpoint/portal marker must enforce the same rule server-side.
+
+## Admin portal Phase 1 stays read-only with DB-fresh staff guards — 2026-12-25
+
+- **Context:** Platform staff need an audited `/admin` portal for overview, business
+  directory/detail, tenant and platform audit trails, and operations health, without exposing
+  tenant records or shipping unsafe mutations first.
+- **Decision:** Keep `admin` and `super_admin` as separate staff roles with no tenant membership;
+  only `npm run admin:grant` creates or promotes them (first admin CLI-only, never an HTTP route).
+  Every `/v1/admin/*` route and `GET /v1/auth/users` uses `noStore`, `strictLimiter`,
+  `verifySession`, and DB-fresh `requireAdminCapability` (role, not suspended, TOTP
+  `twoFactorEnabled`, zero `member` rows). Missing 2FA returns 403 with
+  `details.code = "ADMIN_2FA_REQUIRED"`. Phase 1 exposes GET-only endpoints and screens; staff
+  management, suspension/restoration, payment pause, stock adjustments, AI toggle, and webhook
+  replay/retry remain Phase 2+. Every successful admin read records exactly one audit row with
+  sanitized metadata and no search text or secrets. Admin login and 2FA enrollment reuse Better
+  Auth (`/v1/auth/login`, `/v1/auth/2fa/enable`, `/v1/auth/2fa/confirm`) rather than adding a
+  second auth provider.
+- **Consequences:** Tenant owners are no longer treated as admin users and existing tests must
+  seed staff accounts; staff accounts cannot be deleted through trader account deletion. The
+  `/admin` client branch is separate from the trader app, uses `noindex` SEO on every route, trades
+  401/403 traffic into `/admin/login` or `/admin/setup-2fa`, and signs non-staff users out.
+  Future mutations must add explicit guards/audit and keep admin views derived from local MongoDB
+  state.
+
+## Tenant suspension and online-payment pause are distinct — 2026-12-25
+
+- **Context:** Operations sometimes needs to block a business entirely, while dispute handling
+  only needs to stop new online payments without locking traders out of their records.
+- **Decision:** `Tenant.suspendedAt` is a full access block enforced in Better Auth session
+  creation and `verifySession`, while `Tenant.paymentsSuspendedAt` only disables online checkout
+  (public invoice payment stays available for bank transfer/statement). Suspending a business
+  preserves its records and member rows for staff review; the service supports restore and clears
+  only the suspension fields. Admin Phase 1 exposes no HTTP mutation for either field.
+- **Consequences:** Suspension blocks sign-in and existing sessions without deleting data;
+  support can restore the business later. Trader-facing reads/tests must distinguish the two
+  states, and Phase 2 admin routes can reuse `suspendTenantService`/`restoreTenantService` with
+  audit rows.
+
+## Webhook captures are minimal and ordered by outcome — 2026-12-25
+
+- **Context:** Admin operations health needs per-webhook visibility for debugging Paystack
+  deliveries, but raw bodies, headers, signatures and customer/property payloads must not be
+  retained or shown to staff.
+- **Decision:** One `WebhookEvent` row is stored per verified signed delivery with provider,
+  normalized event type (unsupported names sanitized/bounded), reference/tenant when known, and
+  outcome. Outcome precedence is `error > mismatch > applied > duplicate > ignored`;
+  `aggregateWebhookResults` prefers substantive outcomes/references and records unsupported
+  normalized-null events as `ignored`. Unsigned or rejected requests store nothing. Cron jobs
+  record success/error heartbeats in `CronHeartbeat` rows for operations health.
+- **Consequences:** Webhook events have TTL cleanup and remain safe to expose through
+  `/v1/admin/webhook-events`; provider errors still propagate/return the webhook response expected
+  by Paystack while the failure is recorded. Any new webhook handler must write through this
+  helper so outcome precedence stays consistent.
+
+## Project implementation baseline refreshed — 2026-12-25
+
+- **Context:** The project memory was synchronized with the repository snapshot after the
+  implementation had expanded beyond the original API-only and PRD descriptions.
+- **Decision:** Treat current source code and `AGENTS.md` as authoritative for implemented
+  behavior. `PRD.md` remains the product vision, while `Progress.md` and feature guides are
+  historical summaries that may lag. As of this refresh, the implemented product includes
+  Better Auth and team access, stores and variants, stock transfers and adjustments, customers,
+  invoices and public payment/statement links, Paystack subscriptions and disputes, suppliers
+  and purchase orders, sales-velocity restock suggestions, low-stock and overdue notifications,
+  audit and data-quality views, offline invoice/payment capture, AI order drafts, pick lists,
+  reports, and platform administration.
+- **Consequences:** Future planning must distinguish shipped behavior from deferred work, and
+  memory updates should verify current routes/models/services rather than assuming
+  `PRD.md`, `Guide.md`, or `Progress.md` is complete. Key deferred work includes the highest
+  fidelity for offline card checkout, fully automated carrier/third-party supplier messaging,
+  and further AI/ML features beyond the current draft-capture and statistical restock logic.
+
 ## Paystack renewals match by customer code and plan when the subscription code is missing — 2026-12-24
 
 - **Context:** A live monthly renewal was charged successfully by Paystack, but the local

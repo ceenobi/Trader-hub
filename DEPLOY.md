@@ -148,7 +148,34 @@ jobs) with the `x-cron-secret` header set to `CRON_SECRET`:
 
 Skip `/cron-email` only if you accept slower email delivery and no retention cleanup.
 
-## 6. First-deploy checklist
+## 6. Platform admin accounts
+
+The read-only `/admin` portal uses separate staff accounts (`admin`, `super_admin`)
+with no tenant membership. No HTTP route can create or promote them; create the
+first admin (or another staff account) from `server/` against the target database:
+
+```
+npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admin
+# options: --role admin|super_admin (default admin), --dry-run
+```
+
+- A new email creates a verified staff account and prints a one-time password
+  once; store it immediately and change it after first sign-in. `--name` is
+  required when creating.
+- An existing member-less account is promoted without changing its password;
+  existing sessions are revoked.
+- Emails belonging to a business account (any `member` row) are refused, and
+  the script never demotes a staff account.
+- Unless `--dry-run` is passed, the grant writes an `admin_granted` audit row.
+- After signing in at `/admin/login`, staff must enroll TOTP 2FA at
+  `/admin/setup-2fa` before any admin data is served. 2FA is stored by the
+  existing Better Auth two-factor plugin; no additional environment variables
+  are required. Admin data comes only from the existing MongoDB connection;
+  rate limiting uses the app's shared limiter (Upstash Redis when configured,
+  MongoDB fallback). Admin views make no live Paystack, Brevo, QStash,
+  Cloudinary or Upstash data calls.
+
+## 7. First-deploy checklist
 
 1. `GET https://api.example.com/health` returns 200.
 2. Register a new account on the Vercel site, verify the email, finish onboarding.
@@ -159,7 +186,7 @@ Skip `/cron-email` only if you accept slower email delivery and no retention cle
 6. The bell and sidebar badges update (SSE works on Render).
 7. Trigger each cron endpoint once with the secret.
 
-## 7. Rollback
+## 8. Rollback
 
 Render keeps previous deploys ("Rollback" in the service menu); Vercel can promote an older
 deployment instantly. Database changes are additive (Better Auth collections), so rolling the

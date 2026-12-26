@@ -575,3 +575,24 @@ export const purchaseOrderFormSchema = z.strictObject({
   expectedDate: z.string(),
   note: z.string().trim().max(500),
 });
+
+export const adminTwoFactorCodeSchema = z.strictObject({
+  code: z
+    .string({ message: "Enter the 6-digit code" })
+    .trim()
+    .regex(/^\d{6}$/, { message: "Enter the 6-digit code" }),
+});
+
+export const adminBackupCodeSchema = z.strictObject({
+  code: z
+    .string({ message: "Enter a backup code" })
+    .trim()
+    .min(6, { message: "Enter a backup code" })
+    .max(40, { message: "Enter a backup code" }),
+});
+
+export const adminSetupPasswordSchema = z.strictObject({
+  password: z
+    .string({ message: "Password is required" })
+    .min(1, { message: "Password is required" }),
+});

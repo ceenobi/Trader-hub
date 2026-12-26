@@ -1,45 +1,169 @@
 import type { Request, Response } from "express";
+import type { z } from "zod";
+import { Types } from "mongoose";
 import tryCatchFn from "../libs/tryCatchFn.js";
 import {
   sendErrorResponse,
   sendSuccessResponse,
 } from "../libs/response-handlers.js";
 import {
+  attachTenantSummaries,
+  listPlatformAudit,
   listTenantAudit,
   recordRequestAudit,
 } from "../services/audit.service.js";
 import tenantModel from "../models/tenant.model.js";
-import type { adminListAuditQuerySchema } from "../libs/validations.js";
-import type { z } from "zod";
+import { getAdminOverview } from "../services/admin-overview.service.js";
+import {
+  getBusinessDetail,
+  listBusinesses,
+} from "../services/admin-businesses.service.js";
+import {
+  getOperationsHealth,
+  listAdminWebhookEvents,
+} from "../services/admin-operations.service.js";
+import type {
+  adminListAuditQuerySchema,
+  adminListBusinessesQuerySchema,
+  adminListWebhookEventsQuerySchema,
+  adminTenantIdParamSchema,
+} from "../libs/validations.js";
 
-/**
- * Support read of one trader's audit trail. Deliberately logs itself: the
- * point of the trail is that nobody - including Ownashop staff - reads a
- * trader's history without leaving a row. Direct database access cannot be
- * logged by application code; the runbook covers that as an operational rule.
- */
-export const adminListAuditController = tryCatchFn(
+type AdminListAuditQuery = z.infer<typeof adminListAuditQuerySchema>;
+
+export const adminOverviewController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const overview = await getAdminOverview();
+
+    await recordRequestAudit(req, {
+      tenantId: null,
+      action: "admin_overview_viewed",
+      targetType: "platform",
+      summary: "Viewed the platform overview",
+      metadata: { alerts: overview.alerts.length },
+    });
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Overview retrieved.",
+      body: overview,
+    });
+  },
+);
+
+export const adminListBusinessesController = tryCatchFn(
   async (req: Request, res: Response) => {
     const query = req.query as unknown as z.infer<
-      typeof adminListAuditQuerySchema
+      typeof adminListBusinessesQuerySchema
     >;
+    const result = await listBusinesses(query);
 
-    const tenant = await tenantModel
-      .findById(query.tenantId)
-      .select("name")
-      .lean();
-    if (!tenant) {
+    await recordRequestAudit(req, {
+      tenantId: null,
+      action: "admin_businesses_listed",
+      targetType: "platform",
+      summary: "Viewed the business directory",
+      metadata: {
+        page: result.page,
+        limit: result.limit,
+        rows: result.items.length,
+        total: result.total,
+        hasSearch: Boolean(query.search),
+        ...(query.status && { status: query.status }),
+        ...(query.subscriptionStatus && {
+          subscriptionStatus: query.subscriptionStatus,
+        }),
+      },
+    });
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Businesses retrieved.",
+      body: result,
+    });
+  },
+);
+
+export const adminBusinessDetailController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const detail = await getBusinessDetail(tenantId);
+    if (!detail) {
       return sendErrorResponse(res, 404, "Business not found.");
     }
 
-    const result = await listTenantAudit(query.tenantId, query);
+    await recordRequestAudit(req, {
+      tenantId,
+      action: "admin_business_viewed",
+      targetType: "tenant",
+      targetId: tenantId,
+      summary: `Viewed ${detail.business.name}`,
+      metadata: {
+        team: detail.team.length,
+        recentPayments: detail.recentPayments.length,
+      },
+    });
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Business retrieved.",
+      body: detail,
+    });
+  },
+);
+
+/**
+ * Support read of one trader's audit trail, or the platform-wide trail when
+ * no business is selected. Deliberately logs itself: the point of the trail
+ * is that nobody - including Ownashop staff - reads history without leaving
+ * a row.
+ */
+export const adminListAuditController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const query = req.query as unknown as AdminListAuditQuery;
+
+    if (query.tenantId) {
+      const tenantId = query.tenantId;
+      const tenant = await tenantModel
+        .findById(new Types.ObjectId(tenantId))
+        .select("name")
+        .lean();
+      if (!tenant) {
+        return sendErrorResponse(res, 404, "Business not found.");
+      }
+
+      const result = await listTenantAudit(tenantId, query);
+      const tenantSummary = { id: tenant._id.toString(), name: tenant.name };
+      const items = result.items.map((item) => ({
+        ...item,
+        tenant: tenantSummary,
+      }));
+
+      await recordRequestAudit(req, {
+        tenantId,
+        action: "admin_tenant_audit_viewed",
+        targetType: "tenant",
+        targetId: tenantId,
+        summary: `Viewed the activity trail of ${tenant.name}`,
+        metadata: { rows: items.length, total: result.total },
+      });
+
+      return sendSuccessResponse(res, 200, {
+        success: true,
+        message: "Activity retrieved.",
+        body: { ...result, items },
+      });
+    }
+
+    const result = await listPlatformAudit(query);
 
     await recordRequestAudit(req, {
-      tenantId: query.tenantId,
-      action: "admin_tenant_audit_viewed",
-      targetType: "tenant",
-      targetId: query.tenantId,
-      summary: `Viewed the activity trail of ${tenant.name}`,
+      tenantId: null,
+      action: "admin_platform_audit_viewed",
+      targetType: "platform",
+      summary: "Viewed the platform audit trail",
       metadata: { rows: result.items.length, total: result.total },
     });
 
@@ -50,3 +174,58 @@ export const adminListAuditController = tryCatchFn(
     });
   },
 );
+
+export const adminOperationsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const operations = await getOperationsHealth();
+
+    await recordRequestAudit(req, {
+      tenantId: null,
+      action: "admin_operations_viewed",
+      targetType: "platform",
+      summary: "Viewed operations health",
+      metadata: { jobs: operations.crons.length },
+    });
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Operations health retrieved.",
+      body: operations,
+    });
+  },
+);
+
+export const adminListWebhookEventsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const query = req.query as unknown as z.infer<
+      typeof adminListWebhookEventsQuerySchema
+    >;
+    const result = await listAdminWebhookEvents(query);
+
+    await recordRequestAudit(req, {
+      tenantId: query.tenantId ?? null,
+      action: "admin_webhook_events_viewed",
+      ...(query.tenantId
+        ? { targetType: "tenant", targetId: query.tenantId }
+        : { targetType: "platform" }),
+      summary: "Viewed webhook delivery events",
+      metadata: {
+        rows: result.items.length,
+        total: result.total,
+        ...(query.outcome && { outcome: query.outcome }),
+        ...(query.eventType && { eventType: query.eventType }),
+        hasReference: Boolean(query.reference),
+        hasRange: Boolean(query.from || query.to),
+      },
+    });
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Webhook events retrieved.",
+      body: result,
+    });
+  },
+);
+
+// Kept for callers that still import the shape helper directly.
+export { attachTenantSummaries };

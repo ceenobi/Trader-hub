@@ -16,6 +16,8 @@ import paymentModel, { type IPayment } from "../models/payment.model.js";
 import tenantModel from "../models/tenant.model.js";
 import type { PaymentDispute } from "../types/invoice.js";
 import type { ProviderPaymentEvent } from "../types/subscription.js";
+import type { WebhookProcessorResult } from "../types/webhook.js";
+import { normalizedEventName } from "../libs/webhook-outcome.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
 import { reversePaymentAcrossInvoices } from "./payment-reversal.service.js";
@@ -154,8 +156,17 @@ const announceResolved = async (
  */
 export const processChargebackEvent = async (
   event: ProviderPaymentEvent,
-): Promise<void> => {
-  if (event.type !== "dispute.updated") return;
+): Promise<WebhookProcessorResult> => {
+  const base = {
+    processor: "chargeback" as const,
+    eventType: normalizedEventName(event.type),
+    ...("reference" in event && event.reference
+      ? { reference: event.reference }
+      : {}),
+  };
+  if (event.type !== "dispute.updated") {
+    return { ...base, outcome: "ignored" };
+  }
 
   const payment = await paymentModel.findOne({
     reference: event.reference,
@@ -163,7 +174,8 @@ export const processChargebackEvent = async (
   });
   // Not a trader invoice (an Ownashop subscription, or a reference we never
   // issued). Our own chargebacks are handled by the subscription flow.
-  if (!payment) return;
+  if (!payment) return { ...base, outcome: "ignored" };
+  const tenantId = payment.tenantId.toString();
 
   const outcome = disputeOutcome({
     status: event.status,
@@ -173,10 +185,14 @@ export const processChargebackEvent = async (
 
   // A lost dispute is final. A replayed create/remind must never walk it back
   // and reopen the reversal.
-  if (payment.dispute?.outcome === "lost") return;
+  if (payment.dispute?.outcome === "lost") {
+    return { ...base, outcome: "duplicate", tenantId };
+  }
 
   // Same idea for a decided-but-won dispute receiving stale reminders.
-  if (outcome === "pending" && payment.dispute?.outcome === "won") return;
+  if (outcome === "pending" && payment.dispute?.outcome === "won") {
+    return { ...base, outcome: "duplicate", tenantId };
+  }
 
   const now = new Date();
   const previous = payment.dispute;
@@ -221,7 +237,7 @@ export const processChargebackEvent = async (
       const loss = await applyLossToTenant(claimed, now, session);
       return { payment: claimed, loss };
     });
-    if (!applied) return;
+    if (!applied) return { ...base, outcome: "duplicate", tenantId };
 
     // Invoice totals feed the product and report views.
     await bumpListGeneration("products");
@@ -263,7 +279,7 @@ export const processChargebackEvent = async (
       "lost",
       applied.loss.suspend,
     );
-    return;
+    return { ...base, outcome: "applied", tenantId };
   }
 
   // A stale pending/won update must never walk a lost dispute back.
@@ -271,11 +287,13 @@ export const processChargebackEvent = async (
     { _id: payment._id, "dispute.outcome": { $ne: "lost" } },
     { $set: { dispute } },
   );
-  if (updated.matchedCount === 0) return;
+  if (updated.matchedCount === 0) {
+    return { ...base, outcome: "duplicate", tenantId };
+  }
 
   if (outcome === "won") {
     await announceResolved(payment, dispute, "won", false);
-    return;
+    return { ...base, outcome: "applied", tenantId };
   }
 
   // Opened, and the first reminder only. Paystack reminds every four hours;
@@ -285,6 +303,7 @@ export const processChargebackEvent = async (
   } else if (event.stage === "reminded" && !previous?.remindedAt) {
     await announceOpened(payment, dispute, event.dueAt);
   }
+  return { ...base, outcome: "applied", tenantId };
 };
 
 /**

@@ -196,6 +196,94 @@ export const createTestActor = async ({
   };
 };
 
+export type TestStaffActor = TestActor & {
+  role: "admin" | "super_admin";
+};
+
+/**
+ * Creates a platform staff account with no membership or tenant rows, matching
+ * what `npm run admin:grant` produces. The session cookie is minted before
+ * `twoFactorEnabled` is raised so tests can exercise both the gate (2FA off)
+ * and an enrolled staff member (2FA on) without a live TOTP challenge.
+ */
+export const createTestStaffActor = async ({
+  role = "admin",
+  twoFactorEnabled = true,
+  name = "Test Staff",
+  email,
+}: {
+  role?: "admin" | "super_admin";
+  twoFactorEnabled?: boolean;
+  name?: string;
+  email?: string;
+} = {}): Promise<TestStaffActor> => {
+  await initAuthCollections();
+  const [{ auth }, { default: authUserModel }] = await Promise.all([
+    import("../config/auth.js"),
+    import("../models/auth-user.model.js"),
+  ]);
+
+  const password = "StrongPass123!";
+  const resolvedEmail =
+    email ?? `staff-${randomBytes(6).toString("hex")}@ownashop.example`;
+  const signUp = await auth.api.signUpEmail({
+    body: {
+      name,
+      email: resolvedEmail,
+      password,
+      phone: uniquePhone(),
+    },
+  });
+  const userId = signUp.user.id;
+  const userObjectId = new Types.ObjectId(userId);
+
+  await authUserModel.updateOne(
+    { _id: userObjectId },
+    {
+      $set: {
+        role,
+        emailVerified: true,
+        isOnboarded: false,
+        twoFactorEnabled: false,
+      },
+    },
+  );
+
+  const signIn = await auth.api.signInEmail({
+    body: { email: resolvedEmail, password },
+    asResponse: true,
+    headers: new Headers({
+      "cf-connecting-ip": "198.51.100.21",
+      "user-agent": "http-test-harness",
+    }),
+  });
+  if (!signIn.ok) {
+    throw new Error(`test staff sign-in failed with ${signIn.status}`);
+  }
+  const cookie = signIn.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .join("; ");
+
+  if (twoFactorEnabled) {
+    await authUserModel.updateOne(
+      { _id: userObjectId },
+      { $set: { twoFactorEnabled: true } },
+    );
+  }
+
+  return {
+    userId,
+    tenantId: "",
+    email: resolvedEmail,
+    password,
+    cookie,
+    role,
+    request: (path, options = {}) =>
+      request(baseUrlHolder.baseUrl, path, { ...options, cookie }),
+  };
+};
+
 /**
  * Moves an existing signed-in actor into another tenant with a team role.
  * Updates both the membership row and the Better Auth session's active

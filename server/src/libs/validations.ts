@@ -24,7 +24,8 @@ import {
   MAX_LOW_STOCK_THRESHOLD,
   STORE_TYPES,
 } from "../types/store.js";
-import { BILLING_PLAN_IDS } from "../types/subscription.js";
+import { BILLING_PLAN_IDS, SUBSCRIPTION_STATUSES } from "../types/subscription.js";
+import { WEBHOOK_OUTCOMES } from "../types/webhook.js";
 import { INVITABLE_TENANT_ROLES } from "../types/tenant.js";
 import {
   CUSTOMER_PRICE_PROFILES,
@@ -1010,6 +1011,7 @@ const loginIdentifierSchema = z
 const loginCredentialsSchema = z.object({
   identifier: loginIdentifierSchema,
   password: z.string().min(1, { message: "Password is required" }),
+  portal: z.literal("admin").optional(),
 });
 
 export const loginSchema = z.preprocess(
@@ -1325,12 +1327,55 @@ export const listAuditQuerySchema = z
     message: "The start of the range must come before the end.",
   });
 
-/** The same filters, plus the business being inspected. */
+/** Admin reads without filters still reject unknown query keys. */
+export const adminEmptyQuerySchema = z.strictObject({});
+
+export const adminTenantIdParamSchema = z.strictObject({
+  tenantId: z
+    .string({ message: "Choose a business" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid business" }),
+});
+
+export const adminListBusinessesQuerySchema = z.strictObject({
+  search: z
+    .string()
+    .trim()
+    .min(1, { message: "Enter at least one character to search." })
+    .max(100, { message: "Search is limited to 100 characters." })
+    .optional(),
+  status: z
+    .enum(["active", "suspended", "payments_paused"])
+    .optional(),
+  subscriptionStatus: z.enum(SUBSCRIPTION_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const adminListWebhookEventsQuerySchema = z
+  .strictObject({
+    outcome: z.enum(WEBHOOK_OUTCOMES).optional(),
+    eventType: z.string().trim().min(1).max(80).optional(),
+    tenantId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid business" })
+      .optional(),
+    reference: z.string().trim().min(1).max(100).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine((query) => !(query.from && query.to && query.from > query.to), {
+    message: "The start of the range must come before the end.",
+  });
+
+/** The same filters, plus an optional business (present = per-business). */
 export const adminListAuditQuerySchema = z
   .strictObject({
     tenantId: z
       .string({ message: "Choose a business" })
-      .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid business" }),
+      .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid business" })
+      .optional(),
     group: z.enum(AUDIT_GROUP_IDS).optional(),
     action: z.enum(AUDIT_ACTIONS).optional(),
     actorId: z

@@ -1504,3 +1504,273 @@ export type AuditLogResponse = ApiSuccessResponse<{
   page: number;
   limit: number;
 }>;
+
+/** Phase 1 admin portal contract (mirrors server admin services). */
+export type AdminSubscriptionStatus = Exclude<SubscriptionStatus, "none">;
+
+export type BusinessStanding = "active" | "suspended" | "payments_paused";
+
+export type AdminAlertCode =
+  | "webhook_errors"
+  | "webhook_mismatches"
+  | "webhook_silence"
+  | "subscription_past_due"
+  | "subscription_drift"
+  | "stale_pending_payments"
+  | "email_dead_failures"
+  | "email_backlog"
+  | "cron_stale"
+  | "businesses_suspended";
+
+export type AdminAlert = {
+  code: AdminAlertCode;
+  severity: "high" | "medium" | "low";
+  title: string;
+  message: string;
+  count: number;
+};
+
+export type AdminAuditItem = AuditLogItem & {
+  tenant: { id: string; name: string } | null;
+};
+
+export type WebhookOutcome =
+  | "applied"
+  | "duplicate"
+  | "ignored"
+  | "mismatch"
+  | "error";
+
+export type AdminWebhookEventItem = {
+  id: string;
+  provider: "paystack";
+  eventType: string;
+  reference: string | null;
+  tenant: { id: string; name: string } | null;
+  outcome: WebhookOutcome;
+  createdAt: string;
+};
+
+export type AdminOverviewBody = {
+  generatedAt: string;
+  businesses: {
+    total: number;
+    active: number;
+    suspended: number;
+    paymentsPaused: number;
+  };
+  subscriptions: {
+    total: number;
+    byStatus: Record<AdminSubscriptionStatus, number>;
+    pastDue: number;
+    drift: number;
+  };
+  webhooks: {
+    windowHours: 24;
+    total: number;
+    byOutcome: Record<WebhookOutcome, number>;
+    lastReceivedAt: string | null;
+  };
+  email: {
+    queued: number;
+    sending: number;
+    retryingFailed: number;
+    deadFailed: number;
+    oldestQueuedAt: string | null;
+  };
+  crons: {
+    staleJobs: number;
+    errorJobs: number;
+  };
+  stalePendingPayments: number;
+  alerts: AdminAlert[];
+  recentAdminActivity: AdminAuditItem[];
+};
+
+export type AdminOverviewResponse = ApiSuccessResponse<AdminOverviewBody>;
+
+export type AdminBusinessListItem = {
+  id: string;
+  name: string;
+  createdAt: string;
+  status: BusinessStanding;
+  suspendedAt: string | null;
+  suspendedReason: string | null;
+  paymentsSuspendedAt: string | null;
+  paymentsSuspendedReason: string | null;
+  owner: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+  } | null;
+  subscription: {
+    status: AdminSubscriptionStatus | null;
+    planId: BillingPlanId | null;
+    currentPeriodEnd: string | null;
+    trialEndsAt: string | null;
+    willRenew: boolean | null;
+  };
+  counts: { stores: number; members: number };
+};
+
+export type AdminBusinessesBody = {
+  items: AdminBusinessListItem[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type AdminBusinessesResponse = ApiSuccessResponse<AdminBusinessesBody>;
+
+export type AdminBusinessDetailBody = {
+  business: {
+    id: string;
+    name: string;
+    createdAt: string;
+    updatedAt: string;
+    isActive: boolean;
+    status: BusinessStanding;
+    suspendedAt: string | null;
+    suspendedReason: string | null;
+    suspendedBy: { id: string; name: string } | null;
+    paymentsSuspendedAt: string | null;
+    paymentsSuspendedReason: string | null;
+    lostChargebackCount: number;
+    aiEnabled: boolean;
+  };
+  owner: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    emailVerified: boolean;
+    isSuspended: boolean;
+    twoFactorEnabled: boolean;
+    lastLoginAt: string | null;
+    createdAt: string;
+  } | null;
+  team: Array<{
+    id: string;
+    userId: string;
+    name: string;
+    email: string;
+    role: string;
+    status: string;
+    joinedAt: string;
+  }>;
+  subscription: {
+    status: AdminSubscriptionStatus;
+    planId: BillingPlanId;
+    provider: string;
+    currentPeriodEnd: string | null;
+    trialStartedAt: string | null;
+    trialEndsAt: string | null;
+    willRenew: boolean;
+    cancelledAt: string | null;
+    providerSubscriptionCodePresent: boolean;
+    providerCustomerCodePresent: boolean;
+  } | null;
+  counts: {
+    stores: { total: number; active: number };
+    products: number;
+    customers: number;
+    invoices: number;
+    pendingPayments: number;
+  };
+  recentPayments: Array<{
+    id: string;
+    reference: string;
+    planId: BillingPlanId;
+    amount: number;
+    currency: "NGN";
+    status: "pending" | "succeeded" | "failed";
+    paidAt: string | null;
+    periodEnd: string | null;
+    createdAt: string;
+  }>;
+  recentActivity: AdminAuditItem[];
+};
+
+export type AdminBusinessDetailResponse =
+  ApiSuccessResponse<AdminBusinessDetailBody>;
+
+export type AdminAuditBody = {
+  items: AdminAuditItem[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type AdminAuditResponse = ApiSuccessResponse<AdminAuditBody>;
+
+export type AdminCronJob = "email" | "subscriptions" | "uploads" | "low-stock" | "notifications";
+
+export type AdminCronHealthItem = {
+  job: AdminCronJob;
+  label: string;
+  lastRunAt: string | null;
+  status: "ok" | "error" | null;
+  durationMs: number | null;
+  summary: Record<string, number> | null;
+  error: string | null;
+  stale: boolean;
+  staleAfterMinutes: number;
+};
+
+export type AdminEmailFailureItem = {
+  id: string;
+  status: "failed";
+  retryCount: number;
+  maxRetries: number;
+  lastError: string | null;
+  failedAt: string | null;
+  queuedAt: string;
+  createdAt: string;
+};
+
+export type AdminOperationsBody = {
+  generatedAt: string;
+  integrations: {
+    paystack: boolean;
+    paystackPlans: boolean;
+    brevo: boolean;
+    qstash: boolean;
+    upstashRedis: boolean;
+    upstashVector: boolean;
+    cloudinary: boolean;
+    googleOAuth: boolean;
+    posthog: boolean;
+    sentry: boolean;
+  };
+  crons: AdminCronHealthItem[];
+  email: {
+    counts: {
+      queued: number;
+      sending: number;
+      retryingFailed: number;
+      deadFailed: number;
+    };
+    oldestQueuedAt: string | null;
+    recentFailures: AdminEmailFailureItem[];
+  };
+  webhooks: {
+    windowHours: 24;
+    total: number;
+    byOutcome: Record<WebhookOutcome, number>;
+    lastReceivedAt: string | null;
+    recentEvents: AdminWebhookEventItem[];
+  };
+};
+
+export type AdminOperationsResponse = ApiSuccessResponse<AdminOperationsBody>;
+
+export type AdminWebhookEventsBody = {
+  items: AdminWebhookEventItem[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type AdminWebhookEventsResponse =
+  ApiSuccessResponse<AdminWebhookEventsBody>;

@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import tryCatchFn from "../libs/tryCatchFn.js";
+import { runCronWithHeartbeat } from "../libs/cron-heartbeat.js";
 import {
   sendErrorResponse,
   sendSuccessResponse,
@@ -238,7 +239,9 @@ export const dismissAllNotificationsController = tryCatchFn(
 export const runNotificationCronController = tryCatchFn(
   async (_req: Request, res: Response) => {
     // Secret is verified by verifyCronSecret on the route.
-    const result = await runNotificationCron();
+    const result = await runCronWithHeartbeat("notifications", () =>
+      runNotificationCron(),
+    );
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Notification cron job completed",

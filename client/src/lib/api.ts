@@ -15,10 +15,12 @@ export const axiosClient = axios.create({
 /** An API failure that keeps the HTTP status alongside the server message. */
 export class ApiError extends Error {
   status: number
-  constructor(message: string, status: number, cause?: unknown) {
+  details?: unknown
+  constructor(message: string, status: number, cause?: unknown, details?: unknown) {
     super(message, { cause })
     this.name = 'ApiError'
     this.status = status
+    this.details = details
   }
 }
 
@@ -45,13 +47,16 @@ async function request<TBody = undefined>(
     return response.data
   } catch (error) {
     if (axios.isAxiosError(error) && error.response) {
-      const { message } = error.response.data ?? {}
-      const text = message || 'Request failed'
+      const data = (error.response.data ?? {}) as {
+        message?: string
+        details?: unknown
+      }
+      const text = data.message || 'Request failed'
       const status = error.response.status
       if (isSubscriptionInactive(status, text)) {
         window.dispatchEvent(new Event(SUBSCRIPTION_INACTIVE_EVENT))
       }
-      throw new ApiError(text, status, error)
+      throw new ApiError(text, status, error, data.details)
     }
     throw new ApiError('Network error', 0, error)
   }

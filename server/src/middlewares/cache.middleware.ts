@@ -1,6 +1,12 @@
 import type { NextFunction, Request, Response } from 'express'
 import { generateCacheKey, generateVersionedKey, getCache, setCache } from '../libs/cache.js'
 
+/** Sets `Cache-Control: no-store` before any middleware that can respond. */
+export const noStore = (_req: Request, res: Response, next: NextFunction): void => {
+  res.set('Cache-Control', 'no-store')
+  next()
+}
+
 /**
  * Cache middleware — caches GET responses for the given duration.
  *

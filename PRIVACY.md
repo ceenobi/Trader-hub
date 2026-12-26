@@ -58,6 +58,12 @@ Passwords are hashed with bcrypt. Sessions are HTTP-only cookies, regenerated on
 sign-in, and revoked when a password is reset or an account is deleted. Access
 to business data is always scoped to the signed-in user's business.
 
+Platform staff accounts (`admin` and `super_admin`) are separate from business
+accounts and are not tenant data: they have no business membership, cannot be
+exported or deleted through the business account endpoints, and can only be
+created or promoted operationally. Staff access to admin views is read-only and
+recorded in the audit trail.
+
 ## Who processes it for us
 
 We use a small number of service providers. Each one is bound to process data

@@ -535,6 +535,11 @@ test("service coverage: sales velocity, product/location performance, reports an
       const staff = await fixtures.makeUser();
       const tenant = await fixtures.makeTenant({ owner: owner._id });
 
+      const { default: notificationModel } = await import("../models/notification.model.js");
+      // Build the unique dedupeKey index before seeding a duplicate, so the
+      // result does not depend on background index-build timing.
+      await notificationModel.init();
+
       await notificationFeed.createNotification({
         tenantId: tenant._id,
         type: "payment_received",
@@ -566,8 +571,6 @@ test("service coverage: sales velocity, product/location performance, reports an
         title: "Transfer on the way",
       });
 
-      const { default: notificationModel } = await import("../models/notification.model.js");
-      await notificationModel.init();
       assert.equal(await notificationModel.countDocuments({ tenantId: tenant._id }), 4);
 
       const ownerInbox = await notificationFeed.listNotificationInboxService({

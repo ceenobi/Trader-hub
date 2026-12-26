@@ -5,7 +5,7 @@ import authUserModel from "../models/auth-user.model.js";
 import memberModel from "../models/member.model.js";
 import storeModel from "../models/store.model.js";
 import tenantModel from "../models/tenant.model.js";
-import { UserRole } from "../types/auth.js";
+import { isStaffRole, UserRole } from "../types/auth.js";
 import logger from "../config/logger.js";
 import { AuthFormDataType, LoginFormDataType } from "../types/auth.js";
 import type {
@@ -16,6 +16,12 @@ import { EmailService } from "./email.service.js";
 import { destroyUserSessions } from "../libs/session.js";
 import { idVariants } from "../libs/object-id.js";
 import { businessSlug } from "../libs/slug.js";
+import { getSignInBlock } from "./account-access.service.js";
+import {
+  ADMIN_ACCESS_DENIED_MESSAGE,
+  BLOCKED_SIGN_IN_MESSAGE,
+} from "../libs/auth-messages.js";
+import { DUMMY_PASSWORD_HASH, verifyPassword } from "../libs/password.js";
 
 type sessionUser = {
   _id: string;
@@ -253,6 +259,28 @@ export const registerUserService = async (
   return { success: true, message: GENERIC_REGISTER_MESSAGE };
 };
 
+/**
+ * Checks a password against Better Auth's credential row without creating a
+ * session. Used only to decide whether an ineligible admin-portal attempt is
+ * told why it was refused; either way no session is minted.
+ */
+const verifyCredentialPassword = async (
+  userId: string,
+  password: string,
+): Promise<boolean> => {
+  const account = await authDb.collection("account").findOne({
+    userId: { $in: idVariants(userId) },
+    providerId: "credential",
+  });
+  const hash =
+    typeof account?.password === "string" ? account.password : null;
+  if (!hash) {
+    await verifyPassword(password, DUMMY_PASSWORD_HASH);
+    return false;
+  }
+  return verifyPassword(password, hash);
+};
+
 export const loginUserService = async (
   formData: LoginFormDataType,
   headers: Headers,
@@ -261,6 +289,41 @@ export const loginUserService = async (
   const user = identifier.includes("@")
     ? await authUserModel.findOne({ email: identifier.toLowerCase() }).lean()
     : await authUserModel.findOne({ phone: identifier }).lean();
+
+  // The admin portal marks its login requests. Reject every non-staff account
+  // (and staff accounts that still carry a member row) before Better Auth can
+  // create a session or even return a pending 2FA challenge. A wrong password
+  // stays a generic 401; only the account's own correct password earns the
+  // explicit "not an admin" refusal, so account existence is not revealed.
+  if (formData.portal === "admin") {
+    const eligibleStaff =
+      Boolean(user) &&
+      isStaffRole(user?.role) &&
+      !(await memberModel.exists({ userId: user?._id }));
+    if (!eligibleStaff) {
+      if (!user) {
+        // Spend comparable bcrypt work for an unknown identifier.
+        await verifyPassword(formData.password, DUMMY_PASSWORD_HASH);
+        return { success: false, status: 401, message: GENERIC_LOGIN_ERROR };
+      }
+      const passwordMatches = await verifyCredentialPassword(
+        user._id.toString(),
+        formData.password,
+      );
+      if (!passwordMatches) {
+        return { success: false, status: 401, message: GENERIC_LOGIN_ERROR };
+      }
+      logger.warn(
+        { userId: user._id },
+        "Denied non-staff admin portal login",
+      );
+      return {
+        success: false,
+        status: 403,
+        message: ADMIN_ACCESS_DENIED_MESSAGE,
+      };
+    }
+  }
 
   // Unknown accounts still pay for one hash so timing doesn't reveal them.
   const email = user?.email ?? "missing-account@example.invalid";
@@ -271,6 +334,14 @@ export const loginUserService = async (
   });
 
   if (!user || !authResponse.ok) {
+    if (
+      user &&
+      authResponse.status === 403 &&
+      (await getSignInBlock(user._id.toString())).blocked
+    ) {
+      await destroyUserSessions(user._id.toString());
+      return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
+    }
     return { success: false, status: 401, message: GENERIC_LOGIN_ERROR };
   }
 
@@ -282,6 +353,12 @@ export const loginUserService = async (
     twoFactorMethods?: string[];
   };
   if (signInBody.twoFactorRedirect) {
+    // Preflight the block before handing back a pending-2FA challenge: a
+    // suspended user must never receive the challenge cookie.
+    if ((await getSignInBlock(user._id.toString())).blocked) {
+      await destroyUserSessions(user._id.toString());
+      return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
+    }
     // Password was right but a second factor is needed; the pending cookie
     // was forwarded, and no app session exists yet.
     return {
@@ -293,14 +370,10 @@ export const loginUserService = async (
     };
   }
 
-  if (user.isSuspended) {
-    // Only someone with the correct password learns the account is suspended.
+  if ((await getSignInBlock(user._id.toString())).blocked) {
+    // Only someone with the correct password learns the account is blocked.
     await destroyUserSessions(user._id.toString());
-    return {
-      success: false,
-      status: 403,
-      message: "This account cannot sign in. Please contact support.",
-    };
+    return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
   }
 
   await authUserModel.updateOne(
@@ -702,6 +775,34 @@ export const disableTwoFactorService = async ({
   }
 };
 
+type AuthFailureBody = { message?: string; code?: string };
+
+const isBlockedAuthResponse = async (
+  authResponse: globalThis.Response,
+): Promise<boolean> => {
+  if (authResponse.status !== 403) return false;
+  const body = (await authResponse
+    .clone()
+    .json()
+    .catch(() => ({}))) as AuthFailureBody;
+  return (
+    body.message === BLOCKED_SIGN_IN_MESSAGE ||
+    body.code === "BANNED_USER" ||
+    body.code === "FORBIDDEN"
+  );
+};
+
+const signedInUserIdFromResponse = async (
+  authResponse: globalThis.Response,
+): Promise<string | null> => {
+  const body = (await authResponse
+    .clone()
+    .json()
+    .catch(() => ({}))) as { user?: { id?: unknown } };
+  const id = body.user?.id;
+  return typeof id === "string" ? id : null;
+};
+
 /** Second step of a 2FA login, using the pending cookie from sign-in. */
 export const verifyLoginTwoFactorService = async ({
   headers,
@@ -723,7 +824,15 @@ export const verifyLoginTwoFactorService = async ({
         })
       : await auth.api.verifyTOTP({ headers, body: { code }, asResponse: true });
   if (!authResponse.ok) {
+    if (await isBlockedAuthResponse(authResponse)) {
+      return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
+    }
     return { success: false, status: 400, message: "That code is wrong or expired." };
+  }
+  const userId = await signedInUserIdFromResponse(authResponse);
+  if (userId && (await getSignInBlock(userId)).blocked) {
+    await destroyUserSessions(userId);
+    return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
   }
   return {
     success: true,
@@ -792,7 +901,15 @@ export const verifyLoginBackupService = async ({
     asResponse: true,
   });
   if (!authResponse.ok) {
+    if (await isBlockedAuthResponse(authResponse)) {
+      return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
+    }
     return { success: false, status: 400, message: "That backup code is wrong or used." };
+  }
+  const userId = await signedInUserIdFromResponse(authResponse);
+  if (userId && (await getSignInBlock(userId)).blocked) {
+    await destroyUserSessions(userId);
+    return { success: false, status: 403, message: BLOCKED_SIGN_IN_MESSAGE };
   }
   return { success: true, message: "Signed in.", authResponse };
 };

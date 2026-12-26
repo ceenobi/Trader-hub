@@ -6,6 +6,8 @@ import {
 } from "../types/subscription.js";
 
 export interface ISubscriptionPayment extends mongoose.Document {
+  createdAt: Date;
+  updatedAt: Date;
   tenant: mongoose.Types.ObjectId;
   user?: mongoose.Types.ObjectId;
   planId: BillingPlanId;

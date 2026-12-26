@@ -29,6 +29,8 @@ import storeModel from "../models/store.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
 import subscriptionModel from "../models/subscription.model.js";
 import tenantModel from "../models/tenant.model.js";
+import { WebhookEvent } from "../models/webhook-event.model.js";
+import { isStaffRole } from "../types/auth.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -118,6 +120,7 @@ export const deleteTenantData = async (
     // The trail is tenant data: deleting the business deletes what it did.
     // Platform rows (`admin_*`) carry no tenantId and survive.
     AuditLog.deleteMany({ tenantId }),
+    WebhookEvent.deleteMany({ tenantId }),
     deleteTenantCatalogueIndex(tenantKey),
     EmailQueue.deleteMany({
       $or: [
@@ -300,6 +303,15 @@ export const deleteAccountService = async (
   const user = await authUserModel.findById(userId).lean();
   if (!user) {
     return { success: false, status: 404, message: "User not found" };
+  }
+  // Staff accounts must never self-delete through the trader endpoint;
+  // super_admin erasure is a separate re-authenticated legal flow.
+  if (isStaffRole(user.role)) {
+    return {
+      success: false,
+      status: 403,
+      message: "This account cannot be deleted from here. Contact support.",
+    };
   }
 
   const account = await authDb.collection("account").findOne({
