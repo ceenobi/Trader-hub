@@ -44,10 +44,12 @@ import {
   verifyLoginTwoFactorController,
 } from "../controllers/auth.controller.js";
 import { strictLimiter } from "../middlewares/ratelimit.middleware.js";
+import { noStore } from "../middlewares/cache.middleware.js";
 import {
-  requireAdmin,
+  requireAdminCapability,
   requireVerifiedEmail,
   verifySession,
+  verifySessionAllowingBlocked,
 } from "../middlewares/auth.middleware.js";
 
 const router = Router();
@@ -169,11 +171,10 @@ router.post(
   verifyLoginTwoFactorController,
 );
 
-router.get("/users", strictLimiter, verifySession, requireAdmin, listUsersController);
-
-router.post("/logout", verifySession, logoutUserController);
-
-export default router;
+/**
+ * Legacy email-2FA enrollment helpers. Kept for existing clients; the admin
+ * portal uses the TOTP enrollment endpoints (`/2fa/enable`, `/2fa/confirm`).
+ */
 router.post(
   "/2fa/enable-email",
   strictLimiter,
@@ -191,3 +192,17 @@ router.post(
   validateFormData(backupCodeSchema),
   verifyLoginBackupController,
 );
+
+router.get(
+  "/users",
+  noStore,
+  strictLimiter,
+  verifySession,
+  requireAdminCapability,
+  listUsersController,
+);
+
+// Logout must work for blocked accounts so they can clear their own cookie.
+router.post("/logout", verifySessionAllowingBlocked, logoutUserController);
+
+export default router;

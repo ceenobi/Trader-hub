@@ -1,51 +1,45 @@
-import mongoose, { Document, Schema, Model } from "mongoose";
-
-export interface IWebhookEvent extends Document {
-  provider: string;
-  eventType: string;
-  reference?: string;
-  payloadSummary?: string; // normalized event only — no secrets/card data
-  outcome: "applied" | "ignored" | "mismatch" | "duplicate" | "error";
-  tenantId?: mongoose.Types.ObjectId;
-  error?: string;
-  receivedAt: Date;
-  processedAt?: Date;
-}
+import { Types } from "mongoose";
+import logger from "../config/logger.js";
+import {
+  WebhookEvent,
+  type WebhookOutcome,
+} from "../models/webhook-event.model.js";
+import { sanitizeEventName } from "../libs/webhook-outcome.js";
 
 /**
- * Minimal webhook event capture.
- * - Stores a normalized summary (no secrets, no card data).
- * - TTL of 90 days is set via Mongo collection TTL index.
- * - Outcome is one of: applied, ignored, mismatch, duplicate, error.
- * - Optional tenantId links the event to a business; platform-wide events have tenantId: null.
- * - A unique dedupe key (provider:reference) prevents exact duplicate rows.
+ * Shared webhook outcome model lives in `models/webhook-event.model.ts`.
+ * Kept re-exported here for callers that already import the service path.
  */
-const WebhookEventSchema = new Schema<IWebhookEvent>(
-  {
-    provider: { type: String, required: true },
-    eventType: { type: String, required: true },
-    reference: { type: String, sparse: true },
-    payloadSummary: { type: String }, // JSON-stringified normalized event, stripped of secrets
-    outcome: {
-      type: String,
-      enum: ["applied", "ignored", "mismatch", "duplicate", "error"],
-      required: true,
-    },
-    tenantId: { type: Schema.Types.ObjectId, default: null },
-    error: { type: String },
-    receivedAt: { type: Date, default: Date.now },
-    processedAt: { type: Date },
-  },
-  { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
-);
+export {
+  WebhookEvent,
+  WEBHOOK_OUTCOMES,
+  type IWebhookEvent,
+  type WebhookOutcome,
+} from "../models/webhook-event.model.js";
 
-// Dedupe index so the same event (provider + reference) cannot write twice.
-WebhookEventSchema.index({ provider: 1, reference: 1 }, { unique: true, sparse: true });
-
-// TTL: Mongo drops rows older than 90 days automatically.
-WebhookEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
-
-const WebhookEvent: Model<IWebhookEvent> =
-  mongoose.models.WebhookEvent || mongoose.model<IWebhookEvent>("WebhookEvent", WebhookEventSchema);
-
-export { WebhookEvent };
+/**
+ * Best-effort delivery capture. Never stores raw payloads or secrets, and a
+ * failed write logs a warning instead of changing the webhook response.
+ */
+export const recordWebhookDelivery = async (input: {
+  eventType: string;
+  outcome: WebhookOutcome;
+  reference?: string;
+  tenantId?: string;
+}): Promise<void> => {
+  try {
+    const tenantId =
+      input.tenantId && Types.ObjectId.isValid(input.tenantId)
+        ? new Types.ObjectId(input.tenantId)
+        : undefined;
+    await WebhookEvent.create({
+      provider: "paystack",
+      eventType: sanitizeEventName(input.eventType),
+      outcome: input.outcome,
+      ...(input.reference ? { reference: input.reference.slice(0, 100) } : {}),
+      ...(tenantId ? { tenantId } : {}),
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "Webhook delivery record failed");
+  }
+};

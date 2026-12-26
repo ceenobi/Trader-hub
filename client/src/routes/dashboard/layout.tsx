@@ -34,7 +34,7 @@ export default function DashboardLayout() {
   // Keeps a fresh catalogue on the device for offline invoicing.
   useWarmOfflineCatalogue();
   const sessionQuery = useQuery(getSessionQuery());
-  const session = sessionQuery.data;
+  const session = sessionQuery.data ?? undefined;
   const isMobile = useIsMobile({ MOBILE_BREAKPOINT: 576 });
   //const canManageTeam =
   //session?.tenantRole === "owner" || session?.tenantRole === "manager";

@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { createAccessControl } from "better-auth/plugins/access";
 import { emailOTP } from "better-auth/plugins/email-otp";
@@ -13,6 +14,7 @@ import { businessSlug } from "../libs/slug.js";
 import { auditAuthAfter, auditAuthBefore } from "./auth-audit.js";
 import { normalizeEmail } from "../libs/email-normalize.js";
 import { oneTimeCodeTemplate } from "../libs/email-templates.js";
+import { BLOCKED_SIGN_IN_MESSAGE } from "../libs/auth-messages.js";
 
 // Better Auth talks to the database through the native driver, while the rest
 // of the app keeps using Mongoose on the same connection string. The client is
@@ -239,19 +241,47 @@ export const auth = betterAuth({
         // One business per user for now: the session always starts scoped to
         // the user's single organization.
         before: async (session) => {
-          const userId =
-            typeof session.userId === "string"
-              ? new mongoose.mongo.ObjectId(session.userId)
-              : session.userId;
+          const userId = new mongoose.mongo.ObjectId(String(session.userId));
+          const user = await db
+            .collection("user")
+            .findOne({ _id: userId }, { projection: { isSuspended: 1 } });
+          if (user?.isSuspended === true) {
+            throw new APIError("FORBIDDEN", {
+              message: BLOCKED_SIGN_IN_MESSAGE,
+            });
+          }
+
           const member = await db
             .collection("member")
             .findOne(
-              { userId },
-              { projection: { organizationId: 1 } },
+              {
+                userId: { $in: [userId, String(session.userId)] },
+                status: { $ne: "removed" },
+              },
+              { projection: { organizationId: 1, status: 1 } },
             );
+          if (member) {
+            const organizationId = new mongoose.mongo.ObjectId(
+              String(member.organizationId),
+            );
+            const tenant = await db
+              .collection("tenants")
+              .findOne(
+                { _id: organizationId },
+                { projection: { suspendedAt: 1 } },
+              );
+            if (tenant?.suspendedAt) {
+              throw new APIError("FORBIDDEN", {
+                message: BLOCKED_SIGN_IN_MESSAGE,
+              });
+            }
+          }
+
           return {
             data: {
               ...session,
+              // Members stay scoped to their single organization; staff have
+              // no member row, so it stays unset.
               activeOrganizationId: member?.organizationId?.toString(),
             },
           };

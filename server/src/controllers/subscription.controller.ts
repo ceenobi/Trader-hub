@@ -5,9 +5,17 @@ import {
   sendSuccessResponse,
 } from "../libs/response-handlers.js";
 import { subscriptionCheckoutSchema } from "../libs/validations.js";
+import { runCronWithHeartbeat } from "../libs/cron-heartbeat.js";
 import { paystackProvider } from "../services/paystack.provider.js";
 import { processInvoicePaymentEvent } from "../services/invoice-payment.service.js";
 import { processChargebackEvent } from "../services/chargeback.service.js";
+import { recordWebhookDelivery } from "../services/webhook.service.js";
+import {
+  aggregateWebhookResults,
+  normalizedEventName,
+  sanitizeEventName,
+} from "../libs/webhook-outcome.js";
+import type { WebhookProcessorResult } from "../types/webhook.js";
 import {
   getSubscriptionPlans,
   expireStaleSubscriptions,
@@ -35,7 +43,9 @@ export const getSubscriptionPlansController = tryCatchFn(
 export const expireSubscriptionsController = tryCatchFn(
   async (_req: Request, res: Response) => {
     // Secret is verified by verifyCronSecret on the route.
-    const result = await expireStaleSubscriptions();
+    const result = await runCronWithHeartbeat("subscriptions", () =>
+      expireStaleSubscriptions(),
+    );
     return sendSuccessResponse(res, 200, {
       success: true,
       message: "Subscription expiry sweep completed",
@@ -166,15 +176,47 @@ export const paystackWebhookController = tryCatchFn(
     }
 
     const event = paystackProvider.normalizeWebhookEvent(req.body);
-    if (event) {
-      await processProviderPaymentEvent(event, paystackProvider);
+    if (!event) {
+      // Validly signed but unsupported: acknowledge and record one ignored row.
+      const rawName =
+        req.body && typeof req.body === "object" && "event" in req.body
+          ? (req.body as { event?: unknown }).event
+          : undefined;
+      await recordWebhookDelivery({
+        eventType: sanitizeEventName(rawName),
+        outcome: "ignored",
+      });
+      return sendSuccessResponse(res, 200, {
+        success: true,
+        message: "Webhook received.",
+        body: { received: true },
+      });
+    }
+
+    const results: WebhookProcessorResult[] = [];
+    const fallbackEventType = normalizedEventName(event.type);
+    try {
+      results.push(await processProviderPaymentEvent(event, paystackProvider));
       // Invoice payments share the same provider event; the handler ignores
       // references that are not invoice payments.
-      await processInvoicePaymentEvent(event);
+      results.push(await processInvoicePaymentEvent(event));
       // Chargebacks are separate: they reopen invoices and can pause a trader's
       // online payments. Also a no-op for references we did not issue.
-      await processChargebackEvent(event);
+      results.push(await processChargebackEvent(event));
+    } catch (error) {
+      // One error row, then preserve the existing 500 propagation.
+      const summary = aggregateWebhookResults(results, fallbackEventType);
+      await recordWebhookDelivery({
+        eventType: summary.eventType,
+        reference: summary.reference,
+        tenantId: summary.tenantId,
+        outcome: "error",
+      });
+      throw error;
     }
+
+    const summary = aggregateWebhookResults(results, fallbackEventType);
+    await recordWebhookDelivery(summary);
 
     return sendSuccessResponse(res, 200, {
       success: true,

@@ -42,7 +42,8 @@ mutate a business, payment, subscription, email, webhook or staff account.
 - **No live Paystack API calls from any admin screen.** Operations and alerts derive only from local
   MongoDB state. No `verifyTransaction`, subscription lookup, plan fetch or balance calls.
 - **No new auth provider or 2FA library.** Admin login and enrollment reuse existing
-  `/v1/auth/login` and `/v1/auth/2fa/*` endpoints and Better Auth's existing `twoFactor` setup.
+  `/v1/auth/login` (marked `portal: "admin"` so only eligible staff can start a session) and
+  `/v1/auth/2fa/*` endpoints and Better Auth's existing `twoFactor` setup.
 - **No tenant-scoped customer/invoice detail browsing in admin.** Business 360 shows counts and the
   owner/team/billing summaries; it does not list customer PII, invoice line items or payment notes.
 - **No self-service account deletion for staff accounts.** Owner self-service deletion stays as-is
@@ -114,8 +115,12 @@ or updated tests described in the Test plan.
   `details.code === "ADMIN_2FA_REQUIRED"`; this code is the only machine-readable gate signal.
 
 **A2. Separate admin login and 2FA enrollment gate**
-- [ ] `/admin/login` exists in its own shell, signs in through the existing `/v1/auth/login` and
-  2FA verification endpoints, and never uses the trader auth layout.
+- [ ] `/admin/login` exists in its own shell, signs in through the existing `/v1/auth/login`
+  with `portal: "admin"` and the existing 2FA verification endpoints, and never uses the trader
+  auth layout. Non-staff accounts (and staff-role accounts with a `member` row) are refused by
+  the server before any session or pending 2FA challenge is created: correct password returns
+  403 `ADMIN_ACCESS_DENIED_MESSAGE` with no `Set-Cookie` session, wrong password stays a generic
+  401, and no session row is written. (`admin-access.integration.test.ts`)
 - [ ] A signed-in admin without 2FA is redirected to `/admin/setup-2fa`; that screen enrolls through
   `POST /v1/auth/2fa/enable` and `POST /v1/auth/2fa/confirm` (existing endpoints), shows QR, secret and
   backup codes once, and on success refreshes the session and returns to the requested admin route.
@@ -251,9 +256,11 @@ or updated tests described in the Test plan.
   2FA enrollment, shell layout and lazy pages; every route has `handle.seo` with `noindex: true`.
   Unknown `/admin/*` paths show an admin not-found page inside the admin shell.
 - [ ] Client guards: unauthenticated → `/admin/login?redirectTo=...`; non-admin signed-in user →
-  trader app or access-denied without admin chrome; admin without 2FA → `/admin/setup-2fa`; admin
-  with 2FA → allowed. Trader guards redirect admin accounts to `/admin` (or `/admin/setup-2fa`) and
-  never into onboarding/dashboard.
+  trader app or access-denied without admin chrome; a tenant member with a staff-role user row is
+  treated as a trader and stays in `/dashboard`, never redirected to admin routes; admin without
+  2FA → `/admin/setup-2fa`; admin with 2FA → allowed. Trader guards redirect real staff accounts
+  (role + no `member` row / empty `tenantId`) to `/admin` (or `/admin/setup-2fa`) and never into
+  onboarding/dashboard.
 - [ ] Screens: Overview, Businesses (URL state for search/status/subscription/page/limit), Business
   detail (with recent activity + link to full history), Audit (URL state + optional `tenantId`),
   Operations (integrations, crons, email, webhooks with URL state for webhook filters/page).
@@ -602,13 +609,19 @@ and is called out under Risks.
      refresh the session, and navigate to `redirectTo` (validated internal path) or `/admin`.
   3. Offer "Sign out" and "Retry" states; show inline/server errors via `sonner`.
   4. If the session already reports `twoFactorEnabled: true`, redirect to `/admin`.
-- **Login screen:** `/admin/login` uses the existing `/v1/auth/login` and second-factor endpoints
-  (`/auth/2fa/verify-login`, `/auth/2fa/verify-backup`, plus `/auth/2fa/send-otp` when the account
-  uses email codes). After a successful sign-in, if the account is not `admin`/`super_admin`,
-  immediately sign it out (`POST /v1/auth/logout`), clear the session query cache, and show
-  "This account does not have admin access."; never expose admin pages or data. If the account is
-  staff and `twoFactorEnabled` is false, go to `/admin/setup-2fa`; otherwise go to the validated
-  `redirectTo` or `/admin`.
+- **Login screen:** `/admin/login` uses the existing `/v1/auth/login` with `portal: "admin"` and
+  second-factor endpoints (`/auth/2fa/verify-login`, `/auth/2fa/verify-backup`, plus
+  `/auth/2fa/send-otp` when the account uses email codes). The server marks the login as
+  staff-only: a non-staff account (or a staff role with a `member` row) gets 403
+  `ADMIN_ACCESS_DENIED_MESSAGE` without any session cookie/session row when its password is
+  correct, and a generic 401 when the password is wrong; no pending 2FA challenge is issued to
+  it. On a client-side race where a successful session still resolves non-staff, immediately
+  sign it out (`POST /v1/auth/logout`), clear the session query cache, and show
+  "This account does not have admin access."; never expose admin pages or data. Client guards
+  classify a session as staff only when it has a staff role **and** no tenant membership
+  (empty `tenantId`), matching the server's zero-`member`-row rule; a staff-role business member
+  is treated as a trader. If the account is eligible staff and `twoFactorEnabled` is false, go to
+  `/admin/setup-2fa`; otherwise go to the validated `redirectTo` or `/admin`.
 - **Bypass check:** even if a client navigates directly to `/admin/businesses` or calls
   `/v1/admin/*` with 2FA off, the server returns the 403 gate and the client redirects to
   `/admin/setup-2fa` when it sees that state.

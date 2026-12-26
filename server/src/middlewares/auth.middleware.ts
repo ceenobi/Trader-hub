@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { NextFunction, Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { UserRole } from "../types/auth.js";
@@ -14,6 +15,14 @@ import storeModel from "../models/store.model.js";
 import { getTenantSubscription } from "../services/subscription.service.js";
 import { canWriteWithSubscription } from "../libs/subscription-access.js";
 import { timingSafeStringEqual } from "../libs/utils.js";
+import {
+  ADMIN_2FA_REQUIRED_CODE,
+  ADMIN_2FA_REQUIRED_MESSAGE,
+  ADMIN_ACCESS_DENIED_MESSAGE,
+  GENERIC_ACCESS_DENIED_MESSAGE,
+} from "../libs/auth-messages.js";
+import { isStaffRole } from "../types/auth.js";
+import { getSignInBlock, isTenantSuspended } from "../services/account-access.service.js";
 
 declare global {
   namespace Express {
@@ -78,34 +87,124 @@ export const attachAuthSession = async (
   next();
 };
 
+type FreshUser = {
+  _id: Types.ObjectId;
+  role?: UserRole;
+  isSuspended?: boolean;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  isOnboarded?: boolean;
+  twoFactorEnabled?: boolean;
+};
+
+const respond = (
+  res: Response,
+  status: number,
+  message: string,
+  details?: unknown,
+) => {
+  sendErrorResponse(res, status, message, details);
+};
+
 export const verifySession = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  const authSession = req.auth ?? (await getRequestAuthSession(req));
-  if (!authSession) {
-    sendErrorResponse(res, 401, "Access denied. Please log in.");
-    return;
+  try {
+    const authSession = req.auth ?? (await getRequestAuthSession(req));
+    if (!authSession) {
+      return respond(res, 401, "Access denied. Please log in.");
+    }
+
+    const freshUser = (await authUserModel
+      .findById(authSession.user.id)
+      .select("role isSuspended name email emailVerified isOnboarded twoFactorEnabled")
+      .lean()) as FreshUser | null;
+    if (!freshUser) {
+      return respond(res, 401, "Access denied. Please log in.");
+    }
+
+    const freshRole = (freshUser.role as UserRole | undefined) ?? "user";
+    const userId = freshUser._id.toString();
+    req.auth = {
+      ...authSession,
+      user: {
+        ...authSession.user,
+        name: freshUser.name,
+        email: freshUser.email,
+        emailVerified: freshUser.emailVerified,
+        role: freshRole,
+        isOnboarded: freshUser.isOnboarded ?? false,
+        isSuspended: freshUser.isSuspended === true,
+      },
+    } as Request["auth"];
+    req.session = {
+      ...(req.session ?? {}),
+      userId,
+      role: freshRole,
+    };
+    req.user = {
+      _id: userId,
+      role: freshRole,
+      fullname: freshUser.name,
+      email: freshUser.email,
+      emailVerified: freshUser.emailVerified,
+      isOnboarded: freshUser.isOnboarded ?? false,
+    };
+
+    const block = await getSignInBlock(userId);
+    if (block.blocked) {
+      return respond(res, 403, GENERIC_ACCESS_DENIED_MESSAGE);
+    }
+
+    next();
+  } catch (error) {
+    next(error);
   }
+};
 
-  req.auth = authSession as Request["auth"];
-  req.session = {
-    ...(req.session ?? {}),
-    userId: authSession.user.id,
-    role: (authSession.user.role as UserRole | undefined) ?? "user",
-  };
-  req.user = {
-    _id: authSession.user.id,
-    role: req.session.role ?? "user",
-    fullname: authSession.user.name,
-    email: authSession.user.email,
-    emailVerified: authSession.user.emailVerified,
-    isOnboarded:
-      (authSession.user as { isOnboarded?: boolean }).isOnboarded ?? false,
-  };
-
-  next();
+/**
+ * Same authentication/refresh as `verifySession`, without the block check.
+ * Used only by logout so a blocked user can clear their own cookie.
+ */
+export const verifySessionAllowingBlocked = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const authSession = req.auth ?? (await getRequestAuthSession(req));
+    if (!authSession) {
+      return respond(res, 401, "Access denied. Please log in.");
+    }
+    const freshUser = (await authUserModel
+      .findById(authSession.user.id)
+      .select("role name email emailVerified isOnboarded isSuspended")
+      .lean()) as FreshUser | null;
+    if (!freshUser) {
+      return respond(res, 401, "Access denied. Please log in.");
+    }
+    const freshRole = (freshUser.role as UserRole | undefined) ?? "user";
+    const userId = freshUser._id.toString();
+    req.session = {
+      ...(req.session ?? {}),
+      userId,
+      role: freshRole,
+    };
+    req.user = {
+      _id: userId,
+      role: freshRole,
+      fullname: freshUser.name,
+      email: freshUser.email,
+      emailVerified: freshUser.emailVerified,
+      isOnboarded: freshUser.isOnboarded ?? false,
+    };
+    next();
+  } catch (error) {
+    next(error);
+  }
 };
 
 /**
@@ -148,19 +247,11 @@ export const requireTenant = async (
 
   const tenantId = member.organizationId.toString();
 
-  // --- Tenant suspension enforcement ---
-  const tenant = await tenantModel.findById(tenantId).lean();
-  if (tenant?.suspendedAt) {
-    // Revoke all active sessions for this user
-    await destroyTenantSessions(tenantId, [userId]);
-    await destroyUserSessions(userId);
-    return sendErrorResponse(
-      res,
-      403,
-      "Your account is currently suspended. Please contact support.",
-    );
+  // Second, independent suspension check: covers session refresh races and
+  // any route that reads tenant state. Distinct from paymentsSuspendedAt.
+  if (await isTenantSuspended(tenantId)) {
+    return sendErrorResponse(res, 403, GENERIC_ACCESS_DENIED_MESSAGE);
   }
-  // -----------------------------------
 
   // Resolve the location scope fresh on every request so reassignment takes
   // effect on the next click. Owners are always unrestricted; legacy members
@@ -256,64 +347,59 @@ export const requireRole = (
   };
 };
 
-export const requireAdmin = (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  const role = req.session?.role ?? "user";
-  if (role === "admin" || role === "super_admin") {
-    return next();
-  }
-
-  return sendErrorResponse(res, 403, "Access denied. Admin access required.");
-};
-
+/**
+ * The single authoritative guard for platform staff routes and `/v1/auth/users`.
+ * Every request reads the user and membership fresh from MongoDB, so role
+ * changes, suspension, 2FA changes and accidental tenant membership all take
+ * effect on the next request regardless of session age.
+ */
 export const requireAdminCapability = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  // First check session role as a quick pre-flight (kept in sync with DB below).
-  const sessionRole = req.session?.role ?? "user";
-  if (!(sessionRole === "admin" || sessionRole === "super_admin")) {
-    return sendErrorResponse(res, 403, "Access denied. Admin access required.");
-  }
-
-  // Fresh DB check: admin accounts have no tenant membership row.
+  res.set("Cache-Control", "no-store");
   const userId = req.session?.userId;
   if (!userId) {
-    sendErrorResponse(res, 401, "Access denied. Please log in.");
-    return;
+    return sendErrorResponse(res, 401, "Access denied. Please log in.");
   }
 
-  const member = await memberModel.findOne({ userId }).lean();
-  if (member) {
-    // Staff users (with a member row) are not platform staff.
-    return sendErrorResponse(res, 403, "Access denied. Admin access required.");
-  }
+  try {
+    const user = await authUserModel
+      .findById(userId)
+      .select("role isSuspended twoFactorEnabled name email emailVerified isOnboarded")
+      .lean();
+    if (!user || !isStaffRole(user.role) || user.isSuspended === true) {
+      return sendErrorResponse(res, 403, ADMIN_ACCESS_DENIED_MESSAGE);
+    }
 
-  // Check suspension and 2FA from the user row.
-  const user = await authUserModel.findById(userId).select("isSuspended twoFactorEnabled").lean();
-  if (!user) {
-    sendErrorResponse(res, 401, "User not found.");
-    return;
-  }
-  if (user.isSuspended) {
-    return sendErrorResponse(res, 403, "Access denied. Your account is currently suspended.");
-  }
-  if (!user.twoFactorEnabled) {
-    // Machine-readable gate signal; the portal shows a dedicated enrollment screen.
-    return sendErrorResponse(res, 403, "Two-factor authentication is required for admin access.", { code: "ADMIN_2FA_REQUIRED" });
-  }
+    // Staff accounts never belong to a business: any member row (active or
+    // removed) revokes admin capability.
+    const hasMemberRow = await memberModel.exists({ userId });
+    if (hasMemberRow) {
+      return sendErrorResponse(res, 403, ADMIN_ACCESS_DENIED_MESSAGE);
+    }
 
-  // Re-attach the session so downstream guards see the DB-fresh state.
-  req.session = {
-    ...req.session,
-    userId,
-    role: sessionRole,
-  };
-  next();
+    if (user.twoFactorEnabled !== true) {
+      return sendErrorResponse(res, 403, ADMIN_2FA_REQUIRED_MESSAGE, {
+        code: ADMIN_2FA_REQUIRED_CODE,
+      });
+    }
+
+    const freshRole = user.role as UserRole;
+    req.session = { ...req.session, userId, role: freshRole };
+    req.user = {
+      _id: user._id.toString(),
+      role: freshRole,
+      fullname: user.name,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      isOnboarded: user.isOnboarded ?? false,
+    };
+    next();
+  } catch (error) {
+    next(error);
+  }
 };
 
 /** Verify the scheduled-job secret (cron endpoints) */

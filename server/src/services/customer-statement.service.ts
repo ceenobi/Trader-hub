@@ -10,6 +10,7 @@ import type {
 } from "../libs/customer-statement.js";
 import { statementTokenMatches } from "../libs/customer-statement-token.js";
 import { createInvoiceToken } from "../libs/invoice-token.js";
+import { isTenantSuspended } from "./account-access.service.js";
 
 /** Drafts are not issued yet and voided bills are cancelled: neither is owed. */
 const STATEMENT_BILL_STATUSES = [
@@ -44,6 +45,7 @@ export const getPublicStatementService = async (
   ) {
     return null;
   }
+  if (await isTenantSuspended(customer.tenantId)) return null;
 
   const match = {
     tenantId: customer.tenantId,

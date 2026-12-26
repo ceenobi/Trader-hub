@@ -1,7 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { MiddlewareFunction } from "react-router";
 import { redirect } from "react-router";
-import { api } from "@/lib/api";
+import { adminGateRedirect, staffEntryPath } from "@/lib/admin";
+import { ApiError, api } from "@/lib/api";
 import { queryClient } from "@/lib/utils";
 import type { GetSessionResponse } from "@/types";
 
@@ -9,8 +10,21 @@ export const getSessionQuery = () =>
   queryOptions({
     queryKey: ["session"],
     queryFn: async () => {
-      const res = await api.get<GetSessionResponse["body"]>("/auth/me");
-      return res.body || null;
+      try {
+        const res = await api.get<GetSessionResponse["body"]>("/auth/me");
+        return res.body || null;
+      } catch (error) {
+        // A 401/403 means there is no usable session (expired cookie or a
+        // blocked account). Treat it as signed out so guards redirect to the
+        // right login instead of crashing the route.
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          return null;
+        }
+        throw error;
+      }
     },
     staleTime: 60 * 1000,
   });
@@ -24,6 +38,10 @@ export const requireAuth: MiddlewareFunction = async ({ request }, next) => {
     params.set("redirectTo", `${url.pathname}${url.search}`);
     throw redirect(`/auth/login?${params}`);
   }
+
+  // Staff accounts never enter the trader app, onboarding, or dashboard.
+  const staffPath = staffEntryPath(session);
+  if (staffPath) throw redirect(staffPath);
 
   if (
     session.membershipStatus === "removed" &&
@@ -71,6 +89,45 @@ export const requireAuth: MiddlewareFunction = async ({ request }, next) => {
   return await next();
 };
 
+const decideAdminRedirect = async (
+  request: Request,
+  mode: "shell" | "login" | "setup",
+): Promise<void> => {
+  const session = await queryClient.query(getSessionQuery());
+  const url = new URL(request.url);
+  const target = adminGateRedirect({
+    mode,
+    session,
+    pathname: url.pathname,
+    search: url.search,
+  });
+  if (target) throw redirect(target);
+};
+
+/** Guard for the admin shell: login → 2FA enrollment → portal. */
+export const requireAdmin: MiddlewareFunction = async ({ request }, next) => {
+  await decideAdminRedirect(request, "shell");
+  return await next();
+};
+
+/** `/admin/login` is reachable by anonymous visitors and non-staff accounts. */
+export const adminGuestMiddleware: MiddlewareFunction = async (
+  { request },
+  next,
+) => {
+  await decideAdminRedirect(request, "login");
+  return await next();
+};
+
+/** Staff without 2FA must finish enrollment before the shell mounts. */
+export const requireAdminSetup: MiddlewareFunction = async (
+  { request },
+  next,
+) => {
+  await decideAdminRedirect(request, "setup");
+  return await next();
+};
+
 export const guestMiddleware: MiddlewareFunction = async (
   { request },
   next,
@@ -81,6 +138,8 @@ export const guestMiddleware: MiddlewareFunction = async (
     if (pathname === "/verify-account" && session && !session.emailVerified)
       return await next();
     if (session) {
+      const staffPath = staffEntryPath(session);
+      if (staffPath) return redirect(staffPath);
       const url = new URL(request.url);
       // A redirect target means the visitor may be switching accounts (for
       // example, accepting a team invitation). Let them reach the form.

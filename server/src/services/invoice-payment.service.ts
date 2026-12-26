@@ -28,6 +28,8 @@ import { captureServerEvent } from "../config/analytics.js";
 import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import { paystackProvider } from "./paystack.provider.js";
 import { isStoreInScope, type StoreScope } from "../libs/store-scope.js";
+import { isTenantSuspended } from "./account-access.service.js";
+import type { WebhookProcessorResult } from "../types/webhook.js";
 
 type ServiceError = { success: false; status: number; message: string };
 
@@ -339,10 +341,10 @@ export const recordInvoicePaymentService = async (
  */
 const PAYMENT_CLAIM_MS = 2 * 60_000;
 
-type WebhookOutcome =
-  | { kind: "skipped" }
-  | { kind: "mismatch"; expected: number }
-  | { kind: "missing_invoice" }
+type InvoiceWebhookOutcome =
+  | { kind: "skipped"; tenantId: string }
+  | { kind: "mismatch"; expected: number; tenantId: string }
+  | { kind: "missing_invoice"; tenantId: string }
   | {
       kind: "applied";
       payment: IPayment;
@@ -352,23 +354,42 @@ type WebhookOutcome =
 
 export const processInvoicePaymentEvent = async (
   event: ProviderPaymentEvent,
-): Promise<void> => {
-  if (event.type !== "payment.succeeded") return;
+): Promise<WebhookProcessorResult> => {
+  const base = {
+    processor: "invoice" as const,
+    eventType: "charge.success",
+    ...(event.type === "payment.succeeded"
+      ? { reference: event.reference }
+      : {}),
+  };
+  if (event.type !== "payment.succeeded") {
+    return { ...base, outcome: "ignored" };
+  }
 
-  const outcome = await runInTransaction<WebhookOutcome>(async (session) => {
+  const outcome = await runInTransaction<InvoiceWebhookOutcome>(async (session) => {
     const payment = await paymentModel
       .findOne({ reference: event.reference, provider: "paystack" })
       .session(session ?? null);
-    if (!payment || payment.status !== "pending") return { kind: "skipped" };
+    if (!payment || payment.status !== "pending") {
+      return payment
+        ? { kind: "skipped", tenantId: payment.tenantId.toString() }
+        : { kind: "skipped", tenantId: "" };
+    }
 
     if (event.amount !== payment.amountKobo || event.currency !== "NGN") {
-      return { kind: "mismatch", expected: payment.amountKobo };
+      return {
+        kind: "mismatch",
+        expected: payment.amountKobo,
+        tenantId: payment.tenantId.toString(),
+      };
     }
 
     const invoice = await invoiceModel
       .findById(payment.invoiceId)
       .session(session ?? null);
-    if (!invoice) return { kind: "missing_invoice" };
+    if (!invoice) {
+      return { kind: "missing_invoice", tenantId: payment.tenantId.toString() };
+    }
 
     const now = new Date();
     const claimToken = new Types.ObjectId().toString();
@@ -391,7 +412,7 @@ export const processInvoicePaymentEvent = async (
       { ...txOptions(session), returnDocument: "after" },
     );
     // Another delivery already claimed (or finished) this payment.
-    if (!claim) return { kind: "skipped" };
+    if (!claim) return { kind: "skipped", tenantId: payment.tenantId.toString() };
 
     const allocation = await applyPaymentAllocation({
       tenantId: invoice.tenantId,
@@ -418,6 +439,17 @@ export const processInvoicePaymentEvent = async (
     return { kind: "applied", payment: claim, invoice, allocation };
   });
 
+  const tenantScope =
+    "tenantId" in outcome && outcome.tenantId
+      ? { tenantId: outcome.tenantId }
+      : {};
+  if (outcome.kind === "skipped") {
+    return {
+      ...base,
+      ...tenantScope,
+      outcome: outcome.tenantId ? "duplicate" : "ignored",
+    };
+  }
   if (outcome.kind === "mismatch") {
     logger.error(
       {
@@ -427,16 +459,15 @@ export const processInvoicePaymentEvent = async (
       },
       "Invoice payment amount did not match the checkout",
     );
-    return;
+    return { ...base, ...tenantScope, outcome: "mismatch" };
   }
   if (outcome.kind === "missing_invoice") {
     logger.error(
       { reference: event.reference },
       "Invoice payment had no invoice",
     );
-    return;
+    return { ...base, ...tenantScope, outcome: "ignored" };
   }
-  if (outcome.kind !== "applied") return;
 
   const { payment, invoice, allocation } = outcome;
   for (const runId of allocation.reminderWorkflowRunIds) {
@@ -468,6 +499,12 @@ export const processInvoicePaymentEvent = async (
       reference: event.reference,
     },
   });
+
+  return {
+    ...base,
+    tenantId: invoice.tenantId.toString(),
+    outcome: "applied",
+  };
 };
 
 export const getPublicInvoiceService = async (token: string) => {
@@ -475,6 +512,8 @@ export const getPublicInvoiceService = async (token: string) => {
     tokenHash: invoiceTokenHash(token),
   });
   if (!invoice) return null;
+  // A suspended tenant's public page looks exactly like an unknown token.
+  if (await isTenantSuspended(invoice.tenantId)) return null;
 
   const store = await storeModel
     .findById(invoice.storeId)
@@ -551,6 +590,10 @@ export const initializeInvoicePaymentService = async (
     tokenHash: invoiceTokenHash(token),
   });
   if (!invoice) {
+    return { success: false, status: 404, message: "Invoice not found." };
+  }
+  // Suspended tenants cannot start a payment, and no pending row is created.
+  if (await isTenantSuspended(invoice.tenantId)) {
     return { success: false, status: 404, message: "Invoice not found." };
   }
   if (!isPayable(invoice.status) || invoice.balanceKobo <= 0) {

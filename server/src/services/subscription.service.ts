@@ -36,6 +36,8 @@ import {
   PaymentVerificationError,
   type PaymentProvider,
 } from "./payment-provider.js";
+import type { WebhookProcessorResult } from "../types/webhook.js";
+import { normalizedEventName } from "../libs/webhook-outcome.js";
 
 export class SubscriptionServiceError extends Error {
   constructor(
@@ -680,7 +682,7 @@ type ActivationOutcome =
 const activateFromSuccessfulPayment = async (
   event: Extract<ProviderPaymentEvent, { type: "payment.succeeded" }>,
   provider: PaymentProvider,
-) => {
+): Promise<WebhookProcessorResult> => {
   // Payment, subscription and onboarding flag commit together so a crash can
   // never record a payment without activating the plan (or the reverse). The
   // work can be retried on write conflicts or duplicate keys, so every read
@@ -902,30 +904,39 @@ const activateFromSuccessfulPayment = async (
       if (!isDuplicateKeyError(error) || attempt === 2) throw error;
     }
   }
-  if (!outcome) return;
+  const base = {
+    processor: "subscription" as const,
+    eventType: "charge.success",
+    reference: event.reference,
+  };
+  if (!outcome) {
+    return { ...base, outcome: "ignored" };
+  }
 
   if (outcome.kind === "renewal_mismatch") {
     logger.error(
       { reference: event.reference, planId: outcome.planId },
       "Paystack renewal did not match the configured subscription plan",
     );
-    return;
+    return { ...base, outcome: "mismatch" };
   }
   if (outcome.kind === "mismatch") {
     logger.error(
       { reference: event.reference, planId: outcome.planId },
       "Paystack payment did not match the expected checkout amount",
     );
-    return;
+    return { ...base, outcome: "mismatch" };
   }
   if (outcome.kind === "customer_mismatch") {
     logger.error(
       { reference: event.reference, tenantId: outcome.tenantId },
       "Paystack payment customer did not match the checkout account",
     );
-    return;
+    return { ...base, outcome: "mismatch", tenantId: outcome.tenantId };
   }
-  if (outcome.kind !== "activated") return;
+  if (outcome.kind !== "activated") {
+    return { ...base, outcome: "ignored" };
+  }
 
   const { payment, wasAlreadySucceeded, notifyPayment, workflowsToCancel } =
     outcome;
@@ -954,30 +965,46 @@ const activateFromSuccessfulPayment = async (
       dedupeKey: `subscription_payment:${payment.reference}`,
     });
   }
+  return {
+    processor: "subscription",
+    outcome: wasAlreadySucceeded ? "duplicate" : "applied",
+    eventType: "charge.success",
+    reference: event.reference,
+    tenantId: payment.tenant.toString(),
+  };
 };
 
 export const processProviderPaymentEvent = async (
   event: ProviderPaymentEvent,
   provider: PaymentProvider,
-): Promise<void> => {
+): Promise<WebhookProcessorResult> => {
+  const base = {
+    processor: "subscription" as const,
+    eventType: normalizedEventName(event.type),
+    ...("reference" in event && event.reference
+      ? { reference: event.reference }
+      : {}),
+  };
+
   switch (event.type) {
     case "payment.succeeded":
-      await activateFromSuccessfulPayment(event, provider);
-      return;
+      return await activateFromSuccessfulPayment(event, provider);
     case "subscription.created": {
-      if (!event.customerEmail) return;
+      if (!event.customerEmail) {
+        return { ...base, outcome: "ignored" };
+      }
       const customer = await authUserModel
         .findOne({
           email: new RegExp(`^${escapeRegex(event.customerEmail)}$`, "i"),
         })
         .select("_id")
         .lean();
-      if (!customer) return;
+      if (!customer) return { ...base, outcome: "ignored" };
       const member = await memberModel
         .findOne({ userId: customer._id.toString() })
         .select("organizationId")
         .lean();
-      if (!member) return;
+      if (!member) return { ...base, outcome: "ignored" };
       // subscription.create is sent around the first payment, while the local
       // row can still be trialing, expired or active; record the code on
       // whichever row the business has.
@@ -985,7 +1012,7 @@ export const processProviderPaymentEvent = async (
         tenant: new Types.ObjectId(member.organizationId),
         provider: provider.name,
       });
-      if (!subscription) return;
+      if (!subscription) return { ...base, outcome: "ignored" };
 
       subscription.providerSubscriptionCode = event.subscriptionCode;
       if (event.customerCode) {
@@ -1001,7 +1028,11 @@ export const processProviderPaymentEvent = async (
         subscription.currentPeriodEnd = event.nextPaymentAt;
       }
       await subscription.save();
-      return;
+      return {
+        ...base,
+        outcome: "applied",
+        tenantId: subscription.tenant.toString(),
+      };
     }
     case "subscription.payment_failed": {
       const subscription = await subscriptionModel.findOneAndUpdate(
@@ -1013,30 +1044,33 @@ export const processProviderPaymentEvent = async (
         { $set: { status: "past_due" } },
         { returnDocument: "after" },
       );
-      if (subscription) {
-        await createNotification({
-          tenantId: subscription.tenant,
-          type: "subscription_payment_failed",
-          title: "Subscription payment failed",
-          message:
-            "Update your payment details to avoid losing access at the end of the period.",
-          href: "/dashboard/settings/billing",
-          audience: "owner",
-          dedupeKey: `subscription_payment_failed:${event.subscriptionCode}:${new Date().toISOString().slice(0, 10)}`,
-        });
-        const dunningRunId = await triggerWorkflow({
-          workflowRunId: `dunning-${subscription._id.toString()}`,
-          path: "payment-dunning",
-          body: { tenantId: subscription.tenant.toString() },
-        });
-        if (dunningRunId) {
-          await subscriptionModel.updateOne(
-            { _id: subscription._id },
-            { $set: { dunningWorkflowRunId: dunningRunId } },
-          );
-        }
+      if (!subscription) return { ...base, outcome: "ignored" };
+      await createNotification({
+        tenantId: subscription.tenant,
+        type: "subscription_payment_failed",
+        title: "Subscription payment failed",
+        message:
+          "Update your payment details to avoid losing access at the end of the period.",
+        href: "/dashboard/settings/billing",
+        audience: "owner",
+        dedupeKey: `subscription_payment_failed:${event.subscriptionCode}:${new Date().toISOString().slice(0, 10)}`,
+      });
+      const dunningRunId = await triggerWorkflow({
+        workflowRunId: `dunning-${subscription._id.toString()}`,
+        path: "payment-dunning",
+        body: { tenantId: subscription.tenant.toString() },
+      });
+      if (dunningRunId) {
+        await subscriptionModel.updateOne(
+          { _id: subscription._id },
+          { $set: { dunningWorkflowRunId: dunningRunId } },
+        );
       }
-      return;
+      return {
+        ...base,
+        outcome: "applied",
+        tenantId: subscription.tenant.toString(),
+      };
     }
     case "subscription.non_renewing":
     case "subscription.disabled": {
@@ -1044,7 +1078,7 @@ export const processProviderPaymentEvent = async (
         provider: provider.name,
         providerSubscriptionCode: event.subscriptionCode,
       });
-      if (!subscription) return;
+      if (!subscription) return { ...base, outcome: "ignored" };
 
       const remainsPaid =
         subscription.currentPeriodEnd !== undefined &&
@@ -1053,8 +1087,14 @@ export const processProviderPaymentEvent = async (
       subscription.status = remainsPaid ? "non_renewing" : "expired";
       subscription.cancelledAt = subscription.cancelledAt ?? new Date();
       await subscription.save();
-      return;
+      return {
+        ...base,
+        outcome: "applied",
+        tenantId: subscription.tenant.toString(),
+      };
     }
+    case "dispute.updated":
+      return { ...base, outcome: "ignored" };
   }
 };
 

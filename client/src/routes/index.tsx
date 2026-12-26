@@ -7,8 +7,18 @@ import DashboardErrorBoundary from "@/components/provider/dashboard-error-bounda
 import Suspense from "@/components/ui/suspense";
 import VerifyLayout from "@/routes/account/layout";
 import OnboardingLayout from "@/routes/onboarding/layout";
-import { guestMiddleware, requireAuth } from "@/middlewares/auth";
+import {
+  adminGuestMiddleware,
+  guestMiddleware,
+  requireAdmin,
+  requireAdminSetup,
+  requireAuth,
+} from "@/middlewares/auth";
 import { isLegalEntityRegistered } from "@/lib/legal";
+import AdminRoot from "@/routes/admin/root";
+import AdminErrorBoundary from "@/routes/admin/error-boundary";
+import AdminLayout from "@/routes/admin/layout";
+import { redirect } from "react-router";
 import {
   loadCustomer,
   loadInvoice,
@@ -805,6 +815,186 @@ const routes: RouteObject[] = [
           const { default: Component } = await import("./not-found");
           return { Component };
         },
+      },
+    ],
+  },
+  {
+    path: "admin",
+    Component: AdminRoot,
+    ErrorBoundary: AdminErrorBoundary,
+    hydrateFallbackElement: <Suspense />,
+    handle: {
+      seo: {
+        title: "Ownashop admin",
+        description:
+          "Separate staff-only console for Ownashop platform operations.",
+        noindex: true,
+      },
+    },
+    children: [
+      {
+        path: "login",
+        middleware: [adminGuestMiddleware],
+        handle: {
+          seo: {
+            title: "Admin sign in",
+            description: "Sign in to the Ownashop staff admin console.",
+            noindex: true,
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("./admin/login");
+          return { Component };
+        },
+      },
+      {
+        path: "setup-2fa",
+        middleware: [requireAdminSetup],
+        handle: {
+          seo: {
+            title: "Set up admin two-factor authentication",
+            description:
+              "Enroll an authenticator app before entering the Ownashop admin console.",
+            noindex: true,
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("./admin/setup-2fa");
+          return { Component };
+        },
+      },
+      {
+        Component: AdminLayout,
+        middleware: [requireAdmin],
+        handle: {
+          seo: {
+            title: "Ownashop admin",
+            description: "Read-only Ownashop staff operations console.",
+            noindex: true,
+          },
+        },
+        children: [
+          {
+            index: true,
+            loader: () => redirect("/admin/overview"),
+            handle: {
+              seo: {
+                title: "Admin overview",
+                description: "Open the Ownashop admin overview.",
+                noindex: true,
+              },
+            },
+          },
+          {
+            path: "overview",
+            handle: {
+              seo: {
+                title: "Overview",
+                description:
+                  "Business counts, subscriptions, webhook health, email queue health, alerts and recent admin activity.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } = await import("./admin/overview");
+              return { Component };
+            },
+          },
+          {
+            path: "businesses",
+            handle: {
+              seo: {
+                title: "Businesses",
+                description:
+                  "Search and filter Ownashop businesses by standing and subscription.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./admin/businesses");
+              return { Component };
+            },
+          },
+          {
+            path: "businesses/:tenantId",
+            handle: {
+              seo: {
+                title: "Business detail",
+                description:
+                  "Business profile, owner, team, subscription, usage counts and recent activity.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./admin/business-detail");
+              return { Component };
+            },
+          },
+          {
+            path: "audit",
+            handle: {
+              seo: {
+                title: "Audit",
+                description:
+                  "Platform-wide or per-business audit trail of trader and staff activity.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } = await import("./admin/audit");
+              return { Component };
+            },
+          },
+          {
+            path: "operations",
+            handle: {
+              seo: {
+                title: "Operations",
+                description:
+                  "Integration configuration status, cron heartbeats, email queue health and webhook deliveries.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./admin/operations");
+              return { Component };
+            },
+          },
+          {
+            path: "webhook-events",
+            handle: {
+              seo: {
+                title: "Webhook events",
+                description:
+                  "Filterable log of captured Paystack webhook deliveries.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./admin/webhook-events");
+              return { Component };
+            },
+          },
+          {
+            path: "*",
+            handle: {
+              seo: {
+                title: "Admin page not found",
+                description: "This admin page does not exist.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./admin/not-found");
+              return { Component };
+            },
+          },
+        ],
       },
     ],
   },

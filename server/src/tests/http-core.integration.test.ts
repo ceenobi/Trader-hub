@@ -12,9 +12,8 @@ test("HTTP core: health, auth routes, sessions, cron gates, webhooks and 404s", 
   }
 
   try {
-    const { createTestActor, request, withServer } = await import(
-      "./http-harness.js"
-    );
+    const { createTestActor, createTestStaffActor, request, withServer } =
+      await import("./http-harness.js");
     const [
       { default: tenantModel },
       { default: memberModel },
@@ -267,7 +266,7 @@ test("HTTP core: health, auth routes, sessions, cron gates, webhooks and 404s", 
       assert.equal(exportResponse.headers.get("cache-control"), "no-store");
       assert.ok(exportResponse.json.body);
 
-      // Admin routes require an admin role.
+      // Admin routes require a member-less staff role with 2FA enrolled.
       const adminDenied = await actor.request("/v1/auth/users");
       assert.equal(adminDenied.status, 403);
       const adminAuditDenied = await actor.request(
@@ -275,21 +274,44 @@ test("HTTP core: health, auth routes, sessions, cron gates, webhooks and 404s", 
       );
       assert.equal(adminAuditDenied.status, 403);
 
+      // Promoting a tenant owner to admin does not grant admin access: any
+      // `member` row, even the owner's, disqualifies a staff account.
       await authUserModel.updateOne(
         { _id: new Types.ObjectId(actor.userId) },
-        { $set: { role: "admin" } },
+        { $set: { role: "admin", twoFactorEnabled: true } },
       );
-      const adminUsers = await actor.request("/v1/auth/users");
-      assert.equal(adminUsers.status, 200);
-      assert.ok(adminUsers.json.body.some((user: any) => user.email === actor.email));
+      const ownerPromoted = await actor.request("/v1/auth/users");
+      assert.equal(ownerPromoted.status, 403);
+      await authUserModel.updateOne(
+        { _id: new Types.ObjectId(actor.userId) },
+        { $set: { role: "user", twoFactorEnabled: false } },
+      );
 
-      const adminAudit = await actor.request(
+      const staffWithout2fa = await createTestStaffActor({
+        twoFactorEnabled: false,
+      });
+      const gate = await staffWithout2fa.request("/v1/auth/users");
+      assert.equal(gate.status, 403);
+      assert.equal(gate.json.details?.code, "ADMIN_2FA_REQUIRED");
+      assert.equal(gate.headers.get("cache-control"), "no-store");
+
+      const staff = await createTestStaffActor({
+        role: "super_admin",
+        twoFactorEnabled: true,
+      });
+      const adminUsers = await staff.request("/v1/auth/users");
+      assert.equal(adminUsers.status, 200);
+      assert.equal(adminUsers.headers.get("cache-control"), "no-store");
+      assert.ok(adminUsers.json.body.some((user: any) => user.email === staff.email));
+
+      const adminAudit = await staff.request(
         `/v1/admin/audit?tenantId=${actor.tenantId}`,
       );
       assert.equal(adminAudit.status, 200);
+      assert.equal(adminAudit.headers.get("cache-control"), "no-store");
       assert.ok(Array.isArray(adminAudit.json.body.items));
 
-      const adminAuditMissing = await actor.request(
+      const adminAuditMissing = await staff.request(
         "/v1/admin/audit?tenantId=000000000000000000000000",
       );
       assert.equal(adminAuditMissing.status, 404);

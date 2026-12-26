@@ -3,6 +3,12 @@ import type { TenantMembershipStatus, TenantRole } from "./tenant.js";
 export const USER_ROLES = ["user", "admin", "super_admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+/** Platform staff roles. Accounts in these roles must have no tenant membership. */
+export const STAFF_ROLES = ["admin", "super_admin"] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+export const isStaffRole = (role: unknown): role is StaffRole =>
+  role === "admin" || role === "super_admin";
 
 export type AuthFormDataType = {
   email: string;
@@ -14,6 +20,8 @@ export type AuthFormDataType = {
 export type LoginFormDataType = {
   identifier: string;
   password: string;
+  /** Marks the admin-portal login so only eligible staff can start a session. */
+  portal?: "admin";
 };
 
 export interface UserProfile {

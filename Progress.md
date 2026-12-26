@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-24
+Updated: 2026-12-26
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -261,6 +261,71 @@ described in [PRD.md](./PRD.md).
   fix targets), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`,
   and `DEPLOY.md` Paystack webhook event checklist.
 
+### Platform admin portal (read-only, 2026-12-25)
+
+- **Staff accounts and access guards:** `admin` and `super_admin` are separate
+  platform-staff roles with no tenant membership. `npm run admin:grant` is the
+  only way to create or promote staff (`--email`, `--name` when creating,
+  `--role admin|super_admin`, `--dry-run`); it refuses tenant members, never
+  demotes, revokes existing sessions on promotion, and writes an
+  `admin_granted` audit row. Every `/v1/admin/*` route and `GET /v1/auth/users`
+  runs `noStore`, `strictLimiter`, `verifySession`, then a DB-fresh
+  `requireAdminCapability` that re-checks staff role, `isSuspended`, TOTP 2FA
+  and absence of any `member` row on each request. Admins without 2FA receive
+  403 with `details.code = "ADMIN_2FA_REQUIRED"`. The `/admin/login` screen
+  sends `portal: "admin"` to `/v1/auth/login`, and the server refuses every
+  non-staff account (or staff role that still has a `member` row) before
+  creating a session or pending 2FA challenge: a correct password gets 403
+  `ADMIN_ACCESS_DENIED_MESSAGE` and no cookie/session row, while a wrong
+  password stays a generic 401. Staff accounts cannot delete themselves through
+  trader account deletion.
+- **Tenant suspension boundary:** `tenant.suspendedAt` is a full access block
+  (business records and `member` rows are preserved for staff review), separate
+  from `paymentsSuspendedAt`, which only disables online checkout. Suspension
+  blocks new Better Auth sessions and existing tenant-member sessions, while
+  tenant suspension/restore services remain ready for Phase 2 admin routes
+  (no HTTP mutation endpoints are exposed yet).
+- **Admin read API:** `GET /v1/admin/overview`, `/businesses`, `/businesses/:tenantId`,
+  `/audit`, `/operations`, and `/webhook-events`, all GET-only, strict-schema
+  validated, and `Cache-Control: no-store`. Responses are built from local
+  MongoDB only (no live Paystack/Brevo/QStash/Cloudinary/Upstash calls) and
+  exclude customer PII, email bodies/recipients, raw webhook payloads, provider
+  secrets and password hashes. Every successful read writes exactly one audit
+  row (`admin_overview_viewed`, `admin_businesses_listed`,
+  `admin_business_viewed`, `admin_tenant_audit_viewed`,
+  `admin_platform_audit_viewed`, `admin_operations_viewed`,
+  `admin_webhook_events_viewed`) whose metadata omits search text and other
+  sensitive values. Operations health reports integration configuration
+  presence, cron heartbeats, email queue depth/failures, webhook counts and
+  stale pending payments; alerts are derived from the same local state.
+- **Webhook capture and heartbeats:** verified Paystack deliveries store one
+  minimal, TTL-bounded `WebhookEvent` row (normalized event type, reference,
+  tenant when known, outcome `applied > duplicate > ignored` with `mismatch`
+  and `error` taking precedence) with no raw body, headers or secrets; rejected
+  or unsigned requests store nothing. Cron runs record success/error
+  heartbeats used by operations health.
+- **Admin portal UI (`/admin`):** separate top-level route branch with its own
+  root/SEO (`noindex`), error boundary and shell (dark ink chrome, lime active
+  indicators, mobile-first, 44px targets). Screens: login, 2FA enrollment
+  (reusing Better Auth `/v1/auth/2fa/enable` + `/confirm`, showing TOTP URI/QR
+  and backup codes once), overview, businesses directory (URL search/status/
+  subscription/page/limit), business detail (counts, team, recent payments and
+  activity, link to full tenant audit), platform audit (URL filters, optional
+  `tenantId`), operations health, and webhook events (URL filters/page).
+  Unauthenticated visitors go to `/admin/login`; non-staff credentials entered
+  on the admin login are refused by the server before any session is created,
+  and any signed-in non-staff session is signed out with an access-denied
+  message. Client staff classification mirrors the server boundary: a session
+  must have an `admin`/`super_admin` role and no tenant membership (`tenantId`
+  empty). A staff-role account that still belongs to a business stays on the
+  trader `/dashboard` and is never redirected into admin routes. Staff without
+  2FA go to `/admin/setup-2fa`; trader guards redirect real staff accounts away
+  from the tenant dashboard/onboarding. Unknown `/admin/*` paths render an
+  in-shell not-found page.
+- **Deferred (Phase 2+):** any admin mutation UI/API (suspend/restore business,
+  pause/resume online payments, stock adjustments, AI toggle, webhook
+  replay/retry, staff management) is intentionally not implemented.
+
 ## Not yet implemented
 
 - Automatic trial conversion (Paystack card authorization + delayed first
@@ -292,21 +357,40 @@ described in [PRD.md](./PRD.md).
   carried-balance migration, AI order capture/data quality, and others.
 - HTTP integration tests drive the real Express app on an ephemeral port for
   every route family (auth, tenant, inventory, sales, payments, reports,
-  subscriptions, webhooks, cron gates). Unit tests cover subscription plans,
-  billing periods, webhook signatures, retry rules, product validation, trial
-  dates, invoice math, AI parsing/provider guards, and related helpers. CI runs
+  subscriptions, webhooks, cron gates), plus staff-only admin access,
+  DB-fresh capability gates, suspension boundaries, webhook capture, cron
+  heartbeats, and the admin read contracts. Unit tests cover subscription
+  plans, billing periods, webhook signatures, retry rules, product validation,
+  trial dates, invoice math, AI parsing/provider guards, admin alerts, webhook
+  outcome aggregation, cron heartbeat health, and related helpers; the client
+  tests include admin guard/redirect logic and URL filter parsing. CI runs
   typecheck/tests and lint/build on every push and PR, with integration tests
   serial against its replica-set Mongo service.
 
 ## Verification
 
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes
-  (2026-12-24).
-- Server tests: `TEST_MONGO_URI=<replica-set-uri> npm test -- --test-concurrency=1`
-  — **273/273 pass** (2026-12-24). Test databases can be cleaned with
+  (2026-12-26).
+- Client tests: `npx vitest run` — **146/146 pass** (2026-12-26), including 39
+  admin guard/filter tests (25 in `admin-guards.test.ts`, including the
+  staff-role tenant-member check; 14 in `admin-filters.test.ts`).
+- Server tests (against a throwaway test database via `TEST_MONGO_URI`):
+  `TEST_MONGO_URI=<replica-set-uri> npm test -- --test-concurrency=1` —
+  **294/294 pass** (2026-12-26), including the three new admin unit suites
+  (`admin-alerts`, `webhook-outcome`, `cron-heartbeat`), all five admin
+  integration suites (`webhook-capture`, `operations-health`, `admin-portal`,
+  `admin-grant`, `admin-access`), and the updated `http-core` and
+  `account-deletion` suites. Test databases can be cleaned with
   `npm run clean:test-dbs`.
-- Client build/type-check: `npm run build` — passes.
-- Client lint: `npm run lint` — passes (0 errors, 2 known react-hook-form warnings).
+- Client build/type-check: `npm run build` — passes (2026-12-26).
+- Client lint: `npm run lint` — passes (2026-12-26; 0 errors, 2 known
+  react-hook-form warnings).
+- Manual browser smoke of the built `/admin` client (mocked API): anonymous
+  `/admin` redirects to `/admin/login?redirectTo=...`; non-staff login shows the
+  "does not have admin access" state with no admin chrome; staff without 2FA
+  lands on `/admin/setup-2fa`; staff with 2FA renders the overview shell and
+  businesses screen with URL filters; unknown `/admin/*` renders the in-shell
+  not-found page (2026-12-25).
 - Before deploying to an existing database, run `npm run migrate:tenants`,
   `npm run migrate:stock-conditions`, and `npm run migrate:carried-balances`
   once from `server/` (all idempotent).

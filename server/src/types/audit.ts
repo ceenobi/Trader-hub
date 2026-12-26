@@ -60,6 +60,15 @@ export const AUDIT_ACTIONS = [
   // Platform (Ownashop staff)
   "admin_users_listed",
   "admin_tenant_audit_viewed",
+  "admin_overview_viewed",
+  "admin_businesses_listed",
+  "admin_business_viewed",
+  "admin_platform_audit_viewed",
+  "admin_operations_viewed",
+  "admin_webhook_events_viewed",
+  "admin_granted",
+  "business_suspended",
+  "business_restored",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -137,7 +146,19 @@ export const AUDIT_GROUPS: Record<AuditGroup, readonly AuditAction[]> = {
     "business_profile_changed",
     "ai_settings_changed",
   ],
-  platform: ["admin_users_listed", "admin_tenant_audit_viewed"],
+  platform: [
+    "admin_users_listed",
+    "admin_tenant_audit_viewed",
+    "admin_overview_viewed",
+    "admin_businesses_listed",
+    "admin_business_viewed",
+    "admin_platform_audit_viewed",
+    "admin_operations_viewed",
+    "admin_webhook_events_viewed",
+    "admin_granted",
+    "business_suspended",
+    "business_restored",
+  ],
 } satisfies Record<AuditGroup, readonly AuditAction[]>;
 
 export const AUDIT_ACTOR_ROLES = [

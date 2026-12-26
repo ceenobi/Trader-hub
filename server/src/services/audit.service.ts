@@ -3,6 +3,7 @@ import type { Request } from "express";
 import logger from "../config/logger.js";
 import authUserModel from "../models/auth-user.model.js";
 import memberModel from "../models/member.model.js";
+import tenantModel from "../models/tenant.model.js";
 import AuditLog from "../models/audit-log.model.js";
 import type {
   AuditAction,
@@ -165,6 +166,102 @@ export type AuditLogItem = {
   createdAt: Date;
 };
 
+export type AdminAuditItem = AuditLogItem & {
+  tenant: { id: string; name: string } | null;
+};
+
+type LeanAuditRow = {
+  _id: Types.ObjectId;
+  tenantId?: Types.ObjectId | null;
+  actorId?: Types.ObjectId | null;
+  action: AuditAction;
+  actorRole: AuditActorRole;
+  targetType?: string;
+  targetId?: string;
+  summary: string;
+  metadata?: AuditMetadata;
+  ip?: string;
+  userAgent?: string;
+  createdAt: Date;
+};
+
+/** Shapes raw audit rows and resolves actor names in one query. */
+const toAuditItems = async (rows: LeanAuditRow[]): Promise<AuditLogItem[]> => {
+  const actorIds = [
+    ...new Set(
+      rows
+        .map((row) => row.actorId?.toString())
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+
+  const actors =
+    actorIds.length > 0
+      ? await authUserModel
+          .find({ _id: { $in: actorIds } })
+          .select("_id name")
+          .lean()
+      : [];
+
+  const names = new Map(
+    actors.map((actor) => [actor._id.toString(), actor.name as string]),
+  );
+
+  return rows.map((row) => ({
+    id: row._id.toString(),
+    action: row.action,
+    actorRole: row.actorRole,
+    actor: row.actorId
+      ? {
+          id: row.actorId.toString(),
+          name: names.get(row.actorId.toString()) ?? "Former team member",
+        }
+      : null,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    summary: row.summary,
+    metadata: row.metadata,
+    ip: row.ip,
+    userAgent: row.userAgent,
+    createdAt: row.createdAt,
+  }));
+};
+
+/** Attaches tenant summaries for admin responses. */
+export const attachTenantSummaries = async (
+  items: AuditLogItem[],
+  rows: LeanAuditRow[],
+): Promise<AdminAuditItem[]> => {
+  const tenantIds = [
+    ...new Set(
+      rows
+        .map((row) => row.tenantId?.toString())
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const tenants =
+    tenantIds.length > 0
+      ? await tenantModel
+          .find({ _id: { $in: tenantIds } })
+          .select("_id name")
+          .lean()
+      : [];
+  const tenantById = new Map(
+    tenants.map((tenant) => [
+      tenant._id.toString(),
+      { id: tenant._id.toString(), name: tenant.name as string },
+    ]),
+  );
+
+  return items.map((item, index) => {
+    const tenantId = rows[index]?.tenantId?.toString();
+    return {
+      ...item,
+      tenant: tenantId ? (tenantById.get(tenantId) ?? null) : null,
+    };
+  });
+};
+
 /**
  * One tenant's history, newest first. Tenant scope is applied here and nowhere
  * else, so a crafted query cannot read another trader's rows.
@@ -200,49 +297,59 @@ export const listTenantAudit = async (
     AuditLog.countDocuments(filter),
   ]);
 
-  // Resolve actor names in one query; a deleted account simply resolves to
-  // null and the row still says what happened and when.
-  const actorIds = [
-    ...new Set(
-      rows
-        .map((row) => row.actorId?.toString())
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
-
-  const actors =
-    actorIds.length > 0
-      ? await authUserModel
-          .find({ _id: { $in: actorIds } })
-          .select("_id name")
-          .lean()
-      : [];
-
-  const names = new Map(
-    actors.map((actor) => [actor._id.toString(), actor.name as string]),
-  );
-
   return {
-    items: rows.map((row) => ({
-      id: row._id.toString(),
-      action: row.action,
-      actorRole: row.actorRole,
-      actor: row.actorId
-        ? {
-            id: row.actorId.toString(),
-            name: names.get(row.actorId.toString()) ?? "Former team member",
-          }
-        : null,
-      targetType: row.targetType,
-      targetId: row.targetId,
-      summary: row.summary,
-      metadata: row.metadata,
-      ip: row.ip,
-      userAgent: row.userAgent,
-      createdAt: row.createdAt,
-    })),
+    items: await toAuditItems(rows as LeanAuditRow[]),
     total,
     page: query.page,
     limit: query.limit,
   };
+};
+
+/**
+ * Platform-wide history (all tenants plus platform rows), newest first.
+ * Used by the admin audit screen when no business is selected.
+ */
+export const listPlatformAudit = async (
+  query: ListAuditQuery,
+): Promise<{
+  items: AdminAuditItem[];
+  total: number;
+  page: number;
+  limit: number;
+}> => {
+  if (isEmptyRange(query.from, query.to)) {
+    return { items: [], total: 0, page: query.page, limit: query.limit };
+  }
+
+  const filter = buildAuditFilter(query);
+  const [rows, total] = await Promise.all([
+    AuditLog.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .lean(),
+    AuditLog.countDocuments(filter),
+  ]);
+  const leanRows = rows as LeanAuditRow[];
+  const items = await toAuditItems(leanRows);
+  return {
+    items: await attachTenantSummaries(items, leanRows),
+    total,
+    page: query.page,
+    limit: query.limit,
+  };
+};
+
+/** Latest platform-staff audit rows, with actor and tenant summaries. */
+export const listRecentAdminActivity = async (
+  limit = 10,
+): Promise<AdminAuditItem[]> => {
+  const rows = (await AuditLog.find({
+    actorRole: { $in: ["admin", "super_admin"] },
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean()) as LeanAuditRow[];
+  const items = await toAuditItems(rows);
+  return attachTenantSummaries(items, rows);
 };
