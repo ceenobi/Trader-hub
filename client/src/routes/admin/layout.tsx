@@ -187,7 +187,7 @@ export default function AdminLayout() {
           <BrandMark />
         </div>
         <p className="mx-5 mb-4 rounded-lg border border-chrome-border bg-chrome-raised/60 px-3 py-2 text-micro text-chrome-muted">
-          Read-only support access. Every view is logged.
+          Support access is audited. Every view and change is logged.
         </p>
         <div className="flex-1 overflow-y-auto px-3 py-1">
           <NavItems />

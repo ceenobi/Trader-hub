@@ -261,7 +261,7 @@ described in [PRD.md](./PRD.md).
   fix targets), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/CODEOWNERS`,
   and `DEPLOY.md` Paystack webhook event checklist.
 
-### Platform admin portal (read-only, 2026-12-25)
+### Platform admin portal (Phase 1 read-only 2026-12-25; Phase 2 business controls 2026-12-26)
 
 - **Staff accounts and access guards:** `admin` and `super_admin` are separate
   platform-staff roles with no tenant membership. `npm run admin:grant` is the
@@ -282,9 +282,9 @@ described in [PRD.md](./PRD.md).
 - **Tenant suspension boundary:** `tenant.suspendedAt` is a full access block
   (business records and `member` rows are preserved for staff review), separate
   from `paymentsSuspendedAt`, which only disables online checkout. Suspension
-  blocks new Better Auth sessions and existing tenant-member sessions, while
-  tenant suspension/restore services remain ready for Phase 2 admin routes
-  (no HTTP mutation endpoints are exposed yet).
+  blocks new Better Auth sessions and existing tenant-member sessions.
+  Suspend/restore and online-payments pause/resume are exposed only to
+  `super_admin` staff through the Phase 2 endpoints below.
 - **Admin read API:** `GET /v1/admin/overview`, `/businesses`, `/businesses/:tenantId`,
   `/audit`, `/operations`, and `/webhook-events`, all GET-only, strict-schema
   validated, and `Cache-Control: no-store`. Responses are built from local
@@ -322,9 +322,48 @@ described in [PRD.md](./PRD.md).
   2FA go to `/admin/setup-2fa`; trader guards redirect real staff accounts away
   from the tenant dashboard/onboarding. Unknown `/admin/*` paths render an
   in-shell not-found page.
-- **Deferred (Phase 2+):** any admin mutation UI/API (suspend/restore business,
-  pause/resume online payments, stock adjustments, AI toggle, webhook
-  replay/retry, staff management) is intentionally not implemented.
+- **Admin business controls (Phase 2, 2026-12-26):** four audited mutations,
+  all `super_admin` only (both staff roles keep read access; `admin` gets 403
+  `details.code = "ADMIN_SUPER_ADMIN_REQUIRED"`):
+  `POST /v1/admin/businesses/:tenantId/suspend` (`SUSPEND`),
+  `/restore` (`RESTORE`), `/payments/pause` (`PAUSE`), and `/payments/resume`
+  (`RESUME`). Every mutation runs after the DB-fresh `requireAdminCapability`
+  and `requireSuperAdminCapability`, strict-Zod param/body validation, and
+  exact confirmation validation; suspend/pause require a trimmed 1–300 char
+  reason, restore/resume accept an optional reason. Responses return only
+  `{ changed: boolean }` with `Cache-Control: no-store`. Repeats are no-ops
+  (`changed: false`) that write no audit row and keep original state/reason.
+  Services own exactly one audit row per transition
+  (`business_suspended`/`business_restored`/`business_payments_paused`/
+  `business_payments_resumed`) with actor role/IP/user-agent; audit metadata
+  is reason-only when supplied and truncates at 200 chars while the tenant
+  reason field stores up to 300. Suspension (`suspendedAt`) and payments pause
+  (`paymentsSuspendedAt`) are independent: restore/resume never clear the
+  other control, and derived standing precedence stays
+  `suspended > payments_paused > active`. Manual resume is allowed even with
+  lost chargebacks inside the 90-day window; the next lost chargeback can
+  auto-pause again. No `Tenant` schema change/migration (`paymentsSuspendedBy`
+  deferred; actor is in the audit trail). Client business detail adds a
+  "Business controls" card with super-admin-gated dialogs (consequence copy,
+  reason counter, exact confirmation, 44px buttons, pending states, toasts);
+  it invalidates the detail, business lists, overview, and audit queries, and
+  handles `ADMIN_SUPER_ADMIN_REQUIRED` by invalidating the session query with
+  a toast. `StandingDetails` renders suspension and payments-pause details
+  independently instead of keying off `status`.
+- **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
+  (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
+  Production health returns 200, `/admin/login` serves the SPA, and
+  unauthenticated `GET /v1/admin/overview` returns 401 with `Cache-Control:
+  no-store`. The one remaining staff account (`super-test@example.com`) is a
+  `super_admin` with zero memberships and 2FA enabled; live interactive
+  login/2FA smoke still requires its credentials. `npm run
+  migrate:stock-conditions -- --dry-run` and `npm run migrate:carried-balances --
+  --dry-run` both reported 0 rows on the production database (the older
+  `migrate:tenants` script no longer exists).
+- **Deferred (Phase 2+ remaining):** stock adjustments, AI toggle, webhook
+  replay/retry, and staff management remain unimplemented. The approved Phase 2
+  business controls (suspend/restore business and pause/resume online payments)
+  are implemented from `tasks/admin-phase2-plan.md`.
 
 ## Not yet implemented
 
@@ -340,10 +379,11 @@ described in [PRD.md](./PRD.md).
   `/privacy` + `PRIVACY.md` still need the AI sub-processor entry before
   turning a real provider on in production.
 - Live staging/production smoke checks in `tasks/smoke-test.md` still need to be
-  run; also confirm the production Paystack webhook is subscribed to
+  run end to end (interactive staff login + 2FA and trader redirect need
+  credentials); also confirm the production Paystack webhook is subscribed to
   `subscription.create`, `invoice.update`, `invoice.payment_failed`,
-  `subscription.not_renew` and `charge.success`, and run the data migrations
-  listed below.
+  `subscription.not_renew` and `charge.success`. The existing-database migrations
+  dry-ran clean on 2026-12-26 (no rows to change).
 
 ## Automated coverage
 
@@ -358,42 +398,60 @@ described in [PRD.md](./PRD.md).
 - HTTP integration tests drive the real Express app on an ephemeral port for
   every route family (auth, tenant, inventory, sales, payments, reports,
   subscriptions, webhooks, cron gates), plus staff-only admin access,
-  DB-fresh capability gates, suspension boundaries, webhook capture, cron
-  heartbeats, and the admin read contracts. Unit tests cover subscription
-  plans, billing periods, webhook signatures, retry rules, product validation,
-  trial dates, invoice math, AI parsing/provider guards, admin alerts, webhook
-  outcome aggregation, cron heartbeat health, and related helpers; the client
-  tests include admin guard/redirect logic and URL filter parsing. CI runs
-  typecheck/tests and lint/build on every push and PR, with integration tests
-  serial against its replica-set Mongo service.
+  DB-fresh capability gates, suspension boundaries, super-admin business
+  controls (permission matrix, validation, idempotent transitions,
+  independence, audit safety), webhook capture, cron heartbeats, and the
+  admin read contracts. Unit tests cover subscription plans, billing periods,
+  webhook signatures, retry rules, product validation, trial dates, invoice
+  math, AI parsing/provider guards, admin alerts, webhook outcome aggregation,
+  cron heartbeat health, and related helpers; the client tests include admin
+  guard/redirect logic, URL filter parsing, and the admin control
+  schemas/helpers (12 tests). CI runs typecheck/tests and lint/build on every
+  push and PR, with integration tests serial against its replica-set Mongo
+  service.
 
 ## Verification
 
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes
   (2026-12-26).
-- Client tests: `npx vitest run` — **146/146 pass** (2026-12-26), including 39
+- Client tests: `npx vitest run` — **158/158 pass** (2026-12-26), including 39
   admin guard/filter tests (25 in `admin-guards.test.ts`, including the
-  staff-role tenant-member check; 14 in `admin-filters.test.ts`).
+  staff-role tenant-member check; 14 in `admin-filters.test.ts`) and 12 new
+  admin business-control helper/schema tests in `admin-controls.test.ts`.
 - Server tests (against a throwaway test database via `TEST_MONGO_URI`):
-  `TEST_MONGO_URI=<replica-set-uri> npm test -- --test-concurrency=1` —
-  **294/294 pass** (2026-12-26), including the three new admin unit suites
-  (`admin-alerts`, `webhook-outcome`, `cron-heartbeat`), all five admin
-  integration suites (`webhook-capture`, `operations-health`, `admin-portal`,
-  `admin-grant`, `admin-access`), and the updated `http-core` and
-  `account-deletion` suites. Test databases can be cleaned with
-  `npm run clean:test-dbs`.
+  `TEST_MONGO_URI=<replica-set-uri> npm test -- --test-concurrency=1` ran
+  **295 tests: 294 pass, 1 environment failure** (2026-12-26). The new
+  `admin-controls.integration.test.ts` contract passed, as did all existing
+  admin (`admin-portal`, `admin-grant`, `admin-access`), `chargeback`,
+  `invoice-payment`, audit, and related suites. The single failure was
+  `purchase-order.integration.test.ts` hitting the shared Atlas cluster's
+  500-collection cap (`506 collections of 500`), not an assertion; after
+  `npm run clean:test-dbs`, the purchase-order suite reran **5/5 pass**. CI runs
+  the same full command against a fresh replica-set Mongo service. Test
+  databases can be cleaned with `npm run clean:test-dbs`.
 - Client build/type-check: `npm run build` — passes (2026-12-26).
 - Client lint: `npm run lint` — passes (2026-12-26; 0 errors, 2 known
   react-hook-form warnings).
-- Manual browser smoke of the built `/admin` client (mocked API): anonymous
-  `/admin` redirects to `/admin/login?redirectTo=...`; non-staff login shows the
-  "does not have admin access" state with no admin chrome; staff without 2FA
-  lands on `/admin/setup-2fa`; staff with 2FA renders the overview shell and
-  businesses screen with URL filters; unknown `/admin/*` renders the in-shell
-  not-found page (2026-12-25).
-- Before deploying to an existing database, run `npm run migrate:tenants`,
-  `npm run migrate:stock-conditions`, and `npm run migrate:carried-balances`
-  once from `server/` (all idempotent).
+- Phase 1 manual browser smoke of the built `/admin` client (mocked API):
+  anonymous `/admin` redirects to `/admin/login?redirectTo=...`; non-staff login
+  shows the "does not have admin access" state with no admin chrome; staff
+  without 2FA lands on `/admin/setup-2fa`; staff with 2FA renders the overview
+  shell and businesses screen with URL filters; unknown `/admin/*` renders the
+  in-shell not-found page (2026-12-25).
+- Phase 2 manual browser smoke of `/admin/businesses/:tenantId` (Playwright
+  against the Vite dev server, mocked API, 2026-12-26): super admin sees the
+  controls card and dialogs with required/optional labels, consequence copy,
+  live reason counter, required reason + exact uppercase confirmation
+  validation, success and no-op toasts, immediate detail refresh, optional
+  reason omitted/trimmed on the wire, and independent suspension/payments
+  displays (both states visible together); a `403 ADMIN_SUPER_ADMIN_REQUIRED`
+  shows the toast, refetches the session, hides the controls and shows the
+  admin read-only note; mobile width has no horizontal overflow and buttons
+  remain 44px tall; desktop and mobile screenshots reviewed.
+- Existing-database migrations: `npm run migrate:stock-conditions` and
+  `npm run migrate:carried-balances` from `server/` (both idempotent,
+  `--dry-run` supported). Both dry-ran clean (0 rows) on production on
+  2026-12-26.
 
 ### Recent live checks (2026-12-23 → 2026-12-24)
 

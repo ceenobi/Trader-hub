@@ -1695,6 +1695,25 @@ export type AdminBusinessDetailBody = {
 export type AdminBusinessDetailResponse =
   ApiSuccessResponse<AdminBusinessDetailBody>;
 
+/** Phase 2 admin business controls (mirrors server mutation contract). */
+export type AdminBusinessControlAction =
+  | "suspend"
+  | "restore"
+  | "pause"
+  | "resume";
+
+export type AdminBusinessControlRequest = {
+  reason?: string;
+  confirmation: string;
+};
+
+export type AdminBusinessControlBody = {
+  changed: boolean;
+};
+
+export type AdminBusinessControlResponse =
+  ApiSuccessResponse<AdminBusinessControlBody>;
+
 export type AdminAuditBody = {
   items: AdminAuditItem[];
   total: number;

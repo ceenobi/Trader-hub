@@ -5,14 +5,44 @@ import { destroyTenantSessions } from "../libs/session.js";
 import { recordAudit } from "./audit.service.js";
 import type { AuditActorRole } from "../types/audit.js";
 
+export const SUSPENSION_REASON_MESSAGE =
+  "Enter a reason of up to 300 characters.";
+
 export type SuspensionActor = {
   actorId: string | null;
   actorRole: AuditActorRole;
+  ip?: string;
+  userAgent?: string;
 };
 
-type SuspensionResult =
+export type SuspensionResult =
   | { success: true; changed: boolean }
   | { success: false; status: 400 | 404; message: string };
+
+/** Trims a required reason and rejects blank/over-300 values. */
+export const normalizeRequiredControlReason = (
+  reason: string,
+): string | null => {
+  const trimmed = reason.trim();
+  if (!trimmed || trimmed.length > 300) return null;
+  return trimmed;
+};
+
+/**
+ * Trims an optional reason. Returns `undefined` when omitted, `null` when
+ * supplied but invalid (blank or over 300 characters).
+ */
+export const normalizeOptionalControlReason = (
+  reason: string | undefined,
+): string | undefined | null => {
+  if (reason === undefined) return undefined;
+  return normalizeRequiredControlReason(reason);
+};
+
+const auditActorFields = (actor: SuspensionActor) => ({
+  ...(actor.ip && { ip: actor.ip }),
+  ...(actor.userAgent && { userAgent: actor.userAgent }),
+});
 
 /**
  * Suspends a business: blocks sign-in, app access and public invoice/statement
@@ -28,12 +58,12 @@ export const suspendTenantService = async ({
   reason: string;
   actor: SuspensionActor;
 }): Promise<SuspensionResult> => {
-  const trimmed = reason.trim();
-  if (!trimmed || trimmed.length > 300) {
+  const trimmed = normalizeRequiredControlReason(reason);
+  if (!trimmed) {
     return {
       success: false,
       status: 400,
-      message: "Enter a reason of up to 300 characters.",
+      message: SUSPENSION_REASON_MESSAGE,
     };
   }
 
@@ -88,6 +118,7 @@ export const suspendTenantService = async ({
     targetId: tenantId,
     summary: `Suspended ${tenant.name}`,
     metadata: { reason: trimmed },
+    ...auditActorFields(actor),
   });
 
   return { success: true, changed: true };
@@ -96,11 +127,22 @@ export const suspendTenantService = async ({
 /** Clears a business suspension without touching online-payments pause state. */
 export const restoreTenantService = async ({
   tenantId,
+  reason,
   actor,
 }: {
   tenantId: string;
   actor: SuspensionActor;
+  reason?: string;
 }): Promise<SuspensionResult> => {
+  const normalizedReason = normalizeOptionalControlReason(reason);
+  if (reason !== undefined && normalizedReason === null) {
+    return {
+      success: false,
+      status: 400,
+      message: SUSPENSION_REASON_MESSAGE,
+    };
+  }
+
   if (!Types.ObjectId.isValid(tenantId)) {
     return { success: false, status: 404, message: "Business not found." };
   }
@@ -112,10 +154,14 @@ export const restoreTenantService = async ({
     return { success: true, changed: false };
   }
 
-  await tenantModel.updateOne(
-    { _id: tenant._id },
+  const updated = await tenantModel.updateOne(
+    { _id: tenant._id, suspendedAt: { $ne: null } },
     { $unset: { suspendedAt: 1, suspendedReason: 1, suspendedBy: 1 } },
   );
+  if (updated.modifiedCount === 0) {
+    return { success: true, changed: false };
+  }
+
   await recordAudit({
     tenantId,
     actorId: actor.actorId,
@@ -124,6 +170,8 @@ export const restoreTenantService = async ({
     targetType: "tenant",
     targetId: tenantId,
     summary: `Restored ${tenant.name}`,
+    ...(normalizedReason && { metadata: { reason: normalizedReason } }),
+    ...auditActorFields(actor),
   });
 
   return { success: true, changed: true };

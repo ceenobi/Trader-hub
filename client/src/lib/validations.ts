@@ -596,3 +596,47 @@ export const adminSetupPasswordSchema = z.strictObject({
     .string({ message: "Password is required" })
     .min(1, { message: "Password is required" }),
 });
+
+/** Shared reason/confirmation rules for the super-admin business controls. */
+const ADMIN_CONTROL_REASON_MESSAGE = "Enter a reason of up to 300 characters.";
+
+const adminControlRequiredReasonSchema = z
+  .string({ message: ADMIN_CONTROL_REASON_MESSAGE })
+  .trim()
+  .min(1, { message: ADMIN_CONTROL_REASON_MESSAGE })
+  .max(300, { message: ADMIN_CONTROL_REASON_MESSAGE });
+
+// Optional reason may start blank in the form; the request builder omits a
+// blank value so the server never receives `reason: ""`.
+const adminControlOptionalReasonSchema = z
+  .string({ message: ADMIN_CONTROL_REASON_MESSAGE })
+  .trim()
+  .max(300, { message: ADMIN_CONTROL_REASON_MESSAGE })
+  .optional();
+
+const adminControlConfirmationSchema = (phrase: string) =>
+  z
+    .string({ message: `Type ${phrase} to confirm.` })
+    .refine((value) => value === phrase, {
+      message: `Type ${phrase} to confirm.`,
+    });
+
+export const adminSuspendBusinessSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("SUSPEND"),
+});
+
+export const adminRestoreBusinessSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("RESTORE"),
+});
+
+export const adminPausePaymentsSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("PAUSE"),
+});
+
+export const adminResumePaymentsSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("RESUME"),
+});

@@ -150,8 +150,16 @@ Skip `/cron-email` only if you accept slower email delivery and no retention cle
 
 ## 6. Platform admin accounts
 
-The read-only `/admin` portal uses separate staff accounts (`admin`, `super_admin`)
-with no tenant membership. No HTTP route can create or promote them; create the
+The `/admin` portal uses separate staff accounts (`admin`, `super_admin`)
+with no tenant membership. Both roles can read; only `super_admin` can suspend or
+restore a business or pause/resume online payments from `/admin/businesses/:tenantId`.
+Mutations are super-admin-only without 2FA enrollment, require the exact confirmation
+phrase (`SUSPEND`, `RESTORE`, `PAUSE`, `RESUME`), require a reason for suspend/pause
+(optional for restore/resume), return `{ changed: boolean }` (`changed: false` is a
+no-op with no audit row), and record one audit row per actual change. Suspension and
+payments pause are independent; manually resuming payments while lost chargebacks
+remain in the 90-day window is allowed, and a later lost chargeback can auto-pause
+again. No HTTP route can create or promote staff accounts; create the
 first admin (or another staff account) from `server/` against the target database:
 
 ```

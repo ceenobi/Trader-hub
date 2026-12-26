@@ -19,6 +19,8 @@ import {
   ADMIN_2FA_REQUIRED_CODE,
   ADMIN_2FA_REQUIRED_MESSAGE,
   ADMIN_ACCESS_DENIED_MESSAGE,
+  ADMIN_SUPER_ADMIN_REQUIRED_CODE,
+  ADMIN_SUPER_ADMIN_REQUIRED_MESSAGE,
   GENERIC_ACCESS_DENIED_MESSAGE,
 } from "../libs/auth-messages.js";
 import { isStaffRole } from "../types/auth.js";
@@ -400,6 +402,24 @@ export const requireAdminCapability = async (
   } catch (error) {
     next(error);
   }
+};
+
+/**
+ * Phase 2 business controls require the higher staff tier. Runs after
+ * `requireAdminCapability`, which has already refreshed `req.session.role`
+ * from MongoDB on this request; do not trust any older client state.
+ */
+export const requireSuperAdminCapability = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void => {
+  if (req.session?.role !== "super_admin") {
+    return sendErrorResponse(res, 403, ADMIN_SUPER_ADMIN_REQUIRED_MESSAGE, {
+      code: ADMIN_SUPER_ADMIN_REQUIRED_CODE,
+    });
+  }
+  next();
 };
 
 /** Verify the scheduled-job secret (cron endpoints) */

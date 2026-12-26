@@ -380,7 +380,8 @@ test("admin access: fresh capability gate, staff 2FA enrollment, and suspension 
         false,
       );
 
-      // There are no admin mutations: non-GET methods are not routed.
+      // Only the four Phase 2 control POSTs are routed; every other non-GET
+      // admin method stays unrouted.
       const auditCountBeforeMutation = await AuditLog.countDocuments({});
       const postOverview = await request(baseUrl, "/v1/admin/overview", {
         method: "POST",

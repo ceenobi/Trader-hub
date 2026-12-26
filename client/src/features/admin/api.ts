@@ -1,8 +1,12 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { queryClient } from "@/lib/utils";
+import {
+  ADMIN_SUPER_ADMIN_REQUIRED_CODE,
+  adminBusinessControlPath,
+} from "@/lib/admin-controls";
 import {
   buildAuditApiPath,
   buildBusinessesApiPath,
@@ -13,6 +17,10 @@ import {
 } from "@/lib/admin";
 import type {
   AdminAuditBody,
+  AdminBusinessControlAction,
+  AdminBusinessControlBody,
+  AdminBusinessControlRequest,
+  AdminBusinessControlResponse,
   AdminBusinessDetailBody,
   AdminBusinessesBody,
   AdminOperationsBody,
@@ -113,6 +121,68 @@ export const isAdmin2faRequiredError = (error: unknown): boolean =>
   (error.details as { code?: unknown }).code === "ADMIN_2FA_REQUIRED";
 
 /**
+ * A staff account whose role was reduced (or whose fresh session is no longer
+ * super_admin) gets this 403 from the four business-control mutations.
+ */
+export const isAdminSuperAdminRequiredError = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  error.status === 403 &&
+  typeof error.details === "object" &&
+  error.details !== null &&
+  (error.details as { code?: unknown }).code ===
+    ADMIN_SUPER_ADMIN_REQUIRED_CODE;
+
+export type AdminAuthFailureTarget = "setup-2fa" | "login";
+
+/**
+ * Where an admin read/mutation rejection should send the browser. Shared by
+ * the query guard and mutation error handling so the destinations match.
+ */
+export const adminAuthFailureTarget = (
+  error: unknown,
+): AdminAuthFailureTarget | null => {
+  if (!(error instanceof ApiError)) return null;
+  if (isAdmin2faRequiredError(error)) return "setup-2fa";
+  if (error.status === 401 || error.status === 403) return "login";
+  return null;
+};
+
+export type AdminBusinessControlInput = {
+  action: AdminBusinessControlAction;
+  tenantId: string;
+  body: AdminBusinessControlRequest;
+};
+
+/**
+ * Super-admin-only business controls. On success refresh only the detail,
+ * business lists, overview, and audit trail; sessions, operations, and
+ * webhooks are left alone.
+ */
+export const useAdminBusinessControl = () =>
+  useMutation({
+    mutationFn: async ({
+      action,
+      tenantId,
+      body,
+    }: AdminBusinessControlInput): Promise<AdminBusinessControlResponse> =>
+      api.post<AdminBusinessControlBody>(
+        adminBusinessControlPath(action, tenantId),
+        body,
+      ),
+    onSuccess: async (_response, { tenantId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: adminQueryKeys.business(tenantId),
+          exact: true,
+        }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "businesses"] }),
+        queryClient.invalidateQueries({ queryKey: adminQueryKeys.overview }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
+      ]);
+    },
+  });
+
+/**
  * Turns the server's authoritative admin gate responses into the right
  * redirects: a missing/existing non-admin session goes back to the admin
  * login, and a stale 2FA state goes to the enrollment screen. Active data is
@@ -123,9 +193,10 @@ export const useAdminQueryGuard = (error: unknown): void => {
   const location = useLocation();
 
   useEffect(() => {
-    if (!(error instanceof ApiError)) return;
+    const target = adminAuthFailureTarget(error);
+    if (!target) return;
     const current = `${location.pathname}${location.search}`;
-    if (isAdmin2faRequiredError(error)) {
+    if (target === "setup-2fa") {
       void queryClient.invalidateQueries({ queryKey: ["session"] });
       navigate(
         `/admin/setup-2fa?redirectTo=${encodeURIComponent(current)}`,
@@ -133,11 +204,9 @@ export const useAdminQueryGuard = (error: unknown): void => {
       );
       return;
     }
-    if (error.status === 401 || error.status === 403) {
-      queryClient.removeQueries({ queryKey: ["session"] });
-      navigate(`/admin/login?redirectTo=${encodeURIComponent(current)}`, {
-        replace: true,
-      });
-    }
+    queryClient.removeQueries({ queryKey: ["session"] });
+    navigate(`/admin/login?redirectTo=${encodeURIComponent(current)}`, {
+      replace: true,
+    });
   }, [error, location.pathname, location.search, navigate]);
 };

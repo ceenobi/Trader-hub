@@ -61,14 +61,15 @@ function BrandPanel() {
           Support with a clear paper trail.
         </h2>
         <p className="mt-4 text-body-lg leading-7 text-chrome-text">
-          Read-only visibility into businesses, subscriptions, operations and
-          audit history. Every screen you open is recorded.
+          Visibility into businesses, subscriptions, payments, operations and
+          audit history. Super admins can change a business&apos;s standing or
+          online-payments state. Every screen and change is recorded.
         </p>
       </div>
 
       <p className="hidden text-micro leading-5 text-chrome-muted lg:block">
-        Authorised Ownashop staff only. Suspension, billing and configuration
-        changes are not available from this portal.
+        Authorised Ownashop staff only. Suspension and online-payment changes
+        are restricted to super admins and recorded in the audit trail.
       </p>
     </aside>
   );

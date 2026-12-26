@@ -869,7 +869,8 @@ const routes: RouteObject[] = [
         handle: {
           seo: {
             title: "Ownashop admin",
-            description: "Read-only Ownashop staff operations console.",
+            description:
+              "Ownashop staff operations console for businesses, subscriptions, payments and audit.",
             noindex: true,
           },
         },
