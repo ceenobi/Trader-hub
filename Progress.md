@@ -375,6 +375,22 @@ described in [PRD.md](./PRD.md).
   that requests an admin-portal link for the signed-in staff email. The shared
   reset form clears the cached client session on success so login guards do
   not bounce a revoked session back into the portal.
+- **Deployed admin password recovery (2026-12-27):** merged in PR #120
+  (`05464e7`) and live on Render (`ownashop-api` and `ownashop-staging`) and
+  Vercel production (`ownashop`; staging also READY) at that commit. Production
+  and staging `/health` return 200 and `/admin/forgot-password` and
+  `/admin/reset-password` serve the new SPA. Deployed API probes against
+  `https://ownashop-api.onrender.com` and
+  `https://ownashop-staging.onrender.com`: `POST /v1/auth/forgot-password` with
+  `portal: "trader"` returns 400 validation error, while the `portal: "admin"`
+  and plain requests for an unused `.invalid` address return the generic 200
+  (no email queued); unauthenticated `GET /v1/admin/overview` returns 401 with
+  `Cache-Control: no-store`. `client/e2e/admin-recovery.spec.ts` was updated to
+  stub both local `/api/v1/*` and deployed `/v1/*` API paths, and passes 4/4
+  against `https://ownashop.vercel.app` and
+  `https://ownashop-staging.vercel.app` with stubbed APIs (no production auth
+  writes or email sent). Live staff sign-in/reset-email smoke remains subject
+  to the production database decision below.
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and

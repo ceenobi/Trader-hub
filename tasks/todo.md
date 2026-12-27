@@ -7,6 +7,8 @@ portal without weakening trader auth rules or TOTP 2FA.
 - [x] Client: extract shared `PasswordResetForm` (used by trader and admin reset pages, clears cached session on success); add `/admin/forgot-password`, `/admin/reset-password`, login "Forgot password?" link, and sidebar/mobile reset action with confirmation modal; mirror `portal` in client schema.
 - [x] Tests: server integration `admin-password-reset.integration.test.ts` (1/1 pass); client schema test additions (158/158 pass).
 - [x] Verification: server typecheck clean; client lint (0 errors, 2 known warnings) and build pass; Playwright recovery smoke `e2e/admin-recovery.spec.ts` 4/4 pass against local dev server with stubbed API.
+- [x] PR #120 CI green and squash-merged to `main` (`05464e7`, 2026-12-27).
+- [x] Deployed: Render `ownashop-api` and `ownashop-staging` live at `05464e7`; Vercel production `ownashop` and staging READY at `05464e7`; prod/staging `/health` 200; invalid portal 400 vs generic 200 for unknown addresses; unauth admin overview 401 `no-store`; stubbed Playwright recovery tests 4/4 pass against production and staging URLs after teaching the spec to match deployed `/v1/*` API paths.
 
 # Paystack renewal matching fix — 2026-12-24
 
