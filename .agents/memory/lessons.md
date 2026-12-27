@@ -3,6 +3,25 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Verify branch-scoped Vercel envs from the deployed bundle — 2026-12-27
+
+- **A staging branch can silently keep calling the production API if the
+  branch-scoped `VITE_API_URL` is missing or ignored.** After deploying a
+  branch preview, fetch the public alias HTML and grep its built JS assets for
+  the expected API host before calling staging verified. With
+  `ssoProtection.deploymentType: "all_except_custom_domains"` (or higher),
+  branch aliases are protected by Vercel Authentication; making a branch alias
+  public requires either a custom branch domain or disabling project SSO
+  protection, which exposes every preview URL.
+
+## Render API service updates do not deploy — 2026-12-27
+
+- **Changing a Render service's branch via `PATCH /v1/services/{id}` updates
+  configuration only; it does not trigger a deploy even with autoDeploy on.**
+  Push a commit to the newly configured branch or call the service deploy
+  endpoint, then verify `/health` and the deploy history commit before testing.
+  Also update the service's `CLIENT_URL` when the staging client URL changes.
+
 ## Clear cached session after password reset before navigating — 2026-12-27
 
 - **The server revokes all sessions on reset, but the client React Query cache still

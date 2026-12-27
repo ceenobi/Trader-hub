@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    # `main` deploys production; the long-lived `staging` branch deploys
+    # staging. Both must pass CI on push as well as on pull requests.
+    branches: [main, master, staging]
   pull_request:
 
 # Read-only token: CI only needs to check out and build the code.

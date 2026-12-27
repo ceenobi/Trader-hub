@@ -3,6 +3,30 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## One Vercel project with `staging` branch and `main` production — 2026-12-27
+
+- **Context:** Staging previously had its own Vercel project (`ownashop-staging`),
+  duplicating configuration and drifting from production. The owner asked for
+  one `ownashop` project where production deploys from `main` and staging
+  deploys from a dedicated `staging` branch.
+- **Decision:** Keep a permanent `staging` branch. Render `ownashop-staging`
+  tracks `staging`; Render `ownashop-api` stays on `main`. The single Vercel
+  `ownashop` project serves production from `main` and a preview deployment
+  from `staging`; a branch-scoped Preview `VITE_API_URL` for `staging` points
+  to `https://ownashop-staging.onrender.com/v1`. The staging client URL is the
+  stable branch alias `https://ownashop-git-staging-cobis-projects.vercel.app`;
+  Render staging `CLIENT_URL` matches it. CI runs on pushes to `staging` and
+  `main` as well as PRs. Feature PRs target `staging`; production promotion is
+  a `staging` -> `main` merge; hotfixes on `main` are merged back to `staging`.
+- **Consequences:** `ssoProtection` is disabled on `ownashop` so the public
+  staging branch alias is reachable, which also makes other preview URLs
+  public; never put secrets in `VITE_*`. Restoring private previews requires
+  assigning a custom branch domain to `staging` and re-enabling Vercel
+  Authentication with "all except custom domains". The retired
+  `ownashop-staging` Vercel project still needs dashboard-confirmed deletion.
+  Promotion creates a new merge commit on `main`, so smoke staging before
+  merging and smoke production after.
+
 ## Admin password recovery is staff-only via `portal: "admin"` — 2026-12-27
 
 - **Context:** Platform staff had no recovery path from `/admin/login` or inside

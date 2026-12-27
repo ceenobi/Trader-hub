@@ -1,7 +1,8 @@
 # Contributing
 
-Short version: branch from `main`, keep the change small, prove it works, open
-a pull request.
+Short version: branch from `staging`, keep the change small, prove it works,
+open a pull request into `staging`. After staging is verified, `staging` is
+merged into `main` to deploy production.
 
 ## Setup
 
@@ -33,7 +34,9 @@ npm run dev            # http://localhost:3900, proxies /api to :3800
 - Imperative subject under ~72 characters, e.g.
   `feat(ai): add order capture`.
 - The PR template asks what changed, how it was tested, and the rollback.
-- `main` is protected: pull requests only, CI green, squash merge.
+- `staging` and `main` are protected: pull requests only, CI green, squash
+  merge. Promote by merging `staging` into `main`; after a hotfix on `main`,
+  merge `main` back into `staging`.
 
 ## Security
 

@@ -3,22 +3,57 @@
 The API runs on **Render** (long-running Express server: SSE, cron endpoints, Paystack
 webhooks), the client on **Vercel** (static SPA), and MongoDB stays on **Atlas**.
 
-## 1. Domains (free-plan setup)
+## 1. Environments and branches
 
-The planned setup is **no custom domain**: the client on `https://ownashop.vercel.app` and the
-API on `https://ownashop-api.onrender.com`. Those are different sites, so the session cookie must
-be `SameSite=None; Secure`. That is already configured in `server/src/config/auth.ts` for
-production (development keeps Lax).
+One Vercel project (`ownashop`) and two Render web services are driven by two
+long-lived branches:
+
+| Environment | Git branch | Render API | Vercel client | Database |
+| --- | --- | --- | --- | --- |
+| Production | `main` | `ownashop-api` → `https://ownashop-api.onrender.com` | `ownashop` production → `https://ownashop.vercel.app` | `ownashop-prod` |
+| Staging | `staging` | `ownashop-staging` → `https://ownashop-staging.onrender.com` | `ownashop` preview from `staging` → `https://ownashop-git-staging-cobis-projects.vercel.app` | `ownashop_staging` |
+
+Workflow:
+
+```
+feature branch -> PR into staging -> CI green -> merge to staging
+staging -> auto-deploy Render staging + Vercel staging branch -> smoke test
+staging -> merge into main -> auto-deploy Render production + Vercel production
+hotfix: branch from main -> PR into main -> merge main back into staging afterward
+```
+
+CI (`.github/workflows/ci.yml`) runs on pull requests and pushes to `staging`,
+`main`, and `master`. The `staging` branch is permanent and should stay ahead of
+or equal to `main` only by reviewed merges back from `main` after hotfixes.
+
+Vercel's stable staging URL is the `staging` branch alias of the single
+`ownashop` project. Vercel Authentication (SSO protection) is disabled on
+`ownashop` so that alias is publicly reachable; that also makes other preview
+deployment URLs public. Never put secrets in `VITE_*` variables (they are baked
+into the client bundle regardless). If preview URLs need to be private again,
+assign a custom branch domain to `staging` and re-enable Vercel Authentication
+with "all except custom domains".
+
+## 2. Domains (free-plan setup)
+
+The setup is **no custom domain**: production uses the client on
+`https://ownashop.vercel.app` and the API on `https://ownashop-api.onrender.com`;
+staging uses `https://ownashop-git-staging-cobis-projects.vercel.app` and
+`https://ownashop-staging.onrender.com`. Each client/API pair is cross-site, so
+the session cookie is `SameSite=None; Secure` (already configured in
+`server/src/config/auth.ts` for production; development keeps Lax).
 
 Caveats of cross-site cookies on free plans:
 
-- `CLIENT_URL` must be exactly `https://ownashop.vercel.app` (CORS and trusted origins read it).
+- `CLIENT_URL` must exactly match the client origin: `https://ownashop.vercel.app`
+  in production and `https://ownashop-git-staging-cobis-projects.vercel.app` in
+  staging (CORS and trusted origins read it).
 - Some browsers (notably Safari/iOS with third-party cookie blocking) may still refuse the
   cookie. Chrome and Firefox accept it over HTTPS. A custom domain later removes this risk.
 - Render's free web service sleeps after inactivity, so the first request is slow (cold start)
   and the SSE stream reconnects when it wakes. That is expected, not a bug.
 
-## 2. Render (API server)
+## 3. Render (API server)
 
 Create a **Web Service** from this repo with:
 
@@ -77,6 +112,20 @@ SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; 0-1, defaults to 0.1 in production
 
 Do not set `QSTASH_DEV` in production.
 
+Service branches and environment differences:
+
+- `ownashop-api` (production): branch `main`, `NODE_ENV=production`,
+  `DB_NAME=ownashop-prod`, `SENTRY_ENVIRONMENT=production`,
+  `CLIENT_URL=https://ownashop.vercel.app`, `BETTER_AUTH_URL`/`PUBLIC_API_URL`
+  = `https://ownashop-api.onrender.com`.
+- `ownashop-staging` (staging): branch `staging`, `NODE_ENV=production`,
+  `DB_NAME=ownashop_staging`, `SENTRY_ENVIRONMENT=staging`,
+  `CLIENT_URL=https://ownashop-git-staging-cobis-projects.vercel.app`,
+  `BETTER_AUTH_URL`/`PUBLIC_API_URL` =
+  `https://ownashop-staging.onrender.com`.
+- Render API service updates do not deploy by themselves; push to the configured
+  branch (or trigger a deploy) after changing branch/env settings.
+
 ### Connecting the AI provider (optional)
 
 AI order capture stays hidden until these exist on the service. Any
@@ -100,17 +149,28 @@ UPSTASH_VECTOR_REST_TOKEN=...
   Settings -> Business profile (owner only). Leaving `AI_API_KEY` unset keeps
   the feature hidden and everything else working.
 
-## 3. Vercel (client)
+## 4. Vercel (client)
 
-Import the repo and set the project root to `client`.
+The single `ownashop` project imports this repo with the project root set to
+`client`. Production deployments come from `main`; preview deployments for the
+`staging` branch serve the staging client at its branch alias. `ssoProtection`
+is disabled on the project (see section 1), so keep all preview URLs safe to
+expose.
 
 ```
-VITE_API_URL=https://api.example.com/v1
+VITE_API_URL=https://ownashop-api.onrender.com/v1   # production + default preview
+VITE_API_URL=https://ownashop-staging.onrender.com/v1  # preview override for branch `staging`
 VITE_POSTHOG_KEY=...            # optional
 VITE_POSTHOG_HOST=https://us.i.posthog.com
 VITE_SENTRY_DSN=...             # optional
 SENTRY_AUTH_TOKEN=...           # optional; uploads source maps, org:ci token
 ```
+
+The second `VITE_API_URL` is a branch-scoped Preview variable for Git branch
+`staging` (Vercel project settings → Environment Variables → Preview → branch
+`staging`; CLI: `vercel env add VITE_API_URL preview --git-branch staging`).
+The global value points at production and applies to production and all other
+preview branches.
 
 `SENTRY_AUTH_TOKEN` is a build-time secret for the Sentry Vite plugin. Without it the
 build still succeeds, it just ships no source maps. The client's release name is the
@@ -121,19 +181,22 @@ under, and its environment comes from `VERCEL_ENV` (`production` / `preview`).
 redeploy, not at runtime. `client/vercel.json` rewrites every path to `index.html` so deep links
 and the 404 page work. There is no Vite proxy in production, so `VITE_API_URL` must be absolute.
 
-## 4. Provider dashboards
+## 5. Provider dashboards
 
 - **Google Cloud Console** (OAuth client, Web application):
-  - Authorized JavaScript origin: `https://app.example.com`
-  - Authorized redirect URI: `https://api.example.com/api/auth/callback/google`
+  - Authorized JavaScript origin: `https://ownashop.vercel.app` (and the staging branch alias if
+    staging uses Google sign-in)
+  - Authorized redirect URI: `https://ownashop-api.onrender.com/api/auth/callback/google` (and
+    `https://ownashop-staging.onrender.com/api/auth/callback/google` for staging)
   - Keep `http://localhost:3800/api/auth/callback/google` for local development.
-- **Paystack**: webhook URL `https://api.example.com/webhooks/paystack`; callback URLs must point
-  at the Vercel origin. Enable `charge.success`, `invoice.create`, `invoice.update`,
+- **Paystack**: webhook URL `https://ownashop-api.onrender.com/webhooks/paystack` (staging:
+  `https://ownashop-staging.onrender.com/webhooks/paystack`); callback URLs must point
+  at the matching Vercel origin. Enable `charge.success`, `invoice.create`, `invoice.update`,
   `invoice.payment_failed`, `subscription.create`, `subscription.disable`,
   `subscription.not_renew`, and `charge.dispute.*`; renewals need `subscription.create` and
   `invoice.update` (or a plan-tagged `charge.success`) to stay in sync.
 
-## 5. Scheduling the cron endpoints
+## 6. Scheduling the cron endpoints
 
 Nothing in the app calls these on a timer, so schedule them (QStash schedules or Render cron
 jobs) with the `x-cron-secret` header set to `CRON_SECRET`:
@@ -148,7 +211,7 @@ jobs) with the `x-cron-secret` header set to `CRON_SECRET`:
 
 Skip `/cron-email` only if you accept slower email delivery and no retention cleanup.
 
-## 6. Platform admin accounts
+## 7. Platform admin accounts
 
 The `/admin` portal uses separate staff accounts (`admin`, `super_admin`)
 with no tenant membership. Both roles can read; only `super_admin` can suspend or
@@ -183,9 +246,10 @@ npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admi
   MongoDB fallback). Admin views make no live Paystack, Brevo, QStash,
   Cloudinary or Upstash data calls.
 
-## 7. First-deploy checklist
+## 8. First-deploy checklist
 
-1. `GET https://api.example.com/health` returns 200.
+1. `GET https://ownashop-api.onrender.com/health` and
+   `GET https://ownashop-staging.onrender.com/health` return 200.
 2. Register a new account on the Vercel site, verify the email, finish onboarding.
 3. Log out and back in (cookie round trip across the two origins).
 4. Google sign-in completes once.
@@ -193,8 +257,10 @@ npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admi
    webhook marks it paid.
 6. The bell and sidebar badges update (SSE works on Render).
 7. Trigger each cron endpoint once with the secret.
+8. On staging, confirm the client bundle calls the staging API (not production)
+   and that auth cookies/CORS work on the branch alias.
 
-## 8. Rollback
+## 9. Rollback
 
 Render keeps previous deploys ("Rollback" in the service menu); Vercel can promote an older
 deployment instantly. Database changes are additive (Better Auth collections), so rolling the
