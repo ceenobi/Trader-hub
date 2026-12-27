@@ -109,7 +109,8 @@ Still to add:
 1. Done (2026-12-27): single Vercel `ownashop` project; `staging` branch created
    from `main`; Render staging tracks `staging`; branch-scoped staging
    `VITE_API_URL`; CI triggers on `staging`; staging client verified against
-   the staging API.
+   the staging API. Merged via PR #121, #124, and #125; production is live on
+   `main` at `e3e49fa` and staging on `staging` at `b54c3de`.
 2. Pending owner action: delete the retired `ownashop-staging` Vercel project
    from its Delete Project dashboard page, then confirm only `ownashop`
    remains.
