@@ -12,6 +12,22 @@ import mongoose from "mongoose";
  * Must be called before importing anything that reads `config/keys` (it caches
  * env at import): the test files import models and services dynamically.
  */
+/**
+ * Waits for every Mongoose model registered in this process to finish its
+ * initial collection and index builds.
+ *
+ * Better Auth wraps sign-up and session creation in a transaction. On a fresh
+ * throwaway database, any model still creating a collection or index in the
+ * background can trigger a catalog-change WriteConflict that aborts the auth
+ * transaction ("Failed to create user"). Call this after dynamic model imports
+ * and before any auth transaction, and again before serving app requests.
+ */
+export const initTestModels = async (): Promise<void> => {
+  await Promise.all(
+    Object.values(mongoose.models).map((model) => model.init()),
+  );
+};
+
 export const connectTestDb = async (): Promise<{
   dbName: string;
   close: () => Promise<void>;
