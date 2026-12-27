@@ -32,9 +32,12 @@ hotfix: branch from main -> PR into main -> merge main back into staging
 
 Keep `staging` and `main` in sync by merging, never by long-lived divergence.
 The owner chose a dedicated `staging` branch; commits reach production only
-through a reviewed `staging` -> `main` merge. After any hotfix on `main`, merge
-`main` back into `staging` so the next staging deploy does not drop the fix. CI
-runs on both branches and every PR.
+through a reviewed `staging` -> `main` merge. Squash feature PRs into `staging`,
+and use a **merge commit** for promotion PRs so `staging` stays an ancestor of
+`main`; squash-promoting between two long-lived branches causes the next
+promotion PR to conflict. After any hotfix on `main`, merge `main` back into
+`staging` so the next staging deploy does not drop the fix. CI runs on both
+branches and every PR.
 
 ## 1. Lock main and staging (GitHub - do this first)
 

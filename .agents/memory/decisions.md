@@ -16,8 +16,9 @@ See `.agents/memory/index.md` for the format and rules.
   to `https://ownashop-staging.onrender.com/v1`. The staging client URL is the
   stable branch alias `https://ownashop-git-staging-cobis-projects.vercel.app`;
   Render staging `CLIENT_URL` matches it. CI runs on pushes to `staging` and
-  `main` as well as PRs. Feature PRs target `staging`; production promotion is
-  a `staging` -> `main` merge; hotfixes on `main` are merged back to `staging`.
+  `main` as well as PRs. Feature PRs target `staging` and squash-merge there;
+  production promotion is a `staging` -> `main` merge-commit PR; hotfixes on
+  `main` are merged back to `staging`.
 - **Consequences:** `ssoProtection` is disabled on `ownashop` so the public
   staging branch alias is reachable, which also makes other preview URLs
   public; never put secrets in `VITE_*`. Restoring private previews requires

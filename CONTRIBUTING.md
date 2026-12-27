@@ -34,8 +34,9 @@ npm run dev            # http://localhost:3900, proxies /api to :3800
 - Imperative subject under ~72 characters, e.g.
   `feat(ai): add order capture`.
 - The PR template asks what changed, how it was tested, and the rollback.
-- `staging` and `main` are protected: pull requests only, CI green, squash
-  merge. Promote by merging `staging` into `main`; after a hotfix on `main`,
+- `staging` and `main` are protected: pull requests only, CI green. Squash
+  feature PRs into `staging`. Promote with a merge-commit PR from `staging` into
+  `main` so `staging` stays an ancestor of `main`; after a hotfix on `main`,
   merge `main` back into `staging`.
 
 ## Security

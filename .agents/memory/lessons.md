@@ -3,6 +3,16 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Use a merge commit to promote `staging` to `main` — 2026-12-27
+
+- **Squash-merging `staging` into `main` makes the trees equal but the history
+  divergent; the next promotion PR conflicts on every file changed after the
+  previous promotion.** After #125 was squash-merged, #126 touched the same
+  docs again and #127 conflicted against `main` even though `staging` had the
+  newer content. Fix by merging `main` back into `staging` (resolving to the
+  newer staging docs) so `main` becomes an ancestor, then promote with a merge
+  commit. Feature PRs into `staging` can still be squash-merged.
+
 ## Verify branch-scoped Vercel envs from the deployed bundle — 2026-12-27
 
 - **A staging branch can silently keep calling the production API if the
