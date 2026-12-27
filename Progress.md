@@ -375,6 +375,37 @@ described in [PRD.md](./PRD.md).
   that requests an admin-portal link for the signed-in staff email. The shared
   reset form clears the cached client session on success so login guards do
   not bounce a revoked session back into the portal.
+- **Deployed admin password recovery (2026-12-27):** merged in PR #120
+  (`05464e7`) and live on Render (`ownashop-api` and `ownashop-staging`) and
+  Vercel production (`ownashop`; staging also READY) at that commit. Production
+  and staging `/health` return 200 and `/admin/forgot-password` and
+  `/admin/reset-password` serve the new SPA. Deployed API probes against
+  `https://ownashop-api.onrender.com` and
+  `https://ownashop-staging.onrender.com`: `POST /v1/auth/forgot-password` with
+  `portal: "trader"` returns 400 validation error, while the `portal: "admin"`
+  and plain requests for an unused `.invalid` address return the generic 200
+  (no email queued); unauthenticated `GET /v1/admin/overview` returns 401 with
+  `Cache-Control: no-store`. `client/e2e/admin-recovery.spec.ts` was updated to
+  stub both local `/api/v1/*` and deployed `/v1/*` API paths, and passes 4/4
+  against `https://ownashop.vercel.app` and
+  `https://ownashop-staging.vercel.app` with stubbed APIs (no production auth
+  writes or email sent). Live staff sign-in/reset-email smoke remains subject
+  to the production database decision below.
+- **Single-project Vercel staging with a `staging` branch (2026-12-27):**
+  created a permanent `staging` branch from `main`; Render staging
+  (`ownashop-staging`) now tracks `staging` while production (`ownashop-api`)
+  remains on `main`. Vercel `ownashop` serves production from `main` and the
+  staging branch preview at `https://ownashop-git-staging-cobis-projects.vercel.app`
+  with a branch-scoped Preview `VITE_API_URL` pointing to
+  `https://ownashop-staging.onrender.com/v1`; staging Render `CLIENT_URL` was
+  updated to that alias. Vercel `ssoProtection` is disabled on `ownashop` so
+  the staging branch alias is public (other preview URLs are public too; never
+  put secrets in `VITE_*`). CI now runs on pushes to `staging` as well as
+  `main`/`master` and PRs. Feature PRs target `staging`; production promotion
+  is a `staging` -> `main` merge, with `main` merged back to `staging` after
+  hotfixes. The separate Vercel `ownashop-staging` project is retired and
+  awaiting owner confirmation in the Vercel dashboard (MCP exposes only the
+  deletion link, not project deletion).
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and

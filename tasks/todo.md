@@ -1,3 +1,23 @@
+# Single Vercel project with staging branch — 2026-12-27
+
+Replace the separate `ownashop-staging` Vercel project with one `ownashop`
+project: production stays on `main`, staging deploys from a permanent `staging`
+branch (API and client together).
+
+- [x] Point Render `ownashop-staging` at the `staging` branch (production `ownashop-api` stays on `main`); staging `CLIENT_URL` updated to the new public staging alias.
+- [x] Configure Vercel `ownashop`: production branch `main`; `staging` branch preview uses staging API (`VITE_API_URL` branch override); stable staging URL `https://ownashop-git-staging-cobis-projects.vercel.app` reachable and public (project `ssoProtection` disabled, documented tradeoff).
+- [ ] Retire separate Vercel `ownashop-staging` project after staging verification — requires owner confirmation in Vercel dashboard (MCP only exposes the deletion link; no project delete tool).
+- [x] Update `.github/workflows/ci.yml` to run on pushes to `staging` as well as `main`.
+- [x] Update `DEPLOY.md`, `CONTRIBUTING.md`, `README.md`, `tasks/devops.md`, `Progress.md`, and `.agents/memory/*`; verify staging/production health and admin probes; open PR #124 into `staging`.
+
+## Review
+
+- Staging branch alias `https://ownashop-git-staging-cobis-projects.vercel.app` is public (200) and serves `/admin/login`, `/admin/forgot-password`, and `/admin/reset-password` with the SPA root; its bundle calls `https://ownashop-staging.onrender.com/v1` only.
+- Production `https://ownashop.vercel.app` serves the same SPA routes; its bundle still calls `https://ownashop-api.onrender.com/v1` only.
+- Both APIs return 200 for `/health`, 401 with `Cache-Control: no-store` for unauthenticated `/v1/admin/overview`, 400 for `portal: "trader"`, and generic 200 for `portal: "admin"` / plain requests to an unused `.invalid` address (no emails sent, no production data or auth writes).
+- Staging Render `ownashop-staging` tracks `staging` and is live at `b34b793`; production `ownashop-api` stays on `main`.
+- Generated `ownashop-staging` Vercel project deletion remains an owner action in the Vercel dashboard; MCP only exposes the deletion link. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before this PR.
+
 # Dependency security audit — 2026-12-27
 
 Resolve the 3 moderate Dependabot/npm audit advisories on `main`.
@@ -15,6 +35,8 @@ portal without weakening trader auth rules or TOTP 2FA.
 - [x] Client: extract shared `PasswordResetForm` (used by trader and admin reset pages, clears cached session on success); add `/admin/forgot-password`, `/admin/reset-password`, login "Forgot password?" link, and sidebar/mobile reset action with confirmation modal; mirror `portal` in client schema.
 - [x] Tests: server integration `admin-password-reset.integration.test.ts` (1/1 pass); client schema test additions (158/158 pass).
 - [x] Verification: server typecheck clean; client lint (0 errors, 2 known warnings) and build pass; Playwright recovery smoke `e2e/admin-recovery.spec.ts` 4/4 pass against local dev server with stubbed API.
+- [x] PR #120 CI green and squash-merged to `main` (`05464e7`, 2026-12-27).
+- [x] Deployed: Render `ownashop-api` and `ownashop-staging` live at `05464e7`; Vercel production `ownashop` and staging READY at `05464e7`; prod/staging `/health` 200; invalid portal 400 vs generic 200 for unknown addresses; unauth admin overview 401 `no-store`; stubbed Playwright recovery tests 4/4 pass against production and staging URLs after teaching the spec to match deployed `/v1/*` API paths.
 
 # Paystack renewal matching fix — 2026-12-24
 

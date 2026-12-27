@@ -95,7 +95,7 @@ Client (`client/`):
 
 ## Testing and CI
 
-CI runs on every push to `main`/`master` and every pull request:
+CI runs on every push to `main`/`staging`/`master` and every pull request:
 
 - **Server:** `npm ci --ignore-scripts`, rebuild only allow-listed native
   packages (`bcrypt`, `esbuild`), typecheck, `npm test` against a MongoDB
