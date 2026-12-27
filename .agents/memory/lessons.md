@@ -3,6 +3,15 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Clear cached session after password reset before navigating — 2026-12-27
+
+- **The server revokes all sessions on reset, but the client React Query cache still
+  holds the old session for its 60s staleTime.** Navigating to `/admin/login` then hit
+  `adminGuestMiddleware`, which read the cached staff session and redirected straight
+  back into `/admin`. After any password reset success (trader or admin form), set
+  `queryClient.setQueryData(["session"], null)` (or clear the session query) before
+  routing to the login page.
+
 ## Verify migration script names against package.json before deploy (2026-12-26)
 
 - **Deployment docs drifted from the scripts:** `Progress.md` told operators to run

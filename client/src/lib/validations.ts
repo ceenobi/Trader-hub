@@ -338,6 +338,8 @@ const passwordSchema = z
 
 export const forgotPasswordSchema = z.object({
   email: z.email({ message: "Enter a valid email address" }),
+  /** Marks admin-portal recovery; only eligible staff receive a reset link. */
+  portal: z.literal("admin").optional(),
 });
 
 export const resetPasswordSchema = z.object({

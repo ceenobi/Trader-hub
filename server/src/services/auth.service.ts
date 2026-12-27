@@ -450,11 +450,33 @@ export const resendOtpService = async (
 
 export const forgotPasswordService = async (
   email: string,
+  portal?: "admin",
 ): Promise<ForgotPasswordResult> => {
+  const normalizedEmail = email.trim().toLowerCase();
+  const genericSuccess: ForgotPasswordResult = {
+    success: true,
+    message: "If that email has an account, a reset link is on its way.",
+  };
+
   try {
+    if (portal === "admin") {
+      // Admin recovery must never trigger trader reset mail. Only an eligible
+      // staff account (staff role and no membership row) gets a link; others
+      // receive the same generic response.
+      const user = await authUserModel
+        .findOne({ email: normalizedEmail })
+        .select("_id role")
+        .lean();
+      const eligibleStaff =
+        user && isStaffRole(user.role)
+          ? !(await memberModel.exists({ userId: user._id }))
+          : false;
+      if (!eligibleStaff) return genericSuccess;
+    }
+
     await auth.api.requestPasswordReset({
       body: {
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         redirectTo: `${env.CLIENT_URL}/reset-password`,
       },
     });
@@ -463,10 +485,7 @@ export const forgotPasswordService = async (
     logger.warn({ err: error }, "Password reset request failed");
   }
 
-  return {
-    success: true,
-    message: "If that email has an account, a reset link is on its way.",
-  };
+  return genericSuccess;
 };
 
 export const resetPasswordService = async (

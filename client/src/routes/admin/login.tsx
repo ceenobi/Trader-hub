@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate, Link, useSearchParams } from "react-router";
 import { z } from "zod";
 import {
   ArrowLeft,
@@ -10,7 +10,6 @@ import {
   EyeOff,
   Loader2,
   LockKeyhole,
-  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -31,49 +30,13 @@ import { cn, queryClient } from "@/lib/utils";
 import { getSessionQuery } from "@/middlewares/auth";
 import type { AuthResponse } from "@/types";
 import { AdminAlertBanner } from "@/features/admin/components";
+import { AdminAuthShell } from "./auth-shell";
 
 const maskEmail = (email: string): string => {
   const [name, domain] = email.split("@");
   if (!domain || !name) return email;
   return `${name.slice(0, 2)}${"*".repeat(Math.max(1, name.length - 2))}@${domain}`;
 };
-
-function BrandPanel() {
-  return (
-    <aside className="flex flex-col justify-between gap-10 bg-ink-950 p-6 text-chrome-text sm:p-10">
-      <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-lime text-lime-ink">
-          <ShieldCheck aria-hidden="true" className="size-5" />
-        </span>
-        <div>
-          <p className="font-heading text-lg font-bold leading-6 tracking-tight text-white">
-            Ownashop
-          </p>
-          <p className="text-caption text-chrome-muted">Admin console</p>
-        </div>
-      </div>
-
-      <div className="hidden max-w-md lg:block">
-        <p className="text-caption font-semibold uppercase tracking-[0.14em] text-lime">
-          Staff access
-        </p>
-        <h2 className="mt-3 font-heading text-display-lg font-bold leading-tight tracking-tight text-white">
-          Support with a clear paper trail.
-        </h2>
-        <p className="mt-4 text-body-lg leading-7 text-chrome-text">
-          Visibility into businesses, subscriptions, payments, operations and
-          audit history. Super admins can change a business&apos;s standing or
-          online-payments state. Every screen and change is recorded.
-        </p>
-      </div>
-
-      <p className="hidden text-micro leading-5 text-chrome-muted lg:block">
-        Authorised Ownashop staff only. Suspension and online-payment changes
-        are restricted to super admins and recorded in the audit trail.
-      </p>
-    </aside>
-  );
-}
 
 function TwoFactorForm({
   useBackupCode,
@@ -368,156 +331,155 @@ export default function AdminLogin() {
   const busy = loginMutation.isPending || finishing;
 
   return (
-    <div className="min-h-svh bg-ink-950 lg:grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-      <BrandPanel />
-      <main className="flex min-h-[calc(100svh-10rem)] items-center bg-background px-4 py-10 sm:px-8 lg:min-h-svh">
-        <div className="mx-auto w-full max-w-md">
-          {twoFactorRequired ? (
-            <TwoFactorForm
-              key={useBackupCode ? "backup" : "code"}
-              cooldown={cooldown}
-              onBack={() => {
-                setTwoFactorRequired(false);
-                setUseBackupCode(false);
-                setCooldown(0);
-              }}
-              onSendCode={sendEmailCode}
-              onToggleBackup={() => setUseBackupCode((value) => !value)}
-              onVerify={verifyTwoFactor}
-              pendingEmail={pendingEmail}
-              sendingCode={sendingCode}
-              twoFactorMethod={twoFactorMethod}
-              useBackupCode={useBackupCode}
-              verifying={verifying || finishing}
-            />
-          ) : (
-            <>
-              <p className="text-caption font-semibold uppercase tracking-[0.14em] text-status-healthy">
-                Staff sign in
-              </p>
-              <h1 className="mt-2 font-heading text-heading font-bold tracking-tight text-foreground">
-                Admin portal
-              </h1>
-              <p className="mt-2 text-body leading-6 text-muted-foreground">
-                Use your Ownashop staff account. Trader accounts cannot access
-                this portal.
-              </p>
+    <AdminAuthShell>
+      {twoFactorRequired ? (
+        <TwoFactorForm
+          key={useBackupCode ? "backup" : "code"}
+          cooldown={cooldown}
+          onBack={() => {
+            setTwoFactorRequired(false);
+            setUseBackupCode(false);
+            setCooldown(0);
+          }}
+          onSendCode={sendEmailCode}
+          onToggleBackup={() => setUseBackupCode((value) => !value)}
+          onVerify={verifyTwoFactor}
+          pendingEmail={pendingEmail}
+          sendingCode={sendingCode}
+          twoFactorMethod={twoFactorMethod}
+          useBackupCode={useBackupCode}
+          verifying={verifying || finishing}
+        />
+      ) : (
+        <>
+          <p className="text-caption font-semibold uppercase tracking-[0.14em] text-status-healthy">
+            Staff sign in
+          </p>
+          <h1 className="mt-2 font-heading text-heading font-bold tracking-tight text-foreground">
+            Admin portal
+          </h1>
+          <p className="mt-2 text-body leading-6 text-muted-foreground">
+            Use your Ownashop staff account. Trader accounts cannot access
+            this portal.
+          </p>
 
-              {accessDenied && (
-                <div className="mt-5">
-                  <AdminAlertBanner message="This account does not have admin access." />
-                </div>
-              )}
-
-              <form
-                className="mt-6 space-y-4"
-                onSubmit={handleSubmit((values) => {
-                  setAccessDenied(false);
-                  loginMutation.mutate(values);
-                })}
-              >
-                <div className="space-y-1.5">
-                  <label
-                    className="text-caption font-medium text-muted-foreground"
-                    htmlFor="admin-identifier"
-                  >
-                    Email or phone number
-                  </label>
-                  <Input
-                    autoComplete="username"
-                    className="h-12 rounded-xl bg-card"
-                    id="admin-identifier"
-                    placeholder="you@ownashop.com"
-                    type="text"
-                    aria-invalid={errors.identifier ? true : undefined}
-                    aria-describedby={
-                      errors.identifier ? "admin-identifier-error" : undefined
-                    }
-                    {...register("identifier")}
-                  />
-                  {errors.identifier?.message && (
-                    <p
-                      className="text-caption text-destructive"
-                      id="admin-identifier-error"
-                    >
-                      {String(errors.identifier.message)}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    className="text-caption font-medium text-muted-foreground"
-                    htmlFor="admin-password"
-                  >
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Input
-                      autoComplete="current-password"
-                      className="h-12 rounded-xl bg-card pr-12"
-                      id="admin-password"
-                      placeholder="Your password"
-                      type={showPassword ? "text" : "password"}
-                      aria-invalid={errors.password ? true : undefined}
-                      aria-describedby={
-                        errors.password ? "admin-password-error" : undefined
-                      }
-                      {...register("password")}
-                    />
-                    <button
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                      className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => setShowPassword((value) => !value)}
-                      type="button"
-                    >
-                      {showPassword ? (
-                        <EyeOff aria-hidden="true" className="size-4" />
-                      ) : (
-                        <Eye aria-hidden="true" className="size-4" />
-                      )}
-                    </button>
-                  </div>
-                  {errors.password?.message && (
-                    <p
-                      className="text-caption text-destructive"
-                      id="admin-password-error"
-                    >
-                      {String(errors.password.message)}
-                    </p>
-                  )}
-                </div>
-
-                <Button
-                  className="h-12 w-full rounded-xl text-body"
-                  disabled={busy}
-                  type="submit"
-                >
-                  {busy && (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
-                  )}
-                  {busy ? "Signing in…" : "Sign in to admin"}
-                </Button>
-              </form>
-
-              <div className="mt-6 flex items-start gap-3 rounded-2xl border border-border-soft bg-card p-4 shadow-card">
-                <span
-                  aria-hidden="true"
-                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-subtle text-muted-foreground"
-                >
-                  <LockKeyhole className="size-4" />
-                </span>
-                <p className="text-caption leading-5 text-muted-foreground">
-                  Admin accounts always require two-factor authentication.
-                  Every page read is logged in the audit trail.
-                </p>
-              </div>
-            </>
+          {accessDenied && (
+            <div className="mt-5">
+              <AdminAlertBanner message="This account does not have admin access." />
+            </div>
           )}
-        </div>
-      </main>
-    </div>
+
+          <form
+            className="mt-6 space-y-4"
+            onSubmit={handleSubmit((values) => {
+              setAccessDenied(false);
+              loginMutation.mutate(values);
+            })}
+          >
+            <div className="space-y-1.5">
+              <label
+                className="text-caption font-medium text-muted-foreground"
+                htmlFor="admin-identifier"
+              >
+                Email or phone number
+              </label>
+              <Input
+                autoComplete="username"
+                className="h-12 rounded-xl bg-card"
+                id="admin-identifier"
+                placeholder="you@ownashop.com"
+                type="text"
+                aria-invalid={errors.identifier ? true : undefined}
+                aria-describedby={
+                  errors.identifier ? "admin-identifier-error" : undefined
+                }
+                {...register("identifier")}
+              />
+              {errors.identifier?.message && (
+                <p
+                  className="text-caption text-destructive"
+                  id="admin-identifier-error"
+                >
+                  {String(errors.identifier.message)}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  className="text-caption font-medium text-muted-foreground"
+                  htmlFor="admin-password"
+                >
+                  Password
+                </label>
+                <Link
+                  className="text-caption font-medium text-foreground underline underline-offset-4 hover:text-status-healthy"
+                  to="/admin/forgot-password"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <Input
+                  autoComplete="current-password"
+                  className="h-12 rounded-xl bg-card pr-12"
+                  id="admin-password"
+                  placeholder="Your password"
+                  type={showPassword ? "text" : "password"}
+                  aria-invalid={errors.password ? true : undefined}
+                  aria-describedby={
+                    errors.password ? "admin-password-error" : undefined
+                  }
+                  {...register("password")}
+                />
+                <button
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setShowPassword((value) => !value)}
+                  type="button"
+                >
+                  {showPassword ? (
+                    <EyeOff aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Eye aria-hidden="true" className="size-4" />
+                  )}
+                </button>
+              </div>
+              {errors.password?.message && (
+                <p
+                  className="text-caption text-destructive"
+                  id="admin-password-error"
+                >
+                  {String(errors.password.message)}
+                </p>
+              )}
+            </div>
+
+            <Button
+              className="h-12 w-full rounded-xl text-body"
+              disabled={busy}
+              type="submit"
+            >
+              {busy && <Loader2 aria-hidden="true" className="animate-spin" />}
+              {busy ? "Signing in…" : "Sign in to admin"}
+            </Button>
+          </form>
+
+          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-border-soft bg-card p-4 shadow-card">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-subtle text-muted-foreground"
+            >
+              <LockKeyhole className="size-4" />
+            </span>
+            <p className="text-caption leading-5 text-muted-foreground">
+              Admin accounts always require two-factor authentication. Every
+              page read is logged in the audit trail.
+            </p>
+          </div>
+        </>
+      )}
+    </AdminAuthShell>
   );
 }

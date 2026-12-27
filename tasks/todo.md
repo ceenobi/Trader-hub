@@ -1,3 +1,13 @@
+# Admin password recovery — 2026-12-27
+
+Add staff-only password reset/recovery from `/admin/login` and inside the admin
+portal without weakening trader auth rules or TOTP 2FA.
+
+- [x] Server: `forgotPasswordSchema` optional `portal: "admin"`; service gates admin-portal requests to eligible staff (staff role + zero `member` rows) with generic response; `sendResetPassword` routes eligible staff to `/admin/reset-password` and everyone else to `/reset-password`.
+- [x] Client: extract shared `PasswordResetForm` (used by trader and admin reset pages, clears cached session on success); add `/admin/forgot-password`, `/admin/reset-password`, login "Forgot password?" link, and sidebar/mobile reset action with confirmation modal; mirror `portal` in client schema.
+- [x] Tests: server integration `admin-password-reset.integration.test.ts` (1/1 pass); client schema test additions (158/158 pass).
+- [x] Verification: server typecheck clean; client lint (0 errors, 2 known warnings) and build pass; Playwright recovery smoke `e2e/admin-recovery.spec.ts` 4/4 pass against local dev server with stubbed API.
+
 # Paystack renewal matching fix — 2026-12-24
 
 Diagnosed a live monthly renewal that Paystack charged successfully but the

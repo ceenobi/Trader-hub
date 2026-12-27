@@ -848,6 +848,40 @@ const routes: RouteObject[] = [
         },
       },
       {
+        path: "forgot-password",
+        middleware: [adminGuestMiddleware],
+        handle: {
+          seo: {
+            title: "Admin password recovery",
+            description:
+              "Request a password reset link for an eligible Ownashop staff account.",
+            noindex: true,
+          },
+        },
+        lazy: async () => {
+          const { default: Component } =
+            await import("./admin/forgot-password");
+          return { Component };
+        },
+      },
+      {
+        // Deliberately unguarded: a signed-in staff member who requested the
+        // reset from the portal may open the emailed link in the same browser.
+        path: "reset-password",
+        handle: {
+          seo: {
+            title: "Reset admin password",
+            description:
+              "Choose a new password for your Ownashop staff account.",
+            noindex: true,
+          },
+        },
+        lazy: async () => {
+          const { default: Component } = await import("./admin/reset-password");
+          return { Component };
+        },
+      },
+      {
         path: "setup-2fa",
         middleware: [requireAdminSetup],
         handle: {
