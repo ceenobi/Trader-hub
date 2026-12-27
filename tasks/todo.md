@@ -9,14 +9,18 @@ branch (API and client together).
 - [ ] Retire separate Vercel `ownashop-staging` project after staging verification — requires owner confirmation in Vercel dashboard (MCP only exposes the deletion link; no project delete tool).
 - [x] Update `.github/workflows/ci.yml` to run on pushes to `staging` as well as `main`.
 - [x] Update `DEPLOY.md`, `CONTRIBUTING.md`, `README.md`, `tasks/devops.md`, `Progress.md`, and `.agents/memory/*`; verify staging/production health and admin probes; open PR #124 into `staging`.
+- [x] Merge PR #124 into `staging` and promote via PR #125 to `main` (`e3e49fa`); verify post-deploy Render production/staging live commits, Vercel production READY, and health/SPA/bundle/admin probes on both environments.
+- [x] Merge rollout/rule docs (#126, #128) and the CI harness race fix (#129) into `staging`.
+- [x] Correct promotion workflow docs/memory: squash promotion PRs (because `main` enforces linear history) and merge `main` back into `staging` immediately after every promotion or hotfix.
+- [ ] Promote `staging` to `main` via PR #127 (squash merge) and merge `main` back into `staging`; verify post-deploy production Render/Vercel deployments and health/SPA/bundle/admin probes.
 
 ## Review
 
 - Staging branch alias `https://ownashop-git-staging-cobis-projects.vercel.app` is public (200) and serves `/admin/login`, `/admin/forgot-password`, and `/admin/reset-password` with the SPA root; its bundle calls `https://ownashop-staging.onrender.com/v1` only.
-- Production `https://ownashop.vercel.app` serves the same SPA routes; its bundle still calls `https://ownashop-api.onrender.com/v1` only.
+- Production `https://ownashop.vercel.app` serves the same SPA routes; its bundle calls `https://ownashop-api.onrender.com/v1` only.
 - Both APIs return 200 for `/health`, 401 with `Cache-Control: no-store` for unauthenticated `/v1/admin/overview`, 400 for `portal: "trader"`, and generic 200 for `portal: "admin"` / plain requests to an unused `.invalid` address (no emails sent, no production data or auth writes).
-- Staging Render `ownashop-staging` tracks `staging` and is live at `b34b793`; production `ownashop-api` stays on `main`.
-- Generated `ownashop-staging` Vercel project deletion remains an owner action in the Vercel dashboard; MCP only exposes the deletion link. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before this PR.
+- Staging Render `ownashop-staging` tracks `staging` and is live at `b54c3de`; production `ownashop-api` is live at `e3e49fa` (`main`). Main and staging trees match after promotion; staging and main push CI plus the promotion PR checks passed.
+- Generated `ownashop-staging` Vercel project deletion remains an owner action in the Vercel dashboard; MCP only exposes the deletion link. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before #124.
 
 # Dependency security audit — 2026-12-27
 

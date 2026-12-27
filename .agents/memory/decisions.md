@@ -3,6 +3,20 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Promotions squash-merge to `main` and sync back into `staging` — 2026-12-27
+
+- **Context:** `main` branch protection requires linear history, so merge-commit
+  promotion PRs are rejected (405). Squash-only promotion diverges histories and
+  makes the next promotion PR conflict unless the branches are kept in sync.
+- **Decision:** Squash-merge promotion PRs (`staging` -> `main`); immediately
+  after every promotion or hotfix on `main`, merge `main` back into `staging`.
+  Feature PRs still squash into `staging`. CI runs on PRs and pushes to
+  `staging`, `main`, and `master`.
+- **Consequences:** `main` keeps linear history; `staging` may carry a sync
+  merge commit until the next squash promotion flattens it, and remains the
+  integration branch ahead of `main`. Supersedes the merge-commit promotion
+  wording in the single-Vercel decision below.
+
 ## One Vercel project with `staging` branch and `main` production — 2026-12-27
 
 - **Context:** Staging previously had its own Vercel project (`ownashop-staging`),
@@ -16,8 +30,9 @@ See `.agents/memory/index.md` for the format and rules.
   to `https://ownashop-staging.onrender.com/v1`. The staging client URL is the
   stable branch alias `https://ownashop-git-staging-cobis-projects.vercel.app`;
   Render staging `CLIENT_URL` matches it. CI runs on pushes to `staging` and
-  `main` as well as PRs. Feature PRs target `staging`; production promotion is
-  a `staging` -> `main` merge; hotfixes on `main` are merged back to `staging`.
+  `main` as well as PRs. Feature PRs target `staging` and squash-merge there;
+  production promotion is a `staging` -> `main` merge-commit PR; hotfixes on
+  `main` are merged back to `staging`.
 - **Consequences:** `ssoProtection` is disabled on `ownashop` so the public
   staging branch alias is reachable, which also makes other preview URLs
   public; never put secrets in `VITE_*`. Restoring private previews requires

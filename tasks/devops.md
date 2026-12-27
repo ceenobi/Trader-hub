@@ -18,23 +18,29 @@
   public too. Never put secrets in `VITE_*`.
 - CI (`.github/workflows/ci.yml`) runs on PRs and pushes to `staging`, `main`,
   and `master`: server typecheck + tests, client lint/build.
-- `main` has required status checks configured, but admins can bypass them.
-  Protect `staging` the same way.
+- `main` is protected: pull requests, required status checks, linear history,
+  and enforced for admins. `staging` is currently unprotected.
 
 ## Branch strategy
 
 ```
-feature branch -> PR into staging -> CI green -> merge to staging
+feature branch -> PR into staging -> CI green -> squash merge into staging
 staging -> auto-deploy Render staging + Vercel staging branch -> smoke test
-staging -> merge into main -> auto-deploy Render production + Vercel production
-hotfix: branch from main -> PR into main -> merge main back into staging
+staging -> promotion PR into main -> CI green -> squash merge into main
+main -> auto-deploy Render production + Vercel production
+merge main back into staging immediately after every promotion
+hotfix: branch from main -> PR into main -> squash merge -> merge main back into staging
 ```
 
-Keep `staging` and `main` in sync by merging, never by long-lived divergence.
+Keep `staging` and `main` in sync immediately, never by long-lived divergence.
 The owner chose a dedicated `staging` branch; commits reach production only
-through a reviewed `staging` -> `main` merge. After any hotfix on `main`, merge
-`main` back into `staging` so the next staging deploy does not drop the fix. CI
-runs on both branches and every PR.
+through a reviewed `staging` -> `main` promotion PR. Squash feature PRs into
+`staging`, and squash promotion PRs too: `main` enforces linear history so
+merge commits are rejected there. Immediately after every promotion or hotfix
+on `main`, merge `main` back into `staging` so `main` is an ancestor of
+`staging` again and the next promotion PR contains only new staging changes;
+the sync merge commit stays on `staging` and is flattened by the next squash
+promotion. CI runs on both branches and every PR.
 
 ## 1. Lock main and staging (GitHub - do this first)
 
@@ -109,7 +115,8 @@ Still to add:
 1. Done (2026-12-27): single Vercel `ownashop` project; `staging` branch created
    from `main`; Render staging tracks `staging`; branch-scoped staging
    `VITE_API_URL`; CI triggers on `staging`; staging client verified against
-   the staging API.
+   the staging API. Merged via PR #121, #124, and #125; production is live on
+   `main` at `e3e49fa` and staging on `staging` at `b54c3de`.
 2. Pending owner action: delete the retired `ownashop-staging` Vercel project
    from its Delete Project dashboard page, then confirm only `ownashop`
    remains.

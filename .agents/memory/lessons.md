@@ -3,6 +3,21 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Squash promotions plus immediate `main` -> `staging` sync, not merge commits — 2026-12-27
+
+- **`main` enforces required linear history, so GitHub rejects merge-commit
+  promotion PRs with 405 "Merge commits are not allowed on this repository"**
+  even though repository settings allow merge commits; the branch protection
+  rule is the blocker. Feature PRs and promotion PRs both squash-merge.
+- A squash promotion leaves the trees equal but histories divergent, so the
+  next promotion PR conflicts on any file both sides touched. The earlier
+  merge-commit lesson below fixed that by requiring merge commits, which branch
+  protection forbids. Instead, merge `main` back into `staging` immediately
+  after every promotion (and every hotfix on `main`). That keeps `main` an
+  ancestor of `staging`, so the next promotion PR's diff is clean; the temporary
+  sync merge commit stays on unprotected `staging` and is flattened by the next
+  squash promotion. (Supersedes the merge-commit lesson below.)
+
 ## Verify branch-scoped Vercel envs from the deployed bundle — 2026-12-27
 
 - **A staging branch can silently keep calling the production API if the

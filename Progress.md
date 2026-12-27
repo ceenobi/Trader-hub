@@ -401,11 +401,19 @@ described in [PRD.md](./PRD.md).
   updated to that alias. Vercel `ssoProtection` is disabled on `ownashop` so
   the staging branch alias is public (other preview URLs are public too; never
   put secrets in `VITE_*`). CI now runs on pushes to `staging` as well as
-  `main`/`master` and PRs. Feature PRs target `staging`; production promotion
-  is a `staging` -> `main` merge, with `main` merged back to `staging` after
-  hotfixes. The separate Vercel `ownashop-staging` project is retired and
-  awaiting owner confirmation in the Vercel dashboard (MCP exposes only the
-  deletion link, not project deletion).
+  `main`/`master` and PRs. Feature PRs target `staging` and squash-merge there;
+  promotion PRs (`staging` -> `main`) also squash-merge because `main` enforces
+  linear history, and `main` is merged back into `staging` immediately after
+  every promotion or hotfix. Merged in PR #124 into `staging` and promoted by
+  PR #125 (`e3e49fa`) to `main`; Render production and staging are live on the
+  matching commits and Vercel production is READY. Post-deploy probes on both
+  environments returned 200 for `/health` and the admin SPA routes, each bundle
+  points only at its own API, unauthenticated `/v1/admin/overview` returns 401
+  with `Cache-Control: no-store`, and password-recovery probes return 400 for
+  invalid `portal: "trader"` with generic 200s for valid/plain requests. The
+  separate Vercel `ownashop-staging` project is retired and awaiting owner
+  confirmation in the Vercel dashboard (MCP exposes only the deletion link, not
+  project deletion).
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Types } from "mongoose";
-import { connectTestDb } from "./test-db.js";
+import {
+  connectTestDb,
+  initAuthIndexes,
+  initTestModels,
+} from "./test-db.js";
 
 /**
  * Auth events are captured inside Better Auth's own hooks, so this test drives
@@ -29,13 +33,11 @@ test("sign-in, failed sign-in and sign-out each leave exactly one audit row", as
     // Mongoose creates collections and indexes for a model in the background
     // when it is first used. On a fresh database that can collide with Better
     // Auth's sign-up transaction, which writes the same collection - seen in CI
-    // as a LockTimeout ("Failed to create user") that passes on rerun. Waiting
-    // for the models this test touches removes the race.
-    await Promise.all([
-      AuditLog.init(),
-      memberModel.init(),
-      authUserModel.init(),
-    ]);
+    // as a LockTimeout or catalog-change WriteConflict ("Failed to create
+    // user") that passes on rerun. Wait for all registered models and Better
+    // Auth's own field-index builds first.
+    await initTestModels();
+    await initAuthIndexes();
 
     const tenantId = new Types.ObjectId();
     const email = `audit-${new Types.ObjectId().toString()}@example.com`;

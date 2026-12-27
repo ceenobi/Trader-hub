@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { Types } from "mongoose";
 import { test } from "node:test";
-import { connectTestDb } from "./test-db.js";
+import {
+  connectTestDb,
+  initAuthIndexes,
+  initTestModels,
+} from "./test-db.js";
 
 /**
  * `admin:grant` is the only way to create or promote platform staff. These
@@ -34,11 +38,8 @@ test("admin grant: create, promote, refuse tenant members, and never demote or l
       import("./http-harness.js"),
     ]);
 
-    await Promise.all([
-      authUserModel.init(),
-      memberModel.init(),
-      AuditLog.init(),
-    ]);
+    await initTestModels();
+    await initAuthIndexes();
 
     // Invalid inputs are refused before any write.
     const badEmail = await grantAdmin({
