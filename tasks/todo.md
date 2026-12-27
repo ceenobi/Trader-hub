@@ -1,3 +1,11 @@
+# Dependency security audit — 2026-12-27
+
+Resolve the 3 moderate Dependabot/npm audit advisories on `main`.
+
+- [x] Client: `npm audit fix` bumps `postcss-selector-parser` 7.1.7 → 7.2.1 in `client/package-lock.json` (removes `cssesc`); `client` audit 0 vulnerabilities.
+- [x] Server: add `overrides.minimatch: ^11.0.28` in `server/package.json` (nodemon's nested `minimatch` 10.2.6 and glob's `minimatch` deduped to 11.0.28; `semver` 7.8.6); `server` audit 0 vulnerabilities.
+- [x] Verification: `npm audit` clean in `client/` and `server/`; `nodemon --version` 3.1.14 works; server typecheck passes; client lint (0 errors, 2 known warnings), 158/158 tests, and build pass.
+
 # Admin password recovery — 2026-12-27
 
 Add staff-only password reset/recovery from `/admin/login` and inside the admin
