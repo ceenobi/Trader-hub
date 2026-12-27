@@ -25,6 +25,10 @@ hotfix: branch from main -> PR into main -> merge main back into staging afterwa
 CI (`.github/workflows/ci.yml`) runs on pull requests and pushes to `staging`,
 `main`, and `master`. The `staging` branch is permanent and should stay ahead of
 or equal to `main` only by reviewed merges back from `main` after hotfixes.
+Squash feature PRs into `staging`, but merge promotion PRs (`staging` ->
+`main`) with a **merge commit** so `staging` remains an ancestor of `main`;
+squash-promoting makes the trees equal while diverging history, which causes
+the next promotion PR to conflict on files changed after the previous one.
 
 Vercel's stable staging URL is the `staging` branch alias of the single
 `ownashop` project. Vercel Authentication (SSO protection) is disabled on
