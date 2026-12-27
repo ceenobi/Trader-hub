@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
-import { initTestModels } from "./test-db.js";
+import { initAuthIndexes, initTestModels } from "./test-db.js";
 
 export type HttpResult = {
   status: number;
@@ -29,9 +29,11 @@ export const startTestServer = async (): Promise<{
   close: () => Promise<void>;
 }> => {
   const { default: app } = await import("../app.js");
-  // Importing the app registers every model. Let their collection/index builds
-  // finish before requests can open an auth transaction on the fresh test DB.
+  // Importing the app registers every model. Let Mongoose and Better Auth
+  // finish their collection/index builds before requests can open an auth
+  // transaction on the fresh test DB.
   await initTestModels();
+  await initAuthIndexes();
   const server = await new Promise<Server>((resolve) => {
     const instance = app.listen(0, "127.0.0.1", () => resolve(instance));
   });
@@ -85,14 +87,18 @@ export type TestActor = {
 };
 
 const initAuthCollections = async () => {
-  // Register the auth-adjacent models, then wait for every model loaded by the
-  // test process so no background build can invalidate a sign-up transaction.
+  // Register the auth-adjacent models and auth config, then wait for every
+  // Mongoose model and Better Auth field index so no background build can
+  // invalidate a sign-up transaction.
   await Promise.all([
+    import("../config/auth.js"),
     import("../models/audit-log.model.js"),
     import("../models/member.model.js"),
     import("../models/auth-user.model.js"),
+    import("../models/tenant.model.js"),
   ]);
   await initTestModels();
+  await initAuthIndexes();
 };
 
 const uniquePhone = () =>
