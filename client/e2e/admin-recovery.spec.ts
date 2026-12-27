@@ -23,10 +23,11 @@ type CapturedCall = { method: string; url: string; body: unknown };
  */
 const mockApi = async (page: Page, session: unknown | null) => {
   const calls: CapturedCall[] = [];
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = `${url.pathname.replace(/^\/api\/v1/, "")}${url.search}`;
+    // Local dev calls `/api/v1/*`; deployed clients call `https://api.../v1/*`.
+    const path = `${url.pathname.replace(/^\/(?:api\/)?v1/, "")}${url.search}`;
     const body = request.postData() ? request.postDataJSON() : undefined;
 
     if (path === "/auth/me") {
