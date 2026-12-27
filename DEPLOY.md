@@ -16,19 +16,23 @@ long-lived branches:
 Workflow:
 
 ```
-feature branch -> PR into staging -> CI green -> merge to staging
+feature branch -> PR into staging -> CI green -> squash merge into staging
 staging -> auto-deploy Render staging + Vercel staging branch -> smoke test
-staging -> merge into main -> auto-deploy Render production + Vercel production
-hotfix: branch from main -> PR into main -> merge main back into staging afterward
+staging -> promotion PR into main -> CI green -> squash merge into main
+main -> auto-deploy Render production + Vercel production
+merge main back into staging immediately after every promotion
+hotfix: branch from main -> PR into main -> squash merge -> merge main back into staging
 ```
 
 CI (`.github/workflows/ci.yml`) runs on pull requests and pushes to `staging`,
-`main`, and `master`. The `staging` branch is permanent and should stay ahead of
-or equal to `main` only by reviewed merges back from `main` after hotfixes.
-Squash feature PRs into `staging`, but merge promotion PRs (`staging` ->
-`main`) with a **merge commit** so `staging` remains an ancestor of `main`;
-squash-promoting makes the trees equal while diverging history, which causes
-the next promotion PR to conflict on files changed after the previous one.
+`main`, and `master`. The `staging` branch is permanent and must stay in sync
+with `main`. Squash feature PRs into `staging`, and squash promotion PRs
+(`staging` -> `main`) too: `main` enforces a linear history, so GitHub rejects
+merge commits there. Immediately after every promotion (and every hotfix on
+`main`), merge `main` back into `staging` (`git merge main` while on `staging`)
+so `main` is an ancestor of `staging` again. That keeps the next promotion PR
+free of unrelated conflicts; the temporary sync merge commit stays on `staging`
+and is flattened by the next squash promotion.
 
 Vercel's stable staging URL is the `staging` branch alias of the single
 `ownashop` project. Vercel Authentication (SSO protection) is disabled on
