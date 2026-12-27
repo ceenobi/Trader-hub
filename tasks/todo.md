@@ -10,6 +10,9 @@ branch (API and client together).
 - [x] Update `.github/workflows/ci.yml` to run on pushes to `staging` as well as `main`.
 - [x] Update `DEPLOY.md`, `CONTRIBUTING.md`, `README.md`, `tasks/devops.md`, `Progress.md`, and `.agents/memory/*`; verify staging/production health and admin probes; open PR #124 into `staging`.
 - [x] Merge PR #124 into `staging` and promote via PR #125 to `main` (`e3e49fa`); verify post-deploy Render production/staging live commits, Vercel production READY, and health/SPA/bundle/admin probes on both environments.
+- [x] Merge rollout/rule docs (#126, #128) and the CI harness race fix (#129) into `staging`.
+- [x] Correct promotion workflow docs/memory: squash promotion PRs (because `main` enforces linear history) and merge `main` back into `staging` immediately after every promotion or hotfix.
+- [ ] Promote `staging` to `main` via PR #127 (squash merge) and merge `main` back into `staging`; verify post-deploy production Render/Vercel deployments and health/SPA/bundle/admin probes.
 
 ## Review
 

@@ -3,6 +3,20 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Promotions squash-merge to `main` and sync back into `staging` — 2026-12-27
+
+- **Context:** `main` branch protection requires linear history, so merge-commit
+  promotion PRs are rejected (405). Squash-only promotion diverges histories and
+  makes the next promotion PR conflict unless the branches are kept in sync.
+- **Decision:** Squash-merge promotion PRs (`staging` -> `main`); immediately
+  after every promotion or hotfix on `main`, merge `main` back into `staging`.
+  Feature PRs still squash into `staging`. CI runs on PRs and pushes to
+  `staging`, `main`, and `master`.
+- **Consequences:** `main` keeps linear history; `staging` may carry a sync
+  merge commit until the next squash promotion flattens it, and remains the
+  integration branch ahead of `main`. Supersedes the merge-commit promotion
+  wording in the single-Vercel decision below.
+
 ## One Vercel project with `staging` branch and `main` production — 2026-12-27
 
 - **Context:** Staging previously had its own Vercel project (`ownashop-staging`),
