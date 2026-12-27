@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -31,8 +31,10 @@ described in [PRD.md](./PRD.md).
 - Cloudinary upload/delete endpoints require a signed-in, email-verified tenant
   member. `POST /v1/upload` takes a `draftId` and up to five JPEG/PNG/WebP images;
   the folder and public IDs are derived from the tenant, and deletion only accepts
-  assets in that tenant's folder. Password-reset emails now link to the client's
-  `/reset-password` route and a successful reset redirects to `/auth/login`.
+  assets in that tenant's folder. Password-reset emails link eligible staff
+  accounts to the admin portal's `/admin/reset-password` route and everyone
+  else to the trader `/reset-password` route; both reset forms return to their
+  login page after a successful reset.
 - Redis-backed cache utilities (Upstash) and GET-response cache middleware,
   applied to the store and product list routes with generation-based
   invalidation.
@@ -350,6 +352,29 @@ described in [PRD.md](./PRD.md).
   handles `ADMIN_SUPER_ADMIN_REQUIRED` by invalidating the session query with
   a toast. `StandingDetails` renders suspension and payments-pause details
   independently instead of keying off `status`.
+- **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
+  now accepts an optional `portal: "admin"` marker (client and server Zod).
+  With the marker, a reset email is sent only when the account has an
+  `admin`/`super_admin` role **and** zero `member` rows; traders, staff-role
+  accounts with a `member` row, unknown emails, and invalid portal values still
+  get the generic 200 `"If that email has an account, a reset link is on its
+  way."` with no email queued (invalid portal values fail validation with 400).
+  `sendResetPassword` builds `/admin/reset-password?token=...` for eligible
+  staff and `/reset-password?token=...` for every other account, so the trader
+  forgot/reset flow is unchanged even when a staff-role tenant member starts
+  from the trader endpoint. Tokens remain single-use, 15-minute, hashed, and a
+  successful reset revokes all sessions; auth hooks keep auditing
+  `password_reset_requested` and `password_reset`. No session is created by
+  recovery or reset; the admin login still requires TOTP 2FA. Client adds
+  `/admin/forgot-password` (admin guest guard, portal marker, generic success
+  copy, back to `/admin/login`), `/admin/reset-password` (deliberately
+  unguarded so signed-in staff can open the emailed link; missing-token state;
+  shared `PasswordResetForm` with strength meter also used by the trader reset
+  page), a "Forgot password?" link on `/admin/login`, and a "Reset password"
+  action in the admin sidebar and mobile drawer behind a confirmation modal
+  that requests an admin-portal link for the signed-in staff email. The shared
+  reset form clears the cached client session on success so login guards do
+  not bounce a revoked session back into the portal.
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and
@@ -451,24 +476,45 @@ described in [PRD.md](./PRD.md).
   subscriptions, webhooks, cron gates), plus staff-only admin access,
   DB-fresh capability gates, suspension boundaries, super-admin business
   controls (permission matrix, validation, idempotent transitions,
-  independence, audit safety), webhook capture, cron heartbeats, and the
-  admin read contracts. Unit tests cover subscription plans, billing periods,
+  independence, audit safety), staff-only admin password recovery
+  (`admin-password-reset.integration.test.ts`), webhook capture, cron
+  heartbeats, and the admin read contracts. Unit tests cover subscription plans, billing periods,
   webhook signatures, retry rules, product validation, trial dates, invoice
   math, AI parsing/provider guards, admin alerts, webhook outcome aggregation,
   cron heartbeat health, and related helpers; the client tests include admin
   guard/redirect logic, URL filter parsing, and the admin control
-  schemas/helpers (12 tests). CI runs typecheck/tests and lint/build on every
-  push and PR, with integration tests serial against its replica-set Mongo
-  service.
+  schemas/helpers (12 tests). The Playwright e2e suite includes stubbed admin
+  password recovery screens (`client/e2e/admin-recovery.spec.ts`). CI runs
+  typecheck/tests and lint/build on every push and PR, with integration tests
+  serial against its replica-set Mongo service.
 
 ## Verification
 
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes
-  (2026-12-26).
-- Client tests: `npx vitest run` — **158/158 pass** (2026-12-26), including 39
+  (2026-12-26; re-ran clean 2026-12-27 after admin password recovery).
+- Client tests: `npx vitest run` — **158/158 pass** (2026-12-27), including 39
   admin guard/filter tests (25 in `admin-guards.test.ts`, including the
-  staff-role tenant-member check; 14 in `admin-filters.test.ts`) and 12 new
-  admin business-control helper/schema tests in `admin-controls.test.ts`.
+  staff-role tenant-member check; 14 in `admin-filters.test.ts`), 12 new
+  admin business-control helper/schema tests in `admin-controls.test.ts`, and
+  `forgotPasswordSchema` portal validation.
+- Admin password recovery integration test
+  (`server/src/tests/admin-password-reset.integration.test.ts`, run with
+  `TEST_MONGO_URI`): **1/1 pass** (2026-12-27). Covers eligible staff link to
+  `/admin/reset-password`, no mail for trader/promoted staff-role member/
+  unknown under `portal: "admin"`, invalid portal 400, trader fallback link to
+  `/reset-password`, single-use reset updating the password and revoking every
+  staff session, replay 400, old-password 401, new-password login requiring
+  2FA with no session yet, and audit rows for requested/reset.
+- Client lint / build: `npm run lint` passes (0 errors, 2 known warnings) and
+  `npm run build` passes (2026-12-27).
+- Admin recovery browser smoke (`client/e2e/admin-recovery.spec.ts`, Playwright
+  against the local Vite dev server with stubbed API): **4/4 pass**
+  (2026-12-27). Covers `/admin/login` → `/admin/forgot-password` link, the
+  `portal: "admin"` request body and generic success state, the missing-token
+  reset state, password reset submitting the token and returning to
+  `/admin/login` without bouncing into `/admin` from a stale cached session,
+  and the in-portal confirmation dialog sending the signed-in staff email to
+  the admin-portal endpoint.
 - Server tests (against a throwaway test database via `TEST_MONGO_URI`):
   `TEST_MONGO_URI=<replica-set-uri> npm test -- --test-concurrency=1` ran
   **295 tests: 294 pass, 1 environment failure** (2026-12-26). The new

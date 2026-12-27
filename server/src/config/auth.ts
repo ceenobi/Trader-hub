@@ -11,6 +11,8 @@ import { hashPassword, verifyPassword } from "../libs/password.js";
 import { EmailService, queueEmail } from "../services/email.service.js";
 import tenantModel from "../models/tenant.model.js";
 import { businessSlug } from "../libs/slug.js";
+import { idVariants } from "../libs/object-id.js";
+import { isStaffRole } from "../types/auth.js";
 import { auditAuthAfter, auditAuthBefore } from "./auth-audit.js";
 import { normalizeEmail } from "../libs/email-normalize.js";
 import { oneTimeCodeTemplate } from "../libs/email-templates.js";
@@ -133,9 +135,21 @@ export const auth = betterAuth({
       verify: ({ hash, password }) => verifyPassword(password, hash),
     },
     sendResetPassword: async ({ user, token }) => {
+      // Eligible platform staff recover through the admin portal, not the
+      // trader reset page. A staff role with a member row is a trader account
+      // and follows the trader path.
+      const hasMembership = await db.collection("member").findOne(
+        { userId: { $in: idVariants(String(user.id)) } },
+        { projection: { _id: 1 } },
+      );
+      const isAdminStaff =
+        isStaffRole((user as { role?: unknown }).role) && !hasMembership;
+      const resetPath = isAdminStaff
+        ? "/admin/reset-password"
+        : "/reset-password";
       await EmailService.sendPasswordResetEmail({
         user,
-        resetLink: `${env.CLIENT_URL}/reset-password?token=${token}`,
+        resetLink: `${env.CLIENT_URL}${resetPath}?token=${encodeURIComponent(token)}`,
       });
     },
     revokeSessionsOnPasswordReset: true,

@@ -87,6 +87,12 @@ describe("account and auth schemas", () => {
     expect(resetPasswordSchema.safeParse({ password: "StrongPass1!" }).success).toBe(true);
     expect(resetPasswordSchema.safeParse({ password: "weak" }).success).toBe(false);
     expect(forgotPasswordSchema.safeParse({ email: "ada@example.com" }).success).toBe(true);
+    expect(
+      forgotPasswordSchema.safeParse({ email: "ada@example.com", portal: "admin" }).success,
+    ).toBe(true);
+    expect(
+      forgotPasswordSchema.safeParse({ email: "ada@example.com", portal: "trader" }).success,
+    ).toBe(false);
     expect(forgotPasswordSchema.safeParse({ email: "bad" }).success).toBe(false);
     expect(resendOtpSchema.safeParse({ email: "ada@example.com" }).success).toBe(true);
     expect(verifyEmailSchema.safeParse({ otp: "123456" }).success).toBe(true);

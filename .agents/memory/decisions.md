@@ -3,6 +3,27 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Admin password recovery is staff-only via `portal: "admin"` — 2026-12-27
+
+- **Context:** Platform staff had no recovery path from `/admin/login` or inside
+  the admin portal, while trader reset emails always linked to `/reset-password`.
+- **Decision:** `POST /v1/auth/forgot-password` accepts optional
+  `portal: z.literal("admin")`. With it, a reset email is queued only when the
+  account has an `admin`/`super_admin` role and zero `member` rows; everything
+  else returns the same generic success and sends no mail. `sendResetPassword`
+  independently routes reset links by the same eligibility rule (role + no
+  membership) to `/admin/reset-password?token=...`; all other accounts keep
+  `/reset-password?token=...`, including staff-role accounts that belong to a
+  tenant. Reset tokens stay single-use, 15-minute, and revoke all sessions;
+  auth hooks continue auditing `password_reset_requested` / `password_reset`.
+- **Consequences:** Client adds `/admin/forgot-password` (guest-guarded),
+  `/admin/reset-password` (unguarded so a signed-in staff browser can open the
+  emailed link; reset form clears the cached session before navigating to
+  login), and an in-portal "Reset password" action with confirmation modal.
+  Admin recovery creates no session and does not bypass TOTP 2FA. Any future
+  portal-specific auth email should follow the same server-side eligibility
+  check + generic response so traders cannot probe or trigger admin mail.
+
 ## Admin Phase 2 business controls are super-admin-only, independent, and audited — 2026-12-26
 
 - **Context:** Phase 1 shipped a read-only `/admin` portal. Support needs four

@@ -151,7 +151,7 @@ export const resendOtpController = tryCatchFn(
 
 export const forgotPasswordController = tryCatchFn(
   async (req: Request, res: Response) => {
-    const result = await forgotPasswordService(req.body.email);
+    const result = await forgotPasswordService(req.body.email, req.body.portal);
     if (!result.success) {
       return sendErrorResponse(res, result.status, result.message);
     }

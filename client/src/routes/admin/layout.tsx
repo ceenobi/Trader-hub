@@ -4,7 +4,9 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
   Activity,
   Building2,
+  KeyRound,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   ScrollText,
@@ -15,11 +17,13 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import Modal from "@/components/ui/modal";
 import { api } from "@/lib/api";
 import { getSessionQuery } from "@/middlewares/auth";
 import { cn, queryClient } from "@/lib/utils";
 import { resetAnalytics } from "@/lib/analytics";
-import { AUDIT_ROLE_LABELS } from "@/lib/admin";
+import { AUDIT_ROLE_LABELS, getErrorMessage } from "@/lib/admin";
+import type { ForgotPasswordResponse } from "@/types";
 
 type NavItem = {
   to: string;
@@ -143,6 +147,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [menuPath, setMenuPath] = useState(location.pathname);
   const sessionQuery = useQuery(getSessionQuery());
   const session = sessionQuery.data;
@@ -152,6 +157,22 @@ export default function AdminLayout() {
     setMenuPath(location.pathname);
     setMobileOpen(false);
   }
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async () => {
+      if (!session?.email) throw new Error("Your account email is unavailable.");
+      return api.post<ForgotPasswordResponse["body"]>("/auth/forgot-password", {
+        email: session.email,
+        portal: "admin",
+      });
+    },
+    onSuccess: (response) => {
+      setResetOpen(false);
+      toast.success(response.message);
+    },
+    onError: (error) =>
+      toast.error(getErrorMessage(error, "Could not send the reset link.")),
+  });
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
@@ -200,6 +221,16 @@ export default function AdminLayout() {
           />
           <Button
             className="mt-3 h-11 w-full rounded-xl text-chrome-text hover:bg-chrome-raised hover:text-white"
+            disabled={!session?.email}
+            onClick={() => setResetOpen(true)}
+            type="button"
+            variant="ghost"
+          >
+            <KeyRound aria-hidden="true" />
+            Reset password
+          </Button>
+          <Button
+            className="mt-1 h-11 w-full rounded-xl text-chrome-text hover:bg-chrome-raised hover:text-white"
             disabled={logoutMutation.isPending}
             onClick={() => logoutMutation.mutate()}
             type="button"
@@ -259,6 +290,19 @@ export default function AdminLayout() {
             />
             <Button
               className="mt-3 h-11 w-full rounded-xl text-chrome-text hover:bg-chrome-raised hover:text-white"
+              disabled={!session?.email}
+              onClick={() => {
+                setMobileOpen(false);
+                setResetOpen(true);
+              }}
+              type="button"
+              variant="ghost"
+            >
+              <KeyRound aria-hidden="true" />
+              Reset password
+            </Button>
+            <Button
+              className="mt-1 h-11 w-full rounded-xl text-chrome-text hover:bg-chrome-raised hover:text-white"
               disabled={logoutMutation.isPending}
               onClick={() => logoutMutation.mutate()}
               type="button"
@@ -276,6 +320,35 @@ export default function AdminLayout() {
           <Outlet />
         </div>
       </main>
+
+      <Modal
+        description={`We will email a reset link to ${session?.email ?? "your staff email"}. Opening it lets you choose a new password and signs you out of every device, including this console.`}
+        isOpen={resetOpen}
+        setIsOpen={setResetOpen}
+        title="Reset your password?"
+      >
+        <div className="flex flex-wrap justify-end gap-2 pt-4">
+          <Button
+            onClick={() => setResetOpen(false)}
+            type="button"
+            variant="outline"
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={resetPasswordMutation.isPending || !session?.email}
+            onClick={() => resetPasswordMutation.mutate()}
+            type="button"
+          >
+            {resetPasswordMutation.isPending && (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            )}
+            {resetPasswordMutation.isPending
+              ? "Sending…"
+              : "Send reset link"}
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }
