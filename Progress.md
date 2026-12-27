@@ -490,6 +490,13 @@ described in [PRD.md](./PRD.md).
 
 ## Verification
 
+- Dependency security audit (2026-12-27): `npm audit` reports **0
+  vulnerabilities** in both `client/` and `server/`. `client/package-lock.json`
+  updates `postcss-selector-parser` 7.1.7 → 7.2.1 (drops `cssesc`), and
+  `server/package.json` adds a `minimatch` `^11.0.28` override (nodemon's
+  vulnerable 10.2.6 nested copy replaced; `npm audit fix` had also bumped
+  `semver` to 7.8.6). Verified with `npm audit` in both packages, `nodemon
+  --version`, server typecheck, and client lint/tests/build.
 - Server TypeScript check: `npx tsc --noEmit -p src/tsconfig.json` — passes
   (2026-12-26; re-ran clean 2026-12-27 after admin password recovery).
 - Client tests: `npx vitest run` — **158/158 pass** (2026-12-27), including 39

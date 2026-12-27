@@ -57,6 +57,9 @@
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },
+  "overrides": {
+    "minimatch": "^11.0.28"
+  },
   "allowScripts": {
     "bcrypt@6.0.0": true,
     "esbuild@0.28.2": true
