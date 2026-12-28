@@ -8,13 +8,14 @@
     `https://ownashop.vercel.app`).
   - `staging` auto-deploys the staging API on Render (`ownashop-staging`,
     `ownashop_staging`) and the Vercel preview deployment from the `staging`
-    branch (`ownashop`, `https://ownashop-git-staging-cobis-projects.vercel.app`).
+    branch (`ownashop`, dedicated preview domain
+    `https://ownashop-preview.vercel.app`).
 - One Vercel project (`ownashop`) handles both production and staging. A
   branch-scoped Preview env var sets `VITE_API_URL` for `staging` to the
   staging Render API. The separate `ownashop-staging` Vercel project is retired
   (deletion pending dashboard confirmation).
 - Vercel Authentication (`ssoProtection`) is disabled on `ownashop` so the
-  public staging branch alias is reachable; feature-branch preview URLs are
+  public staging preview domain is reachable; feature-branch preview URLs are
   public too. Never put secrets in `VITE_*`.
 - CI (`.github/workflows/ci.yml`) runs on PRs and pushes to `staging`, `main`,
   and `master`: server typecheck + tests, client lint/build.
@@ -63,10 +64,10 @@ Repository -> Settings -> Rules/Branches -> protect `main` and `staging`:
   auto-deploys `main`. Render API service updates do not deploy by themselves;
   push to the branch or trigger a deploy after changing branch/env settings.
 - Promote by merging `staging` into `main`; smoke staging before merging.
-- Vercel's `staging` branch alias is public only because project-level
-  `ssoProtection` is off. To restore private previews later, assign a custom
-  branch domain to `staging` and re-enable Vercel Authentication with
-  "all except custom domains".
+- Vercel's `staging` preview domain `https://ownashop-preview.vercel.app` is
+  public only because project-level `ssoProtection` is off. To restore private
+  previews later, assign a custom branch domain to `staging` and re-enable
+  Vercel Authentication with "all except custom domains".
 
 ## 3. Strengthen CI before merge
 

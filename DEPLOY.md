@@ -11,7 +11,7 @@ long-lived branches:
 | Environment | Git branch | Render API | Vercel client | Database |
 | --- | --- | --- | --- | --- |
 | Production | `main` | `ownashop-api` → `https://ownashop-api.onrender.com` | `ownashop` production → `https://ownashop.vercel.app` | `ownashop-prod` |
-| Staging | `staging` | `ownashop-staging` → `https://ownashop-staging.onrender.com` | `ownashop` preview from `staging` → `https://ownashop-git-staging-cobis-projects.vercel.app` | `ownashop_staging` |
+| Staging | `staging` | `ownashop-staging` → `https://ownashop-staging.onrender.com` | `ownashop` preview from `staging` → `https://ownashop-preview.vercel.app` | `ownashop_staging` |
 
 Workflow:
 
@@ -40,19 +40,22 @@ the environment aliases keep the latest READY client deployment. Verify Render
 `/health` and the live deploy commit for API-only changes, and verify the
 served bundle's API host on both environment aliases after client changes.
 
-Vercel's stable staging URL is the `staging` branch alias of the single
-`ownashop` project. Vercel Authentication (SSO protection) is disabled on
-`ownashop` so that alias is publicly reachable; that also makes other preview
-deployment URLs public. Never put secrets in `VITE_*` variables (they are baked
-into the client bundle regardless). If preview URLs need to be private again,
-assign a custom branch domain to `staging` and re-enable Vercel Authentication
-with "all except custom domains".
+Vercel's stable staging URL is the dedicated preview domain
+`https://ownashop-preview.vercel.app`, assigned to the `staging` branch in the
+single `ownashop` project and linked to all deployments from that branch.
+Vercel Authentication (SSO protection) is disabled on `ownashop` so that domain
+is publicly reachable; that also makes other preview deployment URLs public.
+Never put secrets in `VITE_*` variables (they are baked into the client bundle
+regardless). If preview URLs need to be private again, assign a custom branch
+domain to `staging` and re-enable Vercel Authentication with "all except custom
+domains".
 
 ## 2. Domains (free-plan setup)
 
 The setup is **no custom domain**: production uses the client on
 `https://ownashop.vercel.app` and the API on `https://ownashop-api.onrender.com`;
-staging uses `https://ownashop-git-staging-cobis-projects.vercel.app` and
+staging uses the dedicated preview domain `https://ownashop-preview.vercel.app`
+(linked to all deployments from `staging`) and
 `https://ownashop-staging.onrender.com`. Each client/API pair is cross-site, so
 the session cookie is `SameSite=None; Secure` (already configured in
 `server/src/config/auth.ts` for production; development keeps Lax).
@@ -60,7 +63,7 @@ the session cookie is `SameSite=None; Secure` (already configured in
 Caveats of cross-site cookies on free plans:
 
 - `CLIENT_URL` must exactly match the client origin: `https://ownashop.vercel.app`
-  in production and `https://ownashop-git-staging-cobis-projects.vercel.app` in
+  in production and `https://ownashop-preview.vercel.app` in
   staging (CORS and trusted origins read it).
 - Some browsers (notably Safari/iOS with third-party cookie blocking) may still refuse the
   cookie. Chrome and Firefox accept it over HTTPS. A custom domain later removes this risk.
@@ -134,7 +137,7 @@ Service branches and environment differences:
   = `https://ownashop-api.onrender.com`.
 - `ownashop-staging` (staging): branch `staging`, `NODE_ENV=production`,
   `DB_NAME=ownashop_staging`, `SENTRY_ENVIRONMENT=staging`,
-  `CLIENT_URL=https://ownashop-git-staging-cobis-projects.vercel.app`,
+  `CLIENT_URL=https://ownashop-preview.vercel.app`,
   `BETTER_AUTH_URL`/`PUBLIC_API_URL` =
   `https://ownashop-staging.onrender.com`.
 - Render API service updates do not deploy by themselves; push to the configured
@@ -167,9 +170,9 @@ UPSTASH_VECTOR_REST_TOKEN=...
 
 The single `ownashop` project imports this repo with the project root set to
 `client`. Production deployments come from `main`; preview deployments for the
-`staging` branch serve the staging client at its branch alias. `ssoProtection`
-is disabled on the project (see section 1), so keep all preview URLs safe to
-expose.
+`staging` branch serve the staging client at its preview domain
+`https://ownashop-preview.vercel.app`. `ssoProtection` is disabled on the
+project (see section 1), so keep all preview URLs safe to expose.
 
 ```
 VITE_API_URL=https://ownashop-api.onrender.com/v1   # production + default preview
@@ -198,8 +201,8 @@ and the 404 page work. There is no Vite proxy in production, so `VITE_API_URL` m
 ## 5. Provider dashboards
 
 - **Google Cloud Console** (OAuth client, Web application):
-  - Authorized JavaScript origin: `https://ownashop.vercel.app` (and the staging branch alias if
-    staging uses Google sign-in)
+  - Authorized JavaScript origin: `https://ownashop.vercel.app` (and
+    `https://ownashop-preview.vercel.app` if staging uses Google sign-in)
   - Authorized redirect URI: `https://ownashop-api.onrender.com/api/auth/callback/google` (and
     `https://ownashop-staging.onrender.com/api/auth/callback/google` for staging)
   - Keep `http://localhost:3800/api/auth/callback/google` for local development.
@@ -272,7 +275,7 @@ npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admi
 6. The bell and sidebar badges update (SSE works on Render).
 7. Trigger each cron endpoint once with the secret.
 8. On staging, confirm the client bundle calls the staging API (not production)
-   and that auth cookies/CORS work on the branch alias.
+   and that auth cookies/CORS work on `https://ownashop-preview.vercel.app`.
 
 ## 9. Rollback
 

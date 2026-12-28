@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -395,11 +395,11 @@ described in [PRD.md](./PRD.md).
   created a permanent `staging` branch from `main`; Render staging
   (`ownashop-staging`) now tracks `staging` while production (`ownashop-api`)
   remains on `main`. Vercel `ownashop` serves production from `main` and the
-  staging branch preview at `https://ownashop-git-staging-cobis-projects.vercel.app`
+  staging branch preview at `https://ownashop-preview.vercel.app`
   with a branch-scoped Preview `VITE_API_URL` pointing to
   `https://ownashop-staging.onrender.com/v1`; staging Render `CLIENT_URL` was
-  updated to that alias. Vercel `ssoProtection` is disabled on `ownashop` so
-  the staging branch alias is public (other preview URLs are public too; never
+  updated to that domain. Vercel `ssoProtection` is disabled on `ownashop` so
+  the staging preview domain is public (other preview URLs are public too; never
   put secrets in `VITE_*`). CI now runs on pushes to `staging` as well as
   `main`/`master` and PRs. Feature PRs target `staging` and squash-merge there;
   promotion PRs (`staging` -> `main`) also squash-merge because `main` enforces
@@ -414,6 +414,16 @@ described in [PRD.md](./PRD.md).
   separate Vercel `ownashop-staging` project is retired and awaiting owner
   confirmation in the Vercel dashboard (MCP exposes only the deletion link, not
   project deletion).
+- **Dedicated staging preview domain (2026-12-28):** the owner assigned
+  `https://ownashop-preview.vercel.app` to the `staging` branch on the
+  `ownashop` Vercel project and linked it to all deployments from that branch,
+  replacing the generated branch alias. Verified `/admin/login`,
+  `/admin/forgot-password`, and `/admin/reset-password` return 200 with the SPA
+  root and the bundle calls only
+  `https://ownashop-staging.onrender.com/v1`. Render staging `CLIENT_URL` was
+  updated to the new domain and staging redeployed at `609386c`; `/health` is
+  200, CORS allows `https://ownashop-preview.vercel.app`, unauthenticated admin
+  overview is 401 `no-store`, and recovery probes still return 400/generic 200.
 - **Promotion after rollout docs and harness fix (2026-12-27):** PR #127
   squash-merged `staging` -> `main` at `31832c6` after docs PRs #126, #128,
   #130 and harness fix #129; `main` was merged back into `staging` at
