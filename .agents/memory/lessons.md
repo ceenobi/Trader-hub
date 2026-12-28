@@ -3,6 +3,16 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Vercel cancels client builds when only server/docs change — 2026-12-27
+
+- **On the `ownashop` project the Ignored Build Step cancels deployments whose
+  commit changes no client files (`CANCELED` because the ignored-build command
+  exited 0), leaving the environment aliases on the last READY client
+  deployment.** Do not treat a canceled deployment after docs/test/server
+  changes as a deploy failure: verify the `VITE_API_URL` host in the bundle
+  served by the alias, and verify Render's live commit separately. A real
+  client change still needs a READY Vercel deployment on the right branch.
+
 ## Squash promotions plus immediate `main` -> `staging` sync, not merge commits — 2026-12-27
 
 - **`main` enforces required linear history, so GitHub rejects merge-commit

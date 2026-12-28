@@ -34,6 +34,12 @@ so `main` is an ancestor of `staging` again. That keeps the next promotion PR
 free of unrelated conflicts; the temporary sync merge commit stays on `staging`
 and is flattened by the next squash promotion.
 
+Vercel only builds the client when files under `client/` change (Ignored Build
+Step); server-, test-, and docs-only commits show `CANCELED` deployments and
+the environment aliases keep the latest READY client deployment. Verify Render
+`/health` and the live deploy commit for API-only changes, and verify the
+served bundle's API host on both environment aliases after client changes.
+
 Vercel's stable staging URL is the `staging` branch alias of the single
 `ownashop` project. Vercel Authentication (SSO protection) is disabled on
 `ownashop` so that alias is publicly reachable; that also makes other preview
