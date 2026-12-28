@@ -154,20 +154,30 @@ export const listAdminStaff = async (
   page: number;
   limit: number;
 }> => {
-  const filter: Record<string, unknown> = {
-    role: query.role ?? { $in: [...STAFF_ROLES] },
-  };
+  const role =
+    query.role === "admin" || query.role === "super_admin"
+      ? query.role
+      : undefined;
+  const status =
+    query.status === "active" || query.status === "suspended"
+      ? query.status
+      : undefined;
+  const search =
+    typeof query.search === "string" && query.search.length > 0
+      ? query.search
+      : undefined;
   const excluded = await memberUserExclusion();
-  if (excluded.length > 0) {
-    filter._id = { $nin: excluded };
-  }
-  if (query.status === "active") {
-    filter.isSuspended = { $ne: true };
-  } else if (query.status === "suspended") {
-    filter.isSuspended = true;
-  }
-  if (query.search) {
-    const regex = new RegExp(escapeRegex(query.search), "i");
+  const filter: Record<string, unknown> = {
+    role: role ? { $eq: role } : { $in: [...STAFF_ROLES] },
+    ...(excluded.length > 0 && { _id: { $nin: excluded } }),
+    ...(status === "active"
+      ? { isSuspended: { $ne: true } }
+      : status === "suspended"
+        ? { isSuspended: true }
+        : {}),
+  };
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), "i");
     filter.$or = [{ name: regex }, { email: regex }];
   }
 
