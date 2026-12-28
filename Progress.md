@@ -393,6 +393,23 @@ described in [PRD.md](./PRD.md).
   rejections, self-action guards for demote/suspend/revoke/reset, no-op
   promote/restore with unchanged super-admin state, create validation, and
   unknown-target 404. Production was not touched.
+- **Staff management CodeQL fix and production promotion (2026-12-28):**
+  promotion PR #136 initially failed CodeQL with three high alerts in the new
+  staff code: the email regex in `grantAdmin` and two query-construction alerts
+  in `listAdminStaff`. PR #137 (`12a5b90`) replaced the email regex with a
+  linear validator and narrowed staff list inputs to literal strings (role
+  wrapped in `$eq`); all checks including CodeQL passed. PR #136 was
+  squash-merged to `main` at `7f9f421`, and `main` was merged back into
+  `staging` at `6e6c0bf`. Render production `ownashop-api` and Vercel
+  production are live at `7f9f421`; Render `ownashop-staging` is live at
+  `6e6c0bf` and the live staging smoke re-passed 22/22 checks. Production
+  probes: `/health` 200, `/admin/staff` SPA 200, unauthenticated
+  `/v1/admin/staff` 401 with `no-store`, and the production bundle includes the
+  staff chunk and points at `https://ownashop-api.onrender.com/v1`. The staging
+  Vercel preview remains at `2117403` because the later server/docs-only commits
+  hit the ignored-build step (client code unchanged). No production staff
+  account was bootstrapped or signed in; production UI smoke remains pending
+  owner-approved production staff setup.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an

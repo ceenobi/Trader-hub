@@ -1,7 +1,8 @@
 # Admin staff management — 2026-12-28
 
 Platform staff directory and super-admin-only staff management in `/admin/staff`,
-built on `feat/admin-staff-management` and verified on staging only.
+built on `feat/admin-staff-management`, verified on staging, and promoted to
+production.
 
 ## Server
 - [x] Add `admin_staff_listed`, `staff_created`, `staff_promoted`, `staff_demoted`, `staff_suspended`, `staff_restored`, `staff_sessions_revoked`, `staff_two_factor_reset` audit actions to `AUDIT_ACTIONS` and `AUDIT_GROUPS.platform`.
@@ -20,7 +21,14 @@ built on `feat/admin-staff-management` and verified on staging only.
 - [x] Server `npx tsc --noEmit -p src/tsconfig.json`, focused staff tests, full server suite, client lint/tests/build.
 - [x] Commit (excluding `AGENTS.md`), open PR into `staging`, CI green, squash merge, verify staging deploy, run live staging staff-management smoke (no credentials printed).
 - [x] Update `DEPLOY.md`, `Progress.md`, `.agents/memory/decisions.md`.
-- [ ] Promote to `main` only with owner approval.
+- [x] Promote to `main` with owner approval.
+
+## Production promotion
+- [x] CodeQL alerts fixed in PR #137 (`12a5b90`) with linear email validation in `grantAdmin` and literal-string staff list filters; CodeQL green.
+- [x] Promotion PR #136 squash-merged to `main` at `7f9f421` with all checks green; `main` merged back into `staging` at `6e6c0bf`.
+- [x] Render production `ownashop-api` and Vercel production READY at `7f9f421`; Render staging live at `6e6c0bf`; staging smoke re-passed 22/22.
+- [x] Production probes: `/health` 200, `/admin/staff` SPA 200, unauthenticated `/v1/admin/staff` 401 with `no-store`, production bundle includes staff chunk and targets `https://ownashop-api.onrender.com/v1`.
+- [ ] Production staff login/UI smoke remains pending owner-approved production staff bootstrap.
 
 ## Review
 - Local verification: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. The integration suite skipped locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker).
@@ -28,6 +36,7 @@ built on `feat/admin-staff-management` and verified on staging only.
 - Staging deploy verified: Render `ownashop-staging` live at `2117403`; Vercel staging preview READY at `2117403` (`https://ownashop-preview.vercel.app/admin/staff` 200, bundle includes staff chunk and calls only `https://ownashop-staging.onrender.com/v1`); `/health` 200; unauthenticated `/v1/admin/staff` 401 with `no-store`.
 - Live staging staff-management smoke passed 22/22 checks as the staging super admin (list filters, safe DTO/no secrets, invalid query and anonymous rejections, self-action guards, no-op promote/restore, create validation, unknown-target 404); no credentials/TOTP/cookies printed and no staging state changed except audit rows/session.
 - Docs PR for deployment record opened on `staging`; production untouched. Promotion to `main` awaits owner approval.
+- Promotion: CodeQL flagged three new high alerts in staff code; fixed in PR #137 and verified green. Promotion PR #136 merged at `7f9f421`; `main` sync merge `6e6c0bf` on `staging`. Production and staging health/API/SPA/bundle probes passed, and staging live smoke re-passed 22/22 after the fix.
 
 # Single Vercel project with staging branch — 2026-12-27
 
