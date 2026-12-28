@@ -3,6 +3,21 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Dedicated staging preview domain replaces the generated branch alias — 2026-12-28
+
+- **Context:** The staging client originally used the generated Vercel branch
+  alias `ownashop-git-staging-cobis-projects.vercel.app`. The owner created a
+  stable dedicated preview domain for staging so the URL is predictable.
+- **Decision:** `https://ownashop-preview.vercel.app` is assigned to the
+  `staging` branch on the `ownashop` Vercel project and linked to all
+  deployments from that branch. Render staging `CLIENT_URL` matches it, and the
+  branch-scoped Preview `VITE_API_URL` still points to
+  `https://ownashop-staging.onrender.com/v1`. If staging uses Google sign-in,
+  add `https://ownashop-preview.vercel.app` to authorized JavaScript origins.
+- **Consequences:** Docs, Render, and OAuth allowlists must use the dedicated
+  preview domain instead of the generated branch alias. Vercel Authentication
+  remains disabled so the domain stays public.
+
 ## Promotions squash-merge to `main` and sync back into `staging` — 2026-12-27
 
 - **Context:** `main` branch protection requires linear history, so merge-commit
@@ -28,13 +43,13 @@ See `.agents/memory/index.md` for the format and rules.
   `ownashop` project serves production from `main` and a preview deployment
   from `staging`; a branch-scoped Preview `VITE_API_URL` for `staging` points
   to `https://ownashop-staging.onrender.com/v1`. The staging client URL is the
-  stable branch alias `https://ownashop-git-staging-cobis-projects.vercel.app`;
+  dedicated preview domain `https://ownashop-preview.vercel.app`;
   Render staging `CLIENT_URL` matches it. CI runs on pushes to `staging` and
   `main` as well as PRs. Feature PRs target `staging` and squash-merge there;
   production promotion is a `staging` -> `main` merge-commit PR; hotfixes on
   `main` are merged back to `staging`.
 - **Consequences:** `ssoProtection` is disabled on `ownashop` so the public
-  staging branch alias is reachable, which also makes other preview URLs
+  staging preview domain is reachable, which also makes other preview URLs
   public; never put secrets in `VITE_*`. Restoring private previews requires
   assigning a custom branch domain to `staging` and re-enabling Vercel
   Authentication with "all except custom domains". The retired
