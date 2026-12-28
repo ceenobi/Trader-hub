@@ -6,7 +6,7 @@ branch (API and client together).
 
 - [x] Point Render `ownashop-staging` at the `staging` branch (production `ownashop-api` stays on `main`); staging `CLIENT_URL` updated to the public staging preview domain `https://ownashop-preview.vercel.app`.
 - [x] Configure Vercel `ownashop`: production branch `main`; `staging` branch preview uses staging API (`VITE_API_URL` branch override); dedicated preview domain `https://ownashop-preview.vercel.app` linked to all deployments from `staging` and public (project `ssoProtection` disabled, documented tradeoff).
-- [ ] Retire separate Vercel `ownashop-staging` project after staging verification — requires owner confirmation in Vercel dashboard (MCP only exposes the deletion link; no project delete tool).
+- [x] Retire separate Vercel `ownashop-staging` project — owner deleted it from the Vercel dashboard; MCP confirms only `ownashop` (`prj_rl8WgEnZcRdUbQCEDIMOur0vg0w7`) remains (old project id returns 404).
 - [x] Update `.github/workflows/ci.yml` to run on pushes to `staging` as well as `main`.
 - [x] Update `DEPLOY.md`, `CONTRIBUTING.md`, `README.md`, `tasks/devops.md`, `Progress.md`, and `.agents/memory/*`; verify staging/production health and admin probes; open PR #124 into `staging`.
 - [x] Merge PR #124 into `staging` and promote via PR #125 to `main` (`e3e49fa`); verify post-deploy Render production/staging live commits, Vercel production READY, and health/SPA/bundle/admin probes on both environments.
@@ -21,7 +21,7 @@ branch (API and client together).
 - Production `https://ownashop.vercel.app` serves the same SPA routes; its bundle calls `https://ownashop-api.onrender.com/v1` only.
 - Both APIs return 200 for `/health`, 401 with `Cache-Control: no-store` for unauthenticated `/v1/admin/overview`, 400 for `portal: "trader"`, and generic 200 for `portal: "admin"` / plain requests to an unused `.invalid` address (no emails sent, no production data or auth writes).
 - Staging Render `ownashop-staging` tracks `staging` and is live at `609386c` (latest docs commit; `CLIENT_URL=https://ownashop-preview.vercel.app`, CORS verified); production `ownashop-api` is live at `31832c6` (`main`). CI passed on the promotion heads and PR #131. Vercel production aliases point to the READY `e3e49fa` client deployment and the staging preview domain to the READY `babf265` client deployment (no client changes in the promotion; Vercel Ignored Build Step canceled the new builds). Production bundle calls only `https://ownashop-api.onrender.com/v1`; staging bundle calls only `https://ownashop-staging.onrender.com/v1`. Both environments re-verified for `/health` 200, admin SPA routes 200, admin overview 401 `no-store`, and recovery 400/generic 200 probes.
-- Generated `ownashop-staging` Vercel project deletion remains an owner action in the Vercel dashboard; MCP only exposes the deletion link. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before #124.
+- Owner deleted the retired `ownashop-staging` Vercel project; MCP lists only `ownashop` and the old project id returns 404. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before #124.
 
 # Dependency security audit — 2026-12-27
 

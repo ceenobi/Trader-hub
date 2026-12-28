@@ -12,8 +12,8 @@
     `https://ownashop-preview.vercel.app`).
 - One Vercel project (`ownashop`) handles both production and staging. A
   branch-scoped Preview env var sets `VITE_API_URL` for `staging` to the
-  staging Render API. The separate `ownashop-staging` Vercel project is retired
-  (deletion pending dashboard confirmation).
+  staging Render API. The separate `ownashop-staging` Vercel project was
+  deleted by the owner; `ownashop` is the only Vercel project.
 - Vercel Authentication (`ssoProtection`) is disabled on `ownashop` so the
   public staging preview domain is reachable; feature-branch preview URLs are
   public too. Never put secrets in `VITE_*`.
@@ -118,9 +118,8 @@ Still to add:
    `VITE_API_URL`; CI triggers on `staging`; staging client verified against
    the staging API. Merged via PR #121, #124, and #125; production is live on
    `main` at `e3e49fa` and staging on `staging` at `b54c3de`.
-2. Pending owner action: delete the retired `ownashop-staging` Vercel project
-   from its Delete Project dashboard page, then confirm only `ownashop`
-   remains.
+2. Done (2026-12-28): owner deleted the retired `ownashop-staging` Vercel
+   project; only `ownashop` remains.
 3. Next: protect `main` and `staging` without bypass; require existing checks.
 4. Then: automated e2e smoke + axe on every staging deploy and a DB backup
    step in the release runbook.

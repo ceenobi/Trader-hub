@@ -411,9 +411,13 @@ described in [PRD.md](./PRD.md).
   points only at its own API, unauthenticated `/v1/admin/overview` returns 401
   with `Cache-Control: no-store`, and password-recovery probes return 400 for
   invalid `portal: "trader"` with generic 200s for valid/plain requests. The
-  separate Vercel `ownashop-staging` project is retired and awaiting owner
-  confirmation in the Vercel dashboard (MCP exposes only the deletion link, not
-  project deletion).
+  separate Vercel `ownashop-staging` project was deleted by the owner on
+  2026-12-28; MCP confirms only `ownashop` remains and the old project id
+  returns 404.
+- **Old staging Vercel project deleted (2026-12-28):** the owner deleted the
+  retired `ownashop-staging` Vercel project. Vercel MCP lists only `ownashop`
+  and the old project id returns 404; `https://ownashop-staging.vercel.app`
+  no longer serves the app (404).
 - **Dedicated staging preview domain (2026-12-28):** the owner assigned
   `https://ownashop-preview.vercel.app` to the `staging` branch on the
   `ownashop` Vercel project and linked it to all deployments from that branch,
@@ -438,8 +442,9 @@ described in [PRD.md](./PRD.md).
   calls only `ownashop-api.onrender.com` and staging bundle only
   `ownashop-staging.onrender.com`, unauthenticated `/v1/admin/overview` 401
   with `Cache-Control: no-store`, and forgot-password returns 400 for
-  `portal: "trader"` with generic 200 for `portal: "admin"`/plain. Old
-  `ownashop-staging` project still needs dashboard deletion by the owner.
+  `portal: "trader"` with generic 200 for `portal: "admin"`/plain. The old
+  `ownashop-staging` project was later deleted by the owner (confirmed
+  2026-12-28).
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and
