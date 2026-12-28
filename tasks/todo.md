@@ -17,13 +17,17 @@ built on `feat/admin-staff-management` and verified on staging only.
 - [x] Include pre-existing `client/src/App.tsx` toaster change in the commit; leave `AGENTS.md` untouched/out of commits.
 
 ## Verification & handoff
-- [ ] Server `npx tsc --noEmit -p src/tsconfig.json`, focused staff tests, full server suite, client lint/tests/build.
-- [ ] Commit (excluding `AGENTS.md`), open PR into `staging`, CI green, squash merge, verify staging deploy, run live staging staff-management smoke (no credentials printed).
-- [ ] Update `DEPLOY.md`, `Progress.md`, `.agents/memory/decisions.md`; promote to `main` only with owner approval.
+- [x] Server `npx tsc --noEmit -p src/tsconfig.json`, focused staff tests, full server suite, client lint/tests/build.
+- [x] Commit (excluding `AGENTS.md`), open PR into `staging`, CI green, squash merge, verify staging deploy, run live staging staff-management smoke (no credentials printed).
+- [x] Update `DEPLOY.md`, `Progress.md`, `.agents/memory/decisions.md`.
+- [ ] Promote to `main` only with owner approval.
 
 ## Review
-- Local verification so far: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. `admin-staff.integration.test.ts` skips locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker); it runs in CI.
-- Staging login, deployment verification, live staff-management smoke, and promotion remain pending.
+- Local verification: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. The integration suite skipped locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker).
+- PR #134: all checks green (server typecheck + full suite including `admin-staff.integration.test.ts`, client lint/build/tests, e2e smoke, GitGuardian); squash-merged into `staging` at `2117403`.
+- Staging deploy verified: Render `ownashop-staging` live at `2117403`; Vercel staging preview READY at `2117403` (`https://ownashop-preview.vercel.app/admin/staff` 200, bundle includes staff chunk and calls only `https://ownashop-staging.onrender.com/v1`); `/health` 200; unauthenticated `/v1/admin/staff` 401 with `no-store`.
+- Live staging staff-management smoke passed 22/22 checks as the staging super admin (list filters, safe DTO/no secrets, invalid query and anonymous rejections, self-action guards, no-op promote/restore, create validation, unknown-target 404); no credentials/TOTP/cookies printed and no staging state changed except audit rows/session.
+- Docs PR for deployment record opened on `staging`; production untouched. Promotion to `main` awaits owner approval.
 
 # Single Vercel project with staging branch — 2026-12-27
 
