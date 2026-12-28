@@ -407,9 +407,23 @@ described in [PRD.md](./PRD.md).
   `/v1/admin/staff` 401 with `no-store`, and the production bundle includes the
   staff chunk and points at `https://ownashop-api.onrender.com/v1`. The staging
   Vercel preview remains at `2117403` because the later server/docs-only commits
-  hit the ignored-build step (client code unchanged). No production staff
-  account was bootstrapped or signed in; production UI smoke remains pending
-  owner-approved production staff setup.
+  hit the ignored-build step (client code unchanged).
+- **Production staff bootstrap and live smoke (2026-12-28, owner-approved):**
+  bootstrapped the first production super_admin account against
+  `ownashop_prod` using `admin:grant` with Render production env vars read
+  in-process (never printed). The one-time password was captured only in a
+  local temp file outside the repo and never logged or committed. Enrolled
+  TOTP 2FA via the production API (secret kept only in local temp state),
+  then ran a 28/28-check production API smoke as that staff account (login +
+  2FA, overview, staff list safe DTO/filters/`no-store`, no secret material,
+  anonymous 401, self-action guards, no-op promote/restore, unknown-target
+  404) and a 1/1 Playwright production UI smoke at
+  `https://ownashop.vercel.app/admin/login` -> TOTP -> `/admin/overview` ->
+  `/admin/staff` with the Staff nav item and Add staff control. No business,
+  tenant, or member records were created or modified; production gained the
+  staff user, its sessions and staff-creation audit row. Owner follow-up:
+  rotate the one-time password and add the TOTP secret to an owner-controlled
+  authenticator app.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -653,7 +667,14 @@ described in [PRD.md](./PRD.md).
 - Admin staff management staging live smoke (2026-12-28): **22/22 checks**
   passed against `https://ownashop-staging.onrender.com` as the existing
   staging super admin (status/summary output only; no credentials, cookies,
-  TOTP codes or response bodies printed). Production probes were not run.
+  TOTP codes or response bodies printed).
+- Production admin staff smoke (2026-12-28, owner-approved): API **28/28
+  checks** passed against `https://ownashop-api.onrender.com` as the newly
+  bootstrapped production super_admin (login + TOTP, overview, staff list
+  filters/safe DTO/`no-store`, anonymous rejections, self-action guards,
+  no-op cases, unknown-target 404); Playwright production UI smoke **1/1
+  pass** through `/admin/login` -> TOTP -> `/admin/overview` ->
+  `/admin/staff`. No credentials or TOTP values were printed or committed.
 - Admin recovery browser smoke (`client/e2e/admin-recovery.spec.ts`, Playwright
   against the local Vite dev server with stubbed API): **4/4 pass**
   (2026-12-27). Covers `/admin/login` → `/admin/forgot-password` link, the

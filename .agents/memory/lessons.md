@@ -673,3 +673,9 @@ state was changed by the failed probes.
 - Do not use `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` on user input: CodeQL flags it as a polynomial regex. Validate emails with a linear character scan.
 - Do not assign a request query field straight into a Mongo filter object (e.g. `{ role: query.role }`): CodeQL flags NoSQL injection. Narrow values to literal strings at runtime and wrap the value in `$eq` (or put it inside an escaped regex) before passing the filter to Mongoose.
 - CodeQL default setup only runs on PRs into the default branch (`main`); a promotion PR can surface alerts for code that already merged into `staging`. Fix on a branch into `staging`, then let the promotion PR re-run CodeQL before merging.
+
+## Production bootstrap without leaking secrets (2026-12-28)
+
+- To run `admin:grant` against production without printing credentials, read `MONGO_URI`/`DB_NAME` from Render's API inside the shell command substitution, pass them as process env for that single command, and redirect stdout to a local temp file outside the repo. Never echo the file; inspect only sanitized lines or line counts.
+- For live production smoke, store the one-time password and TOTP URI only in temp JSON outside the repo, generate TOTP codes in the smoke script, and print only status/check summaries. After the smoke, tell the owner to rotate the password and move the TOTP secret into an owner-controlled authenticator.
+- Playwright production smoke can use `E2E_BASE_URL=https://ownashop.vercel.app npx playwright test e2e/<temp>.spec.ts --reporter=line`; delete the temp spec afterward so no credential-reading test is committed.
