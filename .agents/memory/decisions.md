@@ -53,7 +53,8 @@ See `.agents/memory/index.md` for the format and rules.
   public; never put secrets in `VITE_*`. Restoring private previews requires
   assigning a custom branch domain to `staging` and re-enabling Vercel
   Authentication with "all except custom domains". The retired
-  `ownashop-staging` Vercel project still needs dashboard-confirmed deletion.
+  `ownashop-staging` Vercel project was deleted by the owner on 2026-12-28;
+  `ownashop` is the only Vercel project.
   Promotion creates a new merge commit on `main`, so smoke staging before
   merging and smoke production after.
 
