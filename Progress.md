@@ -379,6 +379,20 @@ described in [PRD.md](./PRD.md).
   `admin`, a create dialog that shows and copies the one-time password once
   without persisting it, and a manage dialog with per-action confirmation
   forms; mutations invalidate only the staff and admin audit queries.
+- **Deployed admin staff management (2026-12-28, staging only):** merged in
+  PR #134 (`2117403`) with all CI checks green (server typecheck + full test
+  suite including `admin-staff.integration.test.ts`, client lint/build/tests,
+  e2e smoke, GitGuardian). Render `ownashop-staging` is live at `2117403` and
+  Vercel `ownashop` staging preview is READY at `2117403` with
+  `SENTRY_RELEASE` matching the commit; `https://ownashop-preview.vercel.app`
+  serves `/admin/staff` and the staging bundle includes the staff chunk and
+  calls only `https://ownashop-staging.onrender.com/v1`. Live staging smoke
+  against `https://ownashop-staging.onrender.com` (existing staging super
+  admin session, no credentials printed) passed **22/22 checks**: staff list
+  filters/DTO/`no-store`, no secret material, invalid query and anonymous
+  rejections, self-action guards for demote/suspend/revoke/reset, no-op
+  promote/restore with unchanged super-admin state, create validation, and
+  unknown-target 404. Production was not touched.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -617,7 +631,12 @@ described in [PRD.md](./PRD.md).
   `npm test` (**180/180 pass**, including new `admin-staff.test.ts` and staff
   filter/path cases in `admin-filters.test.ts`), and `npm run build` pass. The
   staff integration suite skips locally without `TEST_MONGO_URI` (no local
-  replica-set Mongo/Docker available); CI runs it with its Mongo service.
+  replica-set Mongo/Docker available); CI ran it green with its Mongo service,
+  and PR #134's full server, client and e2e checks all passed.
+- Admin staff management staging live smoke (2026-12-28): **22/22 checks**
+  passed against `https://ownashop-staging.onrender.com` as the existing
+  staging super admin (status/summary output only; no credentials, cookies,
+  TOTP codes or response bodies printed). Production probes were not run.
 - Admin recovery browser smoke (`client/e2e/admin-recovery.spec.ts`, Playwright
   against the local Vite dev server with stubbed API): **4/4 pass**
   (2026-12-27). Covers `/admin/login` → `/admin/forgot-password` link, the
