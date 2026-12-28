@@ -414,6 +414,22 @@ described in [PRD.md](./PRD.md).
   separate Vercel `ownashop-staging` project is retired and awaiting owner
   confirmation in the Vercel dashboard (MCP exposes only the deletion link, not
   project deletion).
+- **Promotion after rollout docs and harness fix (2026-12-27):** PR #127
+  squash-merged `staging` -> `main` at `31832c6` after docs PRs #126, #128,
+  #130 and harness fix #129; `main` was merged back into `staging` at
+  `b6de1c9` (`main` is an ancestor of `staging`). CI for both heads passed.
+  Render production `ownashop-api` is live at `31832c6` and staging
+  `ownashop-staging` at `b6de1c9`. Vercel canceled the new deployments because
+  the commits changed no client files and the project's Ignored Build Step
+  skipped the build; production aliases still point to the READY deployment at
+  `e3e49fa` and staging aliases to the READY deployment at `babf265`.
+  Re-verified production and staging: `/health` 200, `/admin/login`,
+  `/admin/forgot-password`, and `/admin/reset-password` 200, production bundle
+  calls only `ownashop-api.onrender.com` and staging bundle only
+  `ownashop-staging.onrender.com`, unauthenticated `/v1/admin/overview` 401
+  with `Cache-Control: no-store`, and forgot-password returns 400 for
+  `portal: "trader"` with generic 200 for `portal: "admin"`/plain. Old
+  `ownashop-staging` project still needs dashboard deletion by the owner.
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and
