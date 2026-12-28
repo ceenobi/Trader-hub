@@ -14,6 +14,7 @@ import {
   type StaffRole,
   type UserRole,
 } from "../types/auth.js";
+import type { AuditActorRole } from "../types/audit.js";
 
 const ROLE_RANK: Record<UserRole, number> = {
   user: 0,
@@ -23,14 +24,32 @@ const ROLE_RANK: Record<UserRole, number> = {
 
 export type GrantAction = "create" | "promote" | "unchanged" | "refuse";
 
+export type GrantAuditActor = {
+  actorId: string | null;
+  actorRole: AuditActorRole;
+  ip?: string;
+  userAgent?: string;
+};
+
 export type GrantResult = {
   action: GrantAction;
+  userId?: string;
   email: string;
   role: StaffRole;
   message: string;
   /** Present only once when a new account is created (never in dry-run). */
   oneTimePassword?: string;
 };
+
+const auditAttribution = (actor?: GrantAuditActor) =>
+  actor
+    ? {
+        actorId: actor.actorId,
+        actorRole: actor.actorRole,
+        ...(actor.ip && { ip: actor.ip }),
+        ...(actor.userAgent && { userAgent: actor.userAgent }),
+      }
+    : { actorId: null, actorRole: "system" as const };
 
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -45,11 +64,19 @@ export const grantAdmin = async ({
   name,
   role = "admin",
   dryRun = false,
+  existingAccount = "promote",
+  actor,
+  auditAction = "admin_granted",
 }: {
   email: string;
   name?: string;
   role?: StaffRole;
   dryRun?: boolean;
+  /** API creation refuses any existing account instead of promoting it. */
+  existingAccount?: "promote" | "refuse";
+  /** Attributed when called from the staff-management API (CLI stays system). */
+  actor?: GrantAuditActor;
+  auditAction?: "admin_granted" | "staff_created";
 }): Promise<GrantResult> => {
   const normalizedEmail = normalizeEmail(email);
   if (!isValidEmail(normalizedEmail)) {
@@ -82,10 +109,21 @@ export const grantAdmin = async ({
       };
     }
 
+    if (existingAccount === "refuse") {
+      return {
+        action: "refuse",
+        userId: existing._id.toString(),
+        email: normalizedEmail,
+        role,
+        message: "An account with this email already exists.",
+      };
+    }
+
     const currentRole = (existing.role as UserRole) ?? "user";
     if (currentRole === role) {
       return {
         action: "unchanged",
+        userId: existing._id.toString(),
         email: normalizedEmail,
         role,
         message: "This account already has the requested admin role.",
@@ -94,6 +132,7 @@ export const grantAdmin = async ({
     if (ROLE_RANK[currentRole] > ROLE_RANK[role]) {
       return {
         action: "refuse",
+        userId: existing._id.toString(),
         email: normalizedEmail,
         role,
         message: `The script will not demote an existing ${currentRole} account.`,
@@ -102,6 +141,7 @@ export const grantAdmin = async ({
     if (dryRun) {
       return {
         action: "promote",
+        userId: existing._id.toString(),
         email: normalizedEmail,
         role,
         message: `Would promote ${normalizedEmail} from ${currentRole} to ${role} (password unchanged).`,
@@ -115,9 +155,8 @@ export const grantAdmin = async ({
     await destroyUserSessions(existing._id.toString());
     await recordAudit({
       tenantId: null,
-      actorId: null,
-      actorRole: "system",
-      action: "admin_granted",
+      ...auditAttribution(actor),
+      action: auditAction,
       targetType: "user",
       targetId: existing._id.toString(),
       summary: `Granted platform ${role} access to ${normalizedEmail}`,
@@ -125,6 +164,7 @@ export const grantAdmin = async ({
     });
     return {
       action: "promote",
+      userId: existing._id.toString(),
       email: normalizedEmail,
       role,
       message: `Promoted ${normalizedEmail} to ${role}. Password unchanged; existing sessions revoked.`,
@@ -166,9 +206,8 @@ export const grantAdmin = async ({
   );
   await recordAudit({
     tenantId: null,
-    actorId: null,
-    actorRole: "system",
-    action: "admin_granted",
+    ...auditAttribution(actor),
+    action: auditAction,
     targetType: "user",
     targetId: created.user.id,
     summary: `Created platform ${role} account for ${normalizedEmail}`,
@@ -176,6 +215,7 @@ export const grantAdmin = async ({
   });
   return {
     action: "create",
+    userId: created.user.id,
     email: normalizedEmail,
     role,
     message: `Created verified ${role} account for ${normalizedEmail}. Store this one-time password now; it will not be shown again.`,

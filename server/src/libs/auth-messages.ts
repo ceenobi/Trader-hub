@@ -6,7 +6,7 @@ export const ADMIN_ACCESS_DENIED_MESSAGE =
   "Access denied. Admin access required.";
 
 export const ADMIN_SUPER_ADMIN_REQUIRED_MESSAGE =
-  "Only a super admin can change a business's standing or online payments.";
+  "Only a super admin can perform this action.";
 
 export const ADMIN_SUPER_ADMIN_REQUIRED_CODE = "ADMIN_SUPER_ADMIN_REQUIRED";
 

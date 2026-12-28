@@ -3,9 +3,11 @@ import {
   DEFAULT_ADMIN_LIMIT,
   buildAuditApiPath,
   buildBusinessesApiPath,
+  buildStaffApiPath,
   buildWebhookEventsApiPath,
   parseAuditFilters,
   parseBusinessFilters,
+  parseStaffFilters,
   parseWebhookFilters,
 } from "./admin";
 
@@ -76,6 +78,72 @@ describe("parseBusinessFilters", () => {
     expect(
       buildBusinessesApiPath({ page: 1, limit: DEFAULT_ADMIN_LIMIT }),
     ).toBe("/admin/businesses?page=1&limit=20");
+  });
+});
+
+describe("parseStaffFilters", () => {
+  it("returns defaults when nothing is in the URL", () => {
+    expect(parseStaffFilters(new URLSearchParams())).toEqual({
+      page: 1,
+      limit: DEFAULT_ADMIN_LIMIT,
+    });
+  });
+
+  it("parses valid search, role, status, page and limit", () => {
+    const filters = parseStaffFilters(
+      new URLSearchParams(
+        "search=%20Ada%20Obi%20&role=super_admin&status=suspended&page=2&limit=50",
+      ),
+    );
+    expect(filters).toEqual({
+      search: "Ada Obi",
+      role: "super_admin",
+      status: "suspended",
+      page: 2,
+      limit: 50,
+    });
+  });
+
+  it("drops invalid values and falls back to safe pagination", () => {
+    expect(
+      parseStaffFilters(
+        new URLSearchParams(
+          "search=%20%20&role=owner&status=deleted&page=0&limit=999",
+        ),
+      ),
+    ).toEqual({ page: 1, limit: DEFAULT_ADMIN_LIMIT });
+    expect(
+      parseStaffFilters(new URLSearchParams("page=abc&limit=20")),
+    ).toEqual({ page: 1, limit: 20 });
+  });
+
+  it("drops search terms longer than 100 characters", () => {
+    const long = "a".repeat(101);
+    expect(parseStaffFilters(new URLSearchParams({ search: long }))).toEqual({
+      page: 1,
+      limit: DEFAULT_ADMIN_LIMIT,
+    });
+  });
+
+  it("builds the staff API path and omits empty search", () => {
+    expect(
+      buildStaffApiPath({
+        search: "Ada Obi",
+        role: "admin",
+        status: "active",
+        page: 2,
+        limit: 5,
+      }),
+    ).toBe(
+      "/admin/staff?search=Ada+Obi&role=admin&status=active&page=2&limit=5",
+    );
+    expect(
+      buildStaffApiPath({
+        search: "",
+        page: 1,
+        limit: DEFAULT_ADMIN_LIMIT,
+      }),
+    ).toBe("/admin/staff?page=1&limit=20");
   });
 });
 

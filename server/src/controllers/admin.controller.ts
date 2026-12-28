@@ -32,14 +32,33 @@ import {
   getOperationsHealth,
   listAdminWebhookEvents,
 } from "../services/admin-operations.service.js";
+import {
+  createAdminStaff,
+  demoteStaffService,
+  listAdminStaff,
+  promoteStaffService,
+  resetStaffTwoFactorService,
+  restoreStaffService,
+  revokeStaffSessionsService,
+  suspendStaffService,
+} from "../services/admin-staff.service.js";
 import type {
+  adminCreateStaffSchema,
+  adminDemoteStaffSchema,
   adminListAuditQuerySchema,
   adminListBusinessesQuerySchema,
+  adminListStaffQuerySchema,
   adminListWebhookEventsQuerySchema,
   adminPausePaymentsSchema,
+  adminPromoteStaffSchema,
+  adminResetStaffTwoFactorSchema,
   adminRestoreBusinessSchema,
+  adminRestoreStaffSchema,
   adminResumePaymentsSchema,
+  adminRevokeStaffSessionsSchema,
+  adminStaffUserIdParamSchema,
   adminSuspendBusinessSchema,
+  adminSuspendStaffSchema,
   adminTenantIdParamSchema,
 } from "../libs/validations.js";
 
@@ -347,6 +366,225 @@ export const adminResumePaymentsController = tryCatchFn(
       message: result.changed
         ? "Online payments resumed."
         : "Online payments were not paused.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+/**
+ * Platform staff directory and super-admin-only staff management. Reads are
+ * available to both staff roles and are audited here; mutations own their
+ * single audit row inside the service / grant core.
+ */
+export const adminListStaffController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const query = req.query as unknown as z.infer<
+      typeof adminListStaffQuerySchema
+    >;
+    const result = await listAdminStaff(query);
+
+    await recordRequestAudit(req, {
+      tenantId: null,
+      action: "admin_staff_listed",
+      targetType: "platform",
+      summary: "Viewed the platform staff directory",
+      metadata: {
+        page: result.page,
+        limit: result.limit,
+        rows: result.items.length,
+        total: result.total,
+        hasSearch: Boolean(query.search),
+        ...(query.role && { role: query.role }),
+        ...(query.status && { status: query.status }),
+      },
+    });
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Staff retrieved.",
+      body: result,
+    });
+  },
+);
+
+export const adminCreateStaffController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { name, email, role } = req.body as z.infer<
+      typeof adminCreateStaffSchema
+    >;
+    const result = await createAdminStaff({
+      name,
+      email,
+      role,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 201, {
+      success: true,
+      message:
+        "Staff account created. Copy the one-time password now; it will not be shown again.",
+      body: {
+        staff: result.staff,
+        oneTimePassword: result.oneTimePassword,
+      },
+    });
+  },
+);
+
+export const adminPromoteStaffController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { userId } = req.params as unknown as z.infer<
+      typeof adminStaffUserIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminPromoteStaffSchema
+    >;
+    const result = await promoteStaffService({
+      userId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Staff member promoted to super admin."
+        : "Staff member is already a super admin.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminDemoteStaffController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { userId } = req.params as unknown as z.infer<
+      typeof adminStaffUserIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminDemoteStaffSchema>;
+    const result = await demoteStaffService({
+      userId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Staff member moved to admin."
+        : "Staff member is already an admin.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminSuspendStaffController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { userId } = req.params as unknown as z.infer<
+      typeof adminStaffUserIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminSuspendStaffSchema>;
+    const result = await suspendStaffService({
+      userId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Staff account suspended."
+        : "Staff account was already suspended.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminRestoreStaffController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { userId } = req.params as unknown as z.infer<
+      typeof adminStaffUserIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<typeof adminRestoreStaffSchema>;
+    const result = await restoreStaffService({
+      userId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Staff account restored."
+        : "Staff account was not suspended.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminRevokeStaffSessionsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { userId } = req.params as unknown as z.infer<
+      typeof adminStaffUserIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminRevokeStaffSessionsSchema
+    >;
+    const result = await revokeStaffSessionsService({
+      userId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Staff sessions revoked."
+        : "Staff member had no active sessions.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminResetStaffTwoFactorController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { userId } = req.params as unknown as z.infer<
+      typeof adminStaffUserIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminResetStaffTwoFactorSchema
+    >;
+    const result = await resetStaffTwoFactorService({
+      userId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Two-factor authentication reset."
+        : "Two-factor authentication was not enabled.",
       body: { changed: result.changed },
     });
   },

@@ -968,6 +968,21 @@ const routes: RouteObject[] = [
             },
           },
           {
+            path: "staff",
+            handle: {
+              seo: {
+                title: "Staff",
+                description:
+                  "Platform staff accounts, roles, access, sessions, and two-factor authentication.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } = await import("./admin/staff");
+              return { Component };
+            },
+          },
+          {
             path: "audit",
             handle: {
               seo: {

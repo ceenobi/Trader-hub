@@ -1,3 +1,30 @@
+# Admin staff management — 2026-12-28
+
+Platform staff directory and super-admin-only staff management in `/admin/staff`,
+built on `feat/admin-staff-management` and verified on staging only.
+
+## Server
+- [x] Add `admin_staff_listed`, `staff_created`, `staff_promoted`, `staff_demoted`, `staff_suspended`, `staff_restored`, `staff_sessions_revoked`, `staff_two_factor_reset` audit actions to `AUDIT_ACTIONS` and `AUDIT_GROUPS.platform`.
+- [x] Extend `grantAdmin` with optional actor attribution, `existingAccount: "refuse"`, `auditAction`, and returned `userId`; keep CLI behavior unchanged.
+- [x] Staff service (`admin-staff.service.ts`): safe list DTO (role + zero member rows, search/role/status filters, pagination), create with one-time password returned once, promote/demote, suspend/restore, revoke sessions, reset 2FA; idempotent `{ changed }`, last-super-admin and self-action guards, single audit row per actual change with actor/IP/user-agent.
+- [x] Staff controller + routes `/v1/admin/staff` (GET/POST) and `/v1/admin/staff/:userId/{promote,demote,suspend,restore,revoke-sessions,reset-2fa}`: reads for both staff roles, mutations `super_admin` only, strict Zod param/body/query schemas, `no-store`, never log/return credentials except the one-time password in the create response.
+- [x] Integration test `admin-staff.integration.test.ts`: access matrix, validation, safe DTO/no secrets, create/duplicate/trader refusal, filters/pagination, promote/demote, suspend/restore, session revoke, 2FA reset, idempotency/no-op audit, self and last-super-admin protections; register in `package.json` test script.
+
+## Client
+- [x] Types + API hooks/query keys (`admin/staff`), mutations invalidating only staff + admin audit queries; super-admin error classifier reuse.
+- [x] Helpers/config in `lib/admin-staff.ts` + filter parsing/building in `lib/admin.ts`; mirror strict Zod schemas in `lib/validations.ts`; tests in `lib/admin-staff.test.ts` / `lib/admin-filters.test.ts`.
+- [x] `/admin/staff` page (lazy route, `noindex` SEO, nav item): filters, table/mobile cards, read-only notice for `admin`, create dialog showing the one-time password once (never stored/logged), manage dialog with confirmations and pending states, 44px targets.
+- [x] Include pre-existing `client/src/App.tsx` toaster change in the commit; leave `AGENTS.md` untouched/out of commits.
+
+## Verification & handoff
+- [ ] Server `npx tsc --noEmit -p src/tsconfig.json`, focused staff tests, full server suite, client lint/tests/build.
+- [ ] Commit (excluding `AGENTS.md`), open PR into `staging`, CI green, squash merge, verify staging deploy, run live staging staff-management smoke (no credentials printed).
+- [ ] Update `DEPLOY.md`, `Progress.md`, `.agents/memory/decisions.md`; promote to `main` only with owner approval.
+
+## Review
+- Local verification so far: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. `admin-staff.integration.test.ts` skips locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker); it runs in CI.
+- Staging login, deployment verification, live staff-management smoke, and promotion remain pending.
+
 # Single Vercel project with staging branch — 2026-12-27
 
 Replace the separate `ownashop-staging` Vercel project with one `ownashop`

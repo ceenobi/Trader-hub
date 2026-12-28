@@ -22,8 +22,9 @@ export const forwardAuthCookies = (
  * Delete every stored session for a user. Called after a password reset or
  * account deletion so a stolen cookie cannot outlive the credential change.
  */
-export const destroyUserSessions = async (userId: string): Promise<void> => {
-  await authSessionModel.deleteMany({ userId });
+export const destroyUserSessions = async (userId: string): Promise<number> => {
+  const result = await authSessionModel.deleteMany({ userId });
+  return result.deletedCount ?? 0;
 };
 
 /**
