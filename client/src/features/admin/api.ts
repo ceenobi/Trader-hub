@@ -7,12 +7,15 @@ import {
   ADMIN_SUPER_ADMIN_REQUIRED_CODE,
   adminBusinessControlPath,
 } from "@/lib/admin-controls";
+import { adminStaffMutationPath } from "@/lib/admin-staff";
 import {
   buildAuditApiPath,
   buildBusinessesApiPath,
+  buildStaffApiPath,
   buildWebhookEventsApiPath,
   type AdminAuditFilters,
   type AdminBusinessFilters,
+  type AdminStaffFilters,
   type AdminWebhookFilters,
 } from "@/lib/admin";
 import type {
@@ -23,8 +26,16 @@ import type {
   AdminBusinessControlResponse,
   AdminBusinessDetailBody,
   AdminBusinessesBody,
+  AdminCreateStaffBody,
+  AdminCreateStaffRequest,
+  AdminCreateStaffResponse,
   AdminOperationsBody,
   AdminOverviewBody,
+  AdminStaffListBody,
+  AdminStaffMutationAction,
+  AdminStaffMutationBody,
+  AdminStaffMutationRequest,
+  AdminStaffMutationResponse,
   AdminWebhookEventsBody,
 } from "@/types";
 
@@ -35,6 +46,8 @@ export const adminQueryKeys = {
   businesses: (filters: AdminBusinessFilters) =>
     ["admin", "businesses", filters] as const,
   business: (tenantId: string) => ["admin", "business", tenantId] as const,
+  staff: (filters: AdminStaffFilters) =>
+    ["admin", "staff", filters] as const,
   audit: (filters: AdminAuditFilters) => ["admin", "audit", filters] as const,
   webhooks: (filters: AdminWebhookFilters) =>
     ["admin", "webhook-events", filters] as const,
@@ -87,6 +100,16 @@ export const useAdminAudit = (
   filters: AdminAuditFilters,
   enabled = true,
 ) => useQuery({ ...getAdminAuditQuery(filters), enabled });
+
+export const getAdminStaffQuery = (filters: AdminStaffFilters) =>
+  queryOptions({
+    queryKey: adminQueryKeys.staff(filters),
+    queryFn: async (): Promise<AdminStaffListBody> =>
+      (await api.get<AdminStaffListBody>(buildStaffApiPath(filters))).body,
+  });
+
+export const useAdminStaff = (filters: AdminStaffFilters) =>
+  useQuery(getAdminStaffQuery(filters));
 
 export const getAdminOperationsQuery = () =>
   queryOptions({
@@ -177,6 +200,56 @@ export const useAdminBusinessControl = () =>
         }),
         queryClient.invalidateQueries({ queryKey: ["admin", "businesses"] }),
         queryClient.invalidateQueries({ queryKey: adminQueryKeys.overview }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
+      ]);
+    },
+  });
+
+export type AdminStaffControlInput = {
+  action: AdminStaffMutationAction;
+  userId: string;
+  body: AdminStaffMutationRequest;
+};
+
+/**
+ * Creates a platform staff account. The response carries the generated
+ * one-time password, so the mutation cache is disabled (`gcTime: 0`) and the
+ * caller must display it once without persisting it.
+ */
+export const useAdminCreateStaff = () =>
+  useMutation({
+    gcTime: 0,
+    mutationFn: async (
+      body: AdminCreateStaffRequest,
+    ): Promise<AdminCreateStaffResponse> =>
+      api.post<AdminCreateStaffBody>("/admin/staff", body),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "staff"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
+      ]);
+    },
+  });
+
+/**
+ * Super-admin-only staff management mutations. On success refresh only the
+ * staff directory and the admin audit trail; other admin screens are left
+ * alone.
+ */
+export const useAdminStaffControl = () =>
+  useMutation({
+    mutationFn: async ({
+      action,
+      userId,
+      body,
+    }: AdminStaffControlInput): Promise<AdminStaffMutationResponse> =>
+      api.post<AdminStaffMutationBody>(
+        adminStaffMutationPath(action, userId),
+        body,
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin", "staff"] }),
         queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
       ]);
     },

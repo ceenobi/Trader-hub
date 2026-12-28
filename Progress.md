@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -352,6 +352,47 @@ described in [PRD.md](./PRD.md).
   handles `ADMIN_SUPER_ADMIN_REQUIRED` by invalidating the session query with
   a toast. `StandingDetails` renders suspension and payments-pause details
   independently instead of keying off `status`.
+- **Admin staff management (2026-12-28):** `GET/POST /v1/admin/staff` and
+  `POST /v1/admin/staff/:userId/{promote,demote,suspend,restore,revoke-sessions,reset-2fa}`,
+  all behind the existing DB-fresh staff guards (`noStore`, `strictLimiter`,
+  `verifySession`, `requireAdminCapability`); mutations also require
+  `requireSuperAdminCapability` (403 `ADMIN_SUPER_ADMIN_REQUIRED`). Reads are
+  available to both staff roles; the list is restricted to staff-role accounts
+  with zero `member` rows, supports search/role/status/page/limit filters, and
+  returns a minimal DTO (no credentials or auth secrets). Staff creation
+  reuses `grantAdmin` in `refuse` mode, normalizes email, refuses duplicates
+  and business members, revokes any sign-up session, and returns a generated
+  one-time password once in the response only. Every mutation validates strict
+  Zod param/body schemas and exact confirmation phrases (`PROMOTE`, `DEMOTE`,
+  `SUSPEND`, `RESTORE`, `REVOKE`, `RESET`), returns `{ changed: boolean }`
+  (idempotent no-ops write no audit row), and writes one service-owned audit
+  row per actual change (`staff_created`, `staff_promoted`, `staff_demoted`,
+  `staff_suspended`, `staff_restored`, `staff_sessions_revoked`,
+  `staff_two_factor_reset`; reads record `admin_staff_listed`) with
+  actor/IP/user-agent. Suspension requires a reason; reset-2fa requires a
+  reason and deletes Better Auth `twoFactor` rows plus user-scoped
+  `verification` records, flips `twoFactorEnabled` off and revokes sessions.
+  Self-action is refused for demote/suspend/revoke-sessions/reset-2fa, and the
+  last active super admin cannot be demoted or suspended. Client adds a
+  `/admin/staff` page (lazy route with `noindex` SEO and a Staff nav item),
+  URL-driven filters, desktop table/mobile cards, read-only notice for
+  `admin`, a create dialog that shows and copies the one-time password once
+  without persisting it, and a manage dialog with per-action confirmation
+  forms; mutations invalidate only the staff and admin audit queries.
+- **Deployed admin staff management (2026-12-28, staging only):** merged in
+  PR #134 (`2117403`) with all CI checks green (server typecheck + full test
+  suite including `admin-staff.integration.test.ts`, client lint/build/tests,
+  e2e smoke, GitGuardian). Render `ownashop-staging` is live at `2117403` and
+  Vercel `ownashop` staging preview is READY at `2117403` with
+  `SENTRY_RELEASE` matching the commit; `https://ownashop-preview.vercel.app`
+  serves `/admin/staff` and the staging bundle includes the staff chunk and
+  calls only `https://ownashop-staging.onrender.com/v1`. Live staging smoke
+  against `https://ownashop-staging.onrender.com` (existing staging super
+  admin session, no credentials printed) passed **22/22 checks**: staff list
+  filters/DTO/`no-store`, no secret material, invalid query and anonymous
+  rejections, self-action guards for demote/suspend/revoke/reset, no-op
+  promote/restore with unchanged super-admin state, create validation, and
+  unknown-target 404. Production was not touched.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -395,11 +436,11 @@ described in [PRD.md](./PRD.md).
   created a permanent `staging` branch from `main`; Render staging
   (`ownashop-staging`) now tracks `staging` while production (`ownashop-api`)
   remains on `main`. Vercel `ownashop` serves production from `main` and the
-  staging branch preview at `https://ownashop-git-staging-cobis-projects.vercel.app`
+  staging branch preview at `https://ownashop-preview.vercel.app`
   with a branch-scoped Preview `VITE_API_URL` pointing to
   `https://ownashop-staging.onrender.com/v1`; staging Render `CLIENT_URL` was
-  updated to that alias. Vercel `ssoProtection` is disabled on `ownashop` so
-  the staging branch alias is public (other preview URLs are public too; never
+  updated to that domain. Vercel `ssoProtection` is disabled on `ownashop` so
+  the staging preview domain is public (other preview URLs are public too; never
   put secrets in `VITE_*`). CI now runs on pushes to `staging` as well as
   `main`/`master` and PRs. Feature PRs target `staging` and squash-merge there;
   promotion PRs (`staging` -> `main`) also squash-merge because `main` enforces
@@ -411,9 +452,40 @@ described in [PRD.md](./PRD.md).
   points only at its own API, unauthenticated `/v1/admin/overview` returns 401
   with `Cache-Control: no-store`, and password-recovery probes return 400 for
   invalid `portal: "trader"` with generic 200s for valid/plain requests. The
-  separate Vercel `ownashop-staging` project is retired and awaiting owner
-  confirmation in the Vercel dashboard (MCP exposes only the deletion link, not
-  project deletion).
+  separate Vercel `ownashop-staging` project was deleted by the owner on
+  2026-12-28; MCP confirms only `ownashop` remains and the old project id
+  returns 404.
+- **Old staging Vercel project deleted (2026-12-28):** the owner deleted the
+  retired `ownashop-staging` Vercel project. Vercel MCP lists only `ownashop`
+  and the old project id returns 404; `https://ownashop-staging.vercel.app`
+  no longer serves the app (404).
+- **Dedicated staging preview domain (2026-12-28):** the owner assigned
+  `https://ownashop-preview.vercel.app` to the `staging` branch on the
+  `ownashop` Vercel project and linked it to all deployments from that branch,
+  replacing the generated branch alias. Verified `/admin/login`,
+  `/admin/forgot-password`, and `/admin/reset-password` return 200 with the SPA
+  root and the bundle calls only
+  `https://ownashop-staging.onrender.com/v1`. Render staging `CLIENT_URL` was
+  updated to the new domain and staging redeployed at `609386c`; `/health` is
+  200, CORS allows `https://ownashop-preview.vercel.app`, unauthenticated admin
+  overview is 401 `no-store`, and recovery probes still return 400/generic 200.
+- **Promotion after rollout docs and harness fix (2026-12-27):** PR #127
+  squash-merged `staging` -> `main` at `31832c6` after docs PRs #126, #128,
+  #130 and harness fix #129; `main` was merged back into `staging` at
+  `b6de1c9` (`main` is an ancestor of `staging`). CI for both heads passed.
+  Render production `ownashop-api` is live at `31832c6` and staging
+  `ownashop-staging` at `b6de1c9`. Vercel canceled the new deployments because
+  the commits changed no client files and the project's Ignored Build Step
+  skipped the build; production aliases still point to the READY deployment at
+  `e3e49fa` and staging aliases to the READY deployment at `babf265`.
+  Re-verified production and staging: `/health` 200, `/admin/login`,
+  `/admin/forgot-password`, and `/admin/reset-password` 200, production bundle
+  calls only `ownashop-api.onrender.com` and staging bundle only
+  `ownashop-staging.onrender.com`, unauthenticated `/v1/admin/overview` 401
+  with `Cache-Control: no-store`, and forgot-password returns 400 for
+  `portal: "trader"` with generic 200 for `portal: "admin"`/plain. The old
+  `ownashop-staging` project was later deleted by the owner (confirmed
+  2026-12-28).
 - **Deployed Phase 1 (2026-12-26):** merged in PR #114 (`984390f`) and live on Render
   (`ownashop-api` and `ownashop-staging`) and Vercel production at that commit.
   Production health returns 200, `/admin/login` serves the SPA, and
@@ -553,6 +625,18 @@ described in [PRD.md](./PRD.md).
   2FA with no session yet, and audit rows for requested/reset.
 - Client lint / build: `npm run lint` passes (0 errors, 2 known warnings) and
   `npm run build` passes (2026-12-27).
+- Admin staff management (2026-12-28): server `npx tsc --noEmit -p
+  src/tsconfig.json` clean; new `admin-staff.integration.test.ts` standalone
+  `tsc` clean; client `npm run lint` (0 errors, 2 pre-existing warnings),
+  `npm test` (**180/180 pass**, including new `admin-staff.test.ts` and staff
+  filter/path cases in `admin-filters.test.ts`), and `npm run build` pass. The
+  staff integration suite skips locally without `TEST_MONGO_URI` (no local
+  replica-set Mongo/Docker available); CI ran it green with its Mongo service,
+  and PR #134's full server, client and e2e checks all passed.
+- Admin staff management staging live smoke (2026-12-28): **22/22 checks**
+  passed against `https://ownashop-staging.onrender.com` as the existing
+  staging super admin (status/summary output only; no credentials, cookies,
+  TOTP codes or response bodies printed). Production probes were not run.
 - Admin recovery browser smoke (`client/e2e/admin-recovery.spec.ts`, Playwright
   against the local Vite dev server with stubbed API): **4/4 pass**
   (2026-12-27). Covers `/admin/login` → `/admin/forgot-password` link, the

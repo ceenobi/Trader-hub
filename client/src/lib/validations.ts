@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STAFF_ROLES } from "./admin";
 
 export const STORE_CATEGORY_TYPES = [
   "fabrics",
@@ -641,4 +642,45 @@ export const adminPausePaymentsSchema = z.strictObject({
 export const adminResumePaymentsSchema = z.strictObject({
   reason: adminControlOptionalReasonSchema,
   confirmation: adminControlConfirmationSchema("RESUME"),
+});
+
+/** Platform staff management schemas (mirror server validations). */
+export const adminCreateStaffSchema = z.strictObject({
+  name: z
+    .string({ message: "Enter the staff member's name." })
+    .trim()
+    .min(2, { message: "Name must be at least 2 characters." })
+    .max(120, { message: "Name must be at most 120 characters." }),
+  email: z.email({ message: "Enter a valid email address" }),
+  role: z.enum(STAFF_ROLES, { message: "Choose admin or super_admin." }),
+});
+
+export const adminPromoteStaffSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("PROMOTE"),
+});
+
+export const adminDemoteStaffSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("DEMOTE"),
+});
+
+export const adminSuspendStaffSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("SUSPEND"),
+});
+
+export const adminRestoreStaffSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("RESTORE"),
+});
+
+export const adminRevokeStaffSessionsSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("REVOKE"),
+});
+
+export const adminResetStaffTwoFactorSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RESET"),
 });

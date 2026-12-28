@@ -9,7 +9,7 @@ import ThemeProvider from "./components/provider/theme-provider";
 function App() {
   return (
     <>
-      <Toaster position="top-center" richColors />
+      <Toaster position="bottom-left" richColors />
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <TooltipProvider>

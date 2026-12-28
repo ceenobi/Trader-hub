@@ -1,26 +1,58 @@
+# Admin staff management — 2026-12-28
+
+Platform staff directory and super-admin-only staff management in `/admin/staff`,
+built on `feat/admin-staff-management` and verified on staging only.
+
+## Server
+- [x] Add `admin_staff_listed`, `staff_created`, `staff_promoted`, `staff_demoted`, `staff_suspended`, `staff_restored`, `staff_sessions_revoked`, `staff_two_factor_reset` audit actions to `AUDIT_ACTIONS` and `AUDIT_GROUPS.platform`.
+- [x] Extend `grantAdmin` with optional actor attribution, `existingAccount: "refuse"`, `auditAction`, and returned `userId`; keep CLI behavior unchanged.
+- [x] Staff service (`admin-staff.service.ts`): safe list DTO (role + zero member rows, search/role/status filters, pagination), create with one-time password returned once, promote/demote, suspend/restore, revoke sessions, reset 2FA; idempotent `{ changed }`, last-super-admin and self-action guards, single audit row per actual change with actor/IP/user-agent.
+- [x] Staff controller + routes `/v1/admin/staff` (GET/POST) and `/v1/admin/staff/:userId/{promote,demote,suspend,restore,revoke-sessions,reset-2fa}`: reads for both staff roles, mutations `super_admin` only, strict Zod param/body/query schemas, `no-store`, never log/return credentials except the one-time password in the create response.
+- [x] Integration test `admin-staff.integration.test.ts`: access matrix, validation, safe DTO/no secrets, create/duplicate/trader refusal, filters/pagination, promote/demote, suspend/restore, session revoke, 2FA reset, idempotency/no-op audit, self and last-super-admin protections; register in `package.json` test script.
+
+## Client
+- [x] Types + API hooks/query keys (`admin/staff`), mutations invalidating only staff + admin audit queries; super-admin error classifier reuse.
+- [x] Helpers/config in `lib/admin-staff.ts` + filter parsing/building in `lib/admin.ts`; mirror strict Zod schemas in `lib/validations.ts`; tests in `lib/admin-staff.test.ts` / `lib/admin-filters.test.ts`.
+- [x] `/admin/staff` page (lazy route, `noindex` SEO, nav item): filters, table/mobile cards, read-only notice for `admin`, create dialog showing the one-time password once (never stored/logged), manage dialog with confirmations and pending states, 44px targets.
+- [x] Include pre-existing `client/src/App.tsx` toaster change in the commit; leave `AGENTS.md` untouched/out of commits.
+
+## Verification & handoff
+- [x] Server `npx tsc --noEmit -p src/tsconfig.json`, focused staff tests, full server suite, client lint/tests/build.
+- [x] Commit (excluding `AGENTS.md`), open PR into `staging`, CI green, squash merge, verify staging deploy, run live staging staff-management smoke (no credentials printed).
+- [x] Update `DEPLOY.md`, `Progress.md`, `.agents/memory/decisions.md`.
+- [ ] Promote to `main` only with owner approval.
+
+## Review
+- Local verification: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. The integration suite skipped locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker).
+- PR #134: all checks green (server typecheck + full suite including `admin-staff.integration.test.ts`, client lint/build/tests, e2e smoke, GitGuardian); squash-merged into `staging` at `2117403`.
+- Staging deploy verified: Render `ownashop-staging` live at `2117403`; Vercel staging preview READY at `2117403` (`https://ownashop-preview.vercel.app/admin/staff` 200, bundle includes staff chunk and calls only `https://ownashop-staging.onrender.com/v1`); `/health` 200; unauthenticated `/v1/admin/staff` 401 with `no-store`.
+- Live staging staff-management smoke passed 22/22 checks as the staging super admin (list filters, safe DTO/no secrets, invalid query and anonymous rejections, self-action guards, no-op promote/restore, create validation, unknown-target 404); no credentials/TOTP/cookies printed and no staging state changed except audit rows/session.
+- Docs PR for deployment record opened on `staging`; production untouched. Promotion to `main` awaits owner approval.
+
 # Single Vercel project with staging branch — 2026-12-27
 
 Replace the separate `ownashop-staging` Vercel project with one `ownashop`
 project: production stays on `main`, staging deploys from a permanent `staging`
 branch (API and client together).
 
-- [x] Point Render `ownashop-staging` at the `staging` branch (production `ownashop-api` stays on `main`); staging `CLIENT_URL` updated to the new public staging alias.
-- [x] Configure Vercel `ownashop`: production branch `main`; `staging` branch preview uses staging API (`VITE_API_URL` branch override); stable staging URL `https://ownashop-git-staging-cobis-projects.vercel.app` reachable and public (project `ssoProtection` disabled, documented tradeoff).
-- [ ] Retire separate Vercel `ownashop-staging` project after staging verification — requires owner confirmation in Vercel dashboard (MCP only exposes the deletion link; no project delete tool).
+- [x] Point Render `ownashop-staging` at the `staging` branch (production `ownashop-api` stays on `main`); staging `CLIENT_URL` updated to the public staging preview domain `https://ownashop-preview.vercel.app`.
+- [x] Configure Vercel `ownashop`: production branch `main`; `staging` branch preview uses staging API (`VITE_API_URL` branch override); dedicated preview domain `https://ownashop-preview.vercel.app` linked to all deployments from `staging` and public (project `ssoProtection` disabled, documented tradeoff).
+- [x] Retire separate Vercel `ownashop-staging` project — owner deleted it from the Vercel dashboard; MCP confirms only `ownashop` (`prj_rl8WgEnZcRdUbQCEDIMOur0vg0w7`) remains (old project id returns 404).
 - [x] Update `.github/workflows/ci.yml` to run on pushes to `staging` as well as `main`.
 - [x] Update `DEPLOY.md`, `CONTRIBUTING.md`, `README.md`, `tasks/devops.md`, `Progress.md`, and `.agents/memory/*`; verify staging/production health and admin probes; open PR #124 into `staging`.
 - [x] Merge PR #124 into `staging` and promote via PR #125 to `main` (`e3e49fa`); verify post-deploy Render production/staging live commits, Vercel production READY, and health/SPA/bundle/admin probes on both environments.
 - [x] Merge rollout/rule docs (#126, #128) and the CI harness race fix (#129) into `staging`.
 - [x] Correct promotion workflow docs/memory: squash promotion PRs (because `main` enforces linear history) and merge `main` back into `staging` immediately after every promotion or hotfix.
-- [ ] Promote `staging` to `main` via PR #127 (squash merge) and merge `main` back into `staging`; verify post-deploy production Render/Vercel deployments and health/SPA/bundle/admin probes.
+- [x] Promote `staging` to `main` via PR #127 (squash merge, `31832c6`) and merge `main` back into `staging` (`b6de1c9`); CI green on both heads, Render production/staging live at their commits, and production/staging health/SPA/bundle/admin probes verified. Vercel skipped client builds with `CANCELED`/Ignored Build Step because no client files changed; aliases remain on the prior READY client deployments.
+- [x] Owner assigned dedicated preview domain `https://ownashop-preview.vercel.app` to the `staging` branch (linked to all deployments from `staging`); verified SPA routes and staging API host in bundle, updated Render staging `CLIENT_URL` and docs.
 
 ## Review
 
-- Staging branch alias `https://ownashop-git-staging-cobis-projects.vercel.app` is public (200) and serves `/admin/login`, `/admin/forgot-password`, and `/admin/reset-password` with the SPA root; its bundle calls `https://ownashop-staging.onrender.com/v1` only.
+- Staging preview domain `https://ownashop-preview.vercel.app` is public (200) and serves `/admin/login`, `/admin/forgot-password`, and `/admin/reset-password` with the SPA root; its bundle calls `https://ownashop-staging.onrender.com/v1` only.
 - Production `https://ownashop.vercel.app` serves the same SPA routes; its bundle calls `https://ownashop-api.onrender.com/v1` only.
 - Both APIs return 200 for `/health`, 401 with `Cache-Control: no-store` for unauthenticated `/v1/admin/overview`, 400 for `portal: "trader"`, and generic 200 for `portal: "admin"` / plain requests to an unused `.invalid` address (no emails sent, no production data or auth writes).
-- Staging Render `ownashop-staging` tracks `staging` and is live at `b54c3de`; production `ownashop-api` is live at `e3e49fa` (`main`). Main and staging trees match after promotion; staging and main push CI plus the promotion PR checks passed.
-- Generated `ownashop-staging` Vercel project deletion remains an owner action in the Vercel dashboard; MCP only exposes the deletion link. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before #124.
+- Staging Render `ownashop-staging` tracks `staging` and is live at `609386c` (latest docs commit; `CLIENT_URL=https://ownashop-preview.vercel.app`, CORS verified); production `ownashop-api` is live at `31832c6` (`main`). CI passed on the promotion heads and PR #131. Vercel production aliases point to the READY `e3e49fa` client deployment and the staging preview domain to the READY `babf265` client deployment (no client changes in the promotion; Vercel Ignored Build Step canceled the new builds). Production bundle calls only `https://ownashop-api.onrender.com/v1`; staging bundle calls only `https://ownashop-staging.onrender.com/v1`. Both environments re-verified for `/health` 200, admin SPA routes 200, admin overview 401 `no-store`, and recovery 400/generic 200 probes.
+- Owner deleted the retired `ownashop-staging` Vercel project; MCP lists only `ownashop` and the old project id returns 404. PR #121 (admin recovery deploy docs + e2e path fix) was retargeted to `staging` and merged before #124.
 
 # Dependency security audit — 2026-12-27
 

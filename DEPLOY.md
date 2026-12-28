@@ -11,7 +11,7 @@ long-lived branches:
 | Environment | Git branch | Render API | Vercel client | Database |
 | --- | --- | --- | --- | --- |
 | Production | `main` | `ownashop-api` → `https://ownashop-api.onrender.com` | `ownashop` production → `https://ownashop.vercel.app` | `ownashop-prod` |
-| Staging | `staging` | `ownashop-staging` → `https://ownashop-staging.onrender.com` | `ownashop` preview from `staging` → `https://ownashop-git-staging-cobis-projects.vercel.app` | `ownashop_staging` |
+| Staging | `staging` | `ownashop-staging` → `https://ownashop-staging.onrender.com` | `ownashop` preview from `staging` → `https://ownashop-preview.vercel.app` | `ownashop_staging` |
 
 Workflow:
 
@@ -34,19 +34,28 @@ so `main` is an ancestor of `staging` again. That keeps the next promotion PR
 free of unrelated conflicts; the temporary sync merge commit stays on `staging`
 and is flattened by the next squash promotion.
 
-Vercel's stable staging URL is the `staging` branch alias of the single
-`ownashop` project. Vercel Authentication (SSO protection) is disabled on
-`ownashop` so that alias is publicly reachable; that also makes other preview
-deployment URLs public. Never put secrets in `VITE_*` variables (they are baked
-into the client bundle regardless). If preview URLs need to be private again,
-assign a custom branch domain to `staging` and re-enable Vercel Authentication
-with "all except custom domains".
+Vercel only builds the client when files under `client/` change (Ignored Build
+Step); server-, test-, and docs-only commits show `CANCELED` deployments and
+the environment aliases keep the latest READY client deployment. Verify Render
+`/health` and the live deploy commit for API-only changes, and verify the
+served bundle's API host on both environment aliases after client changes.
+
+Vercel's stable staging URL is the dedicated preview domain
+`https://ownashop-preview.vercel.app`, assigned to the `staging` branch in the
+single `ownashop` project and linked to all deployments from that branch.
+Vercel Authentication (SSO protection) is disabled on `ownashop` so that domain
+is publicly reachable; that also makes other preview deployment URLs public.
+Never put secrets in `VITE_*` variables (they are baked into the client bundle
+regardless). If preview URLs need to be private again, assign a custom branch
+domain to `staging` and re-enable Vercel Authentication with "all except custom
+domains".
 
 ## 2. Domains (free-plan setup)
 
 The setup is **no custom domain**: production uses the client on
 `https://ownashop.vercel.app` and the API on `https://ownashop-api.onrender.com`;
-staging uses `https://ownashop-git-staging-cobis-projects.vercel.app` and
+staging uses the dedicated preview domain `https://ownashop-preview.vercel.app`
+(linked to all deployments from `staging`) and
 `https://ownashop-staging.onrender.com`. Each client/API pair is cross-site, so
 the session cookie is `SameSite=None; Secure` (already configured in
 `server/src/config/auth.ts` for production; development keeps Lax).
@@ -54,7 +63,7 @@ the session cookie is `SameSite=None; Secure` (already configured in
 Caveats of cross-site cookies on free plans:
 
 - `CLIENT_URL` must exactly match the client origin: `https://ownashop.vercel.app`
-  in production and `https://ownashop-git-staging-cobis-projects.vercel.app` in
+  in production and `https://ownashop-preview.vercel.app` in
   staging (CORS and trusted origins read it).
 - Some browsers (notably Safari/iOS with third-party cookie blocking) may still refuse the
   cookie. Chrome and Firefox accept it over HTTPS. A custom domain later removes this risk.
@@ -128,7 +137,7 @@ Service branches and environment differences:
   = `https://ownashop-api.onrender.com`.
 - `ownashop-staging` (staging): branch `staging`, `NODE_ENV=production`,
   `DB_NAME=ownashop_staging`, `SENTRY_ENVIRONMENT=staging`,
-  `CLIENT_URL=https://ownashop-git-staging-cobis-projects.vercel.app`,
+  `CLIENT_URL=https://ownashop-preview.vercel.app`,
   `BETTER_AUTH_URL`/`PUBLIC_API_URL` =
   `https://ownashop-staging.onrender.com`.
 - Render API service updates do not deploy by themselves; push to the configured
@@ -161,9 +170,9 @@ UPSTASH_VECTOR_REST_TOKEN=...
 
 The single `ownashop` project imports this repo with the project root set to
 `client`. Production deployments come from `main`; preview deployments for the
-`staging` branch serve the staging client at its branch alias. `ssoProtection`
-is disabled on the project (see section 1), so keep all preview URLs safe to
-expose.
+`staging` branch serve the staging client at its preview domain
+`https://ownashop-preview.vercel.app`. `ssoProtection` is disabled on the
+project (see section 1), so keep all preview URLs safe to expose.
 
 ```
 VITE_API_URL=https://ownashop-api.onrender.com/v1   # production + default preview
@@ -192,8 +201,8 @@ and the 404 page work. There is no Vite proxy in production, so `VITE_API_URL` m
 ## 5. Provider dashboards
 
 - **Google Cloud Console** (OAuth client, Web application):
-  - Authorized JavaScript origin: `https://ownashop.vercel.app` (and the staging branch alias if
-    staging uses Google sign-in)
+  - Authorized JavaScript origin: `https://ownashop.vercel.app` (and
+    `https://ownashop-preview.vercel.app` if staging uses Google sign-in)
   - Authorized redirect URI: `https://ownashop-api.onrender.com/api/auth/callback/google` (and
     `https://ownashop-staging.onrender.com/api/auth/callback/google` for staging)
   - Keep `http://localhost:3800/api/auth/callback/google` for local development.
@@ -230,8 +239,40 @@ phrase (`SUSPEND`, `RESTORE`, `PAUSE`, `RESUME`), require a reason for suspend/p
 no-op with no audit row), and record one audit row per actual change. Suspension and
 payments pause are independent; manually resuming payments while lost chargebacks
 remain in the 90-day window is allowed, and a later lost chargeback can auto-pause
-again. No HTTP route can create or promote staff accounts; create the
-first admin (or another staff account) from `server/` against the target database:
+again.
+
+Staff management is available in the admin portal at `/admin/staff` for
+`signed-in` staff. Both staff roles can read the directory; only `super_admin`
+can add staff or run the staff controls (an `admin` gets 403
+`details.code = "ADMIN_SUPER_ADMIN_REQUIRED"`):
+
+- `GET /v1/admin/staff` — searchable/filterable staff list (role, status,
+  page, limit). The safe DTO covers name, email, role, active/suspended state,
+  security flags (`twoFactorEnabled`, `emailVerified`), last sign-in and creation
+  date; it never includes password hashes, TOTP secrets or session data.
+- `POST /v1/admin/staff` — creates a verified staff account (name, email,
+  role `admin|super_admin`). The response returns a generated one-time
+  password exactly once; it is never stored or logged. Duplicate emails and
+  emails with any business `member` row are refused.
+- `POST /v1/admin/staff/:userId/{promote,demote,suspend,restore,revoke-sessions,reset-2fa}`
+  — each requires its exact confirmation phrase (`PROMOTE`, `DEMOTE`,
+  `SUSPEND`, `RESTORE`, `REVOKE`, `RESET`); suspend and reset-2fa require a
+  trimmed 1–300 character reason, the others accept an optional reason. Every
+  mutation is idempotent (`{ changed: boolean }`, no audit row on a no-op) and
+  writes one audit row per actual change (`staff_created`, `staff_promoted`,
+  `staff_demoted`, `staff_suspended`, `staff_restored`,
+  `staff_sessions_revoked`, `staff_two_factor_reset`) with actor/IP/user-agent.
+  Role changes, suspension, session revocation and 2FA reset sign the target
+  out. Demote, suspend, revoke-sessions and reset-2fa refuse self-action, and
+  the last active super admin can be neither demoted nor suspended. Resetting
+  2FA deletes the target's Better Auth `twoFactor` rows, clears pending
+  challenge/trusted-device verification records, flips `twoFactorEnabled` off
+  and revokes sessions.
+- `admin_staff_listed` is recorded for each staff directory read.
+
+The first admin still has to be bootstrapped from `server/` against the target
+database (or use this CLI for repairs); it never demotes and only creates or
+promotes member-less accounts:
 
 ```
 npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admin
@@ -266,7 +307,7 @@ npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admi
 6. The bell and sidebar badges update (SSE works on Render).
 7. Trigger each cron endpoint once with the secret.
 8. On staging, confirm the client bundle calls the staging API (not production)
-   and that auth cookies/CORS work on the branch alias.
+   and that auth cookies/CORS work on `https://ownashop-preview.vercel.app`.
 
 ## 9. Rollback
 
