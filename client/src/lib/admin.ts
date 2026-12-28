@@ -11,6 +11,19 @@ import type {
 export const STAFF_ROLES = ["admin", "super_admin"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  admin: "Admin",
+  super_admin: "Super admin",
+};
+
+export const STAFF_STATUSES = ["active", "suspended"] as const;
+export type StaffStatus = (typeof STAFF_STATUSES)[number];
+
+export const STAFF_STATUS_LABELS: Record<StaffStatus, string> = {
+  active: "Active",
+  suspended: "Suspended",
+};
+
 export const isStaffRole = (
   role: string | null | undefined,
 ): role is StaffRole => role === "admin" || role === "super_admin";
@@ -275,6 +288,39 @@ export const buildBusinessesApiPath = (
   params.set("page", String(filters.page));
   params.set("limit", String(filters.limit));
   return appendQuery("/admin/businesses", params);
+};
+
+export type AdminStaffFilters = {
+  search?: string;
+  role?: StaffRole;
+  status?: StaffStatus;
+  page: number;
+  limit: AdminPageSize;
+};
+
+export const parseStaffFilters = (
+  searchParams: URLSearchParams,
+): AdminStaffFilters => {
+  const search = parseTrimmed(searchParams.get("search"), 100);
+  const role = parseEnum(searchParams.get("role"), STAFF_ROLES);
+  const status = parseEnum(searchParams.get("status"), STAFF_STATUSES);
+  return {
+    ...(search && { search }),
+    ...(role && { role }),
+    ...(status && { status }),
+    page: parsePage(searchParams.get("page")),
+    limit: parseLimit(searchParams.get("limit")),
+  };
+};
+
+export const buildStaffApiPath = (filters: AdminStaffFilters): string => {
+  const params = new URLSearchParams();
+  if (filters.search) params.set("search", filters.search);
+  if (filters.role) params.set("role", filters.role);
+  if (filters.status) params.set("status", filters.status);
+  params.set("page", String(filters.page));
+  params.set("limit", String(filters.limit));
+  return appendQuery("/admin/staff", params);
 };
 
 export type AdminAuditFilters = {

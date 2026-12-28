@@ -13,14 +13,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   AUDIT_ROLE_LABELS,
   BUSINESS_STANDING_LABELS,
+  STAFF_ROLE_LABELS,
+  STAFF_STATUS_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
   WEBHOOK_OUTCOME_LABELS,
 } from "@/lib/admin";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import type {
   AdminAlert,
   AdminAuditItem,
   AdminBusinessListItem,
+  AdminStaffListItem,
+  AdminStaffRole,
   AdminSubscriptionStatus,
   BusinessStanding,
   WebhookOutcome,
@@ -485,6 +489,86 @@ export function AdminBusinessCard({ item }: { item: AdminBusinessListItem }) {
           {item.counts.members === 1 ? "member" : "members"}
         </span>
       </div>
+    </div>
+  );
+}
+
+const STAFF_ROLE_TONES: Record<AdminStaffRole, Tone> = {
+  admin: "neutral",
+  super_admin: "accent",
+};
+
+export function StaffRoleBadge({ role }: { role: AdminStaffRole }) {
+  return (
+    <ToneBadge tone={STAFF_ROLE_TONES[role]}>
+      {STAFF_ROLE_LABELS[role]}
+    </ToneBadge>
+  );
+}
+
+export function StaffStatusBadge({ suspended }: { suspended: boolean }) {
+  return (
+    <ToneBadge tone={suspended ? "out" : "healthy"}>
+      {suspended ? STAFF_STATUS_LABELS.suspended : STAFF_STATUS_LABELS.active}
+    </ToneBadge>
+  );
+}
+
+export function AdminStaffCard({
+  item,
+  isSelf = false,
+  action,
+}: {
+  item: AdminStaffListItem;
+  isSelf?: boolean;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="space-y-3 rounded-2xl border border-border-soft bg-card p-4 shadow-card">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-body font-semibold text-foreground">
+            {item.name}
+            {isSelf && (
+              <span className="ml-1.5 text-caption font-medium text-muted-foreground">
+                (You)
+              </span>
+            )}
+          </p>
+          <p className="truncate text-caption text-muted-foreground">
+            {item.email}
+          </p>
+        </div>
+        <StaffStatusBadge suspended={item.isSuspended} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <StaffRoleBadge role={item.role} />
+        <FlagBadge
+          active={item.twoFactorEnabled}
+          activeLabel="2FA enabled"
+          inactiveLabel="2FA not set up"
+        />
+        <FlagBadge
+          active={item.emailVerified}
+          activeLabel="Email verified"
+          inactiveLabel="Email unverified"
+        />
+      </div>
+      <dl className="space-y-1 text-caption text-muted-foreground">
+        <div className="flex flex-wrap gap-x-1.5">
+          <dt>Joined</dt>
+          <dd>{formatDate(item.createdAt)}</dd>
+        </div>
+        <div className="flex flex-wrap gap-x-1.5">
+          <dt>Last sign-in</dt>
+          <dd>
+            {item.lastLoginAt ? formatDateTime(item.lastLoginAt) : "Never"}
+          </dd>
+        </div>
+      </dl>
+      {action && (
+        <div className="border-t border-border-soft pt-3">{action}</div>
+      )}
     </div>
   );
 }

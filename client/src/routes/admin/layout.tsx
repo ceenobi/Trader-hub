@@ -11,6 +11,7 @@ import {
   Menu,
   ScrollText,
   ShieldCheck,
+  Users,
   Webhook,
   X,
   type LucideIcon,
@@ -34,6 +35,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { to: "/admin/overview", label: "Overview", icon: LayoutDashboard },
   { to: "/admin/businesses", label: "Businesses", icon: Building2 },
+  { to: "/admin/staff", label: "Staff", icon: Users },
   { to: "/admin/audit", label: "Audit", icon: ScrollText },
   { to: "/admin/operations", label: "Operations", icon: Activity },
   { to: "/admin/webhook-events", label: "Webhook events", icon: Webhook },

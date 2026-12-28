@@ -239,8 +239,40 @@ phrase (`SUSPEND`, `RESTORE`, `PAUSE`, `RESUME`), require a reason for suspend/p
 no-op with no audit row), and record one audit row per actual change. Suspension and
 payments pause are independent; manually resuming payments while lost chargebacks
 remain in the 90-day window is allowed, and a later lost chargeback can auto-pause
-again. No HTTP route can create or promote staff accounts; create the
-first admin (or another staff account) from `server/` against the target database:
+again.
+
+Staff management is available in the admin portal at `/admin/staff` for
+`signed-in` staff. Both staff roles can read the directory; only `super_admin`
+can add staff or run the staff controls (an `admin` gets 403
+`details.code = "ADMIN_SUPER_ADMIN_REQUIRED"`):
+
+- `GET /v1/admin/staff` — searchable/filterable staff list (role, status,
+  page, limit). The safe DTO covers name, email, role, active/suspended state,
+  security flags (`twoFactorEnabled`, `emailVerified`), last sign-in and creation
+  date; it never includes password hashes, TOTP secrets or session data.
+- `POST /v1/admin/staff` — creates a verified staff account (name, email,
+  role `admin|super_admin`). The response returns a generated one-time
+  password exactly once; it is never stored or logged. Duplicate emails and
+  emails with any business `member` row are refused.
+- `POST /v1/admin/staff/:userId/{promote,demote,suspend,restore,revoke-sessions,reset-2fa}`
+  — each requires its exact confirmation phrase (`PROMOTE`, `DEMOTE`,
+  `SUSPEND`, `RESTORE`, `REVOKE`, `RESET`); suspend and reset-2fa require a
+  trimmed 1–300 character reason, the others accept an optional reason. Every
+  mutation is idempotent (`{ changed: boolean }`, no audit row on a no-op) and
+  writes one audit row per actual change (`staff_created`, `staff_promoted`,
+  `staff_demoted`, `staff_suspended`, `staff_restored`,
+  `staff_sessions_revoked`, `staff_two_factor_reset`) with actor/IP/user-agent.
+  Role changes, suspension, session revocation and 2FA reset sign the target
+  out. Demote, suspend, revoke-sessions and reset-2fa refuse self-action, and
+  the last active super admin can be neither demoted nor suspended. Resetting
+  2FA deletes the target's Better Auth `twoFactor` rows, clears pending
+  challenge/trusted-device verification records, flips `twoFactorEnabled` off
+  and revokes sessions.
+- `admin_staff_listed` is recorded for each staff directory read.
+
+The first admin still has to be bootstrapped from `server/` against the target
+database (or use this CLI for repairs); it never demotes and only creates or
+promotes member-less accounts:
 
 ```
 npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admin

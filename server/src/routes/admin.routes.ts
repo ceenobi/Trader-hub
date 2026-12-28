@@ -1,25 +1,42 @@
 import { Router } from "express";
 import {
   adminBusinessDetailController,
+  adminCreateStaffController,
+  adminDemoteStaffController,
   adminListAuditController,
   adminListBusinessesController,
+  adminListStaffController,
   adminListWebhookEventsController,
   adminOperationsController,
   adminOverviewController,
   adminPausePaymentsController,
+  adminPromoteStaffController,
+  adminResetStaffTwoFactorController,
   adminRestoreBusinessController,
+  adminRestoreStaffController,
   adminResumePaymentsController,
+  adminRevokeStaffSessionsController,
   adminSuspendBusinessController,
+  adminSuspendStaffController,
 } from "../controllers/admin.controller.js";
 import {
+  adminCreateStaffSchema,
+  adminDemoteStaffSchema,
   adminEmptyQuerySchema,
   adminListAuditQuerySchema,
   adminListBusinessesQuerySchema,
+  adminListStaffQuerySchema,
   adminListWebhookEventsQuerySchema,
   adminPausePaymentsSchema,
+  adminPromoteStaffSchema,
+  adminResetStaffTwoFactorSchema,
   adminRestoreBusinessSchema,
+  adminRestoreStaffSchema,
   adminResumePaymentsSchema,
+  adminRevokeStaffSessionsSchema,
+  adminStaffUserIdParamSchema,
   adminSuspendBusinessSchema,
+  adminSuspendStaffSchema,
   adminTenantIdParamSchema,
 } from "../libs/validations.js";
 import {
@@ -75,6 +92,69 @@ router.get(
   "/webhook-events",
   validateQuery(adminListWebhookEventsQuerySchema),
   adminListWebhookEventsController,
+);
+
+// Platform staff directory and super-admin-only staff management. Stable
+// `/staff` routes are declared before `/staff/:userId/...` mutations.
+router.get(
+  "/staff",
+  validateQuery(adminListStaffQuerySchema),
+  adminListStaffController,
+);
+
+router.post(
+  "/staff",
+  requireSuperAdminCapability,
+  validateFormData(adminCreateStaffSchema),
+  adminCreateStaffController,
+);
+
+router.post(
+  "/staff/:userId/promote",
+  requireSuperAdminCapability,
+  validateParams(adminStaffUserIdParamSchema),
+  validateFormData(adminPromoteStaffSchema),
+  adminPromoteStaffController,
+);
+
+router.post(
+  "/staff/:userId/demote",
+  requireSuperAdminCapability,
+  validateParams(adminStaffUserIdParamSchema),
+  validateFormData(adminDemoteStaffSchema),
+  adminDemoteStaffController,
+);
+
+router.post(
+  "/staff/:userId/suspend",
+  requireSuperAdminCapability,
+  validateParams(adminStaffUserIdParamSchema),
+  validateFormData(adminSuspendStaffSchema),
+  adminSuspendStaffController,
+);
+
+router.post(
+  "/staff/:userId/restore",
+  requireSuperAdminCapability,
+  validateParams(adminStaffUserIdParamSchema),
+  validateFormData(adminRestoreStaffSchema),
+  adminRestoreStaffController,
+);
+
+router.post(
+  "/staff/:userId/revoke-sessions",
+  requireSuperAdminCapability,
+  validateParams(adminStaffUserIdParamSchema),
+  validateFormData(adminRevokeStaffSessionsSchema),
+  adminRevokeStaffSessionsController,
+);
+
+router.post(
+  "/staff/:userId/reset-2fa",
+  requireSuperAdminCapability,
+  validateParams(adminStaffUserIdParamSchema),
+  validateFormData(adminResetStaffTwoFactorSchema),
+  adminResetStaffTwoFactorController,
 );
 
 // Phase 2 business controls: super_admin only. The service owns the single

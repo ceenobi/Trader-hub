@@ -3,6 +3,34 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Admin staff management is audited, super-admin-gated and idempotent — 2026-12-28
+
+- **Context:** The Phase 1 admin portal only exposed GET routes and the
+  `admin:grant` CLI; staff needed a safe in-portal directory and lifecycle
+  controls without weakening the staff boundary or leaking credentials.
+- **Decision:** Add `/admin/staff` and `/v1/admin/staff` endpoints. Reads use
+  the Phase 2 pattern (`noStore`, `strictLimiter`, `verifySession`,
+  `requireAdminCapability`, `admin_staff_listed` audit) and list only
+  staff-role accounts with zero `member` rows through a minimal DTO. Mutations
+  are `super_admin` only (`ADMIN_SUPER_ADMIN_REQUIRED`), validate strict Zod
+  param/body schemas plus exact confirmation phrases, return `{ changed }`,
+  write one service-owned audit row per actual change, and are idempotent.
+  Staff creation reuses `grantAdmin` (`existingAccount: "refuse"`, returned
+  `userId`) and returns the generated one-time password once in the response
+  only. Demote/suspend/revoke-sessions/reset-2fa refuse self-action; demote and
+  suspend protect the last active super admin. 2FA reset deletes Better Auth
+  `twoFactor` rows, clears user-scoped `verification` records (pending
+  challenges and trusted devices), sets `twoFactorEnabled: false`, and revokes
+  sessions. Client `/admin/staff` mirrors these rules, shows the one-time
+  password once with copy affordance but never stores/logs it, and invalidates
+  only staff and admin audit queries after mutations.
+- **Consequences:** Staff can now be onboarded and managed without the CLI or
+  direct database access; the CLI remains the first-admin bootstrap and repair
+  path, and its defaults are unchanged. Resetting a staff member's 2FA also
+  invalidates their trusted devices, so they must re-enroll TOTP and sign in
+  again. Client self-action hints are convenience only; the server remains
+  authoritative.
+
 ## Dedicated staging preview domain replaces the generated branch alias — 2026-12-28
 
 - **Context:** The staging client originally used the generated Vercel branch

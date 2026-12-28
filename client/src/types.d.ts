@@ -1714,6 +1714,67 @@ export type AdminBusinessControlBody = {
 export type AdminBusinessControlResponse =
   ApiSuccessResponse<AdminBusinessControlBody>;
 
+/** Platform staff directory and super-admin-only staff management. */
+export type AdminStaffRole = "admin" | "super_admin";
+
+export type AdminStaffStatus = "active" | "suspended";
+
+export type AdminStaffListItem = {
+  id: string;
+  name: string;
+  email: string;
+  role: AdminStaffRole;
+  isSuspended: boolean;
+  twoFactorEnabled: boolean;
+  emailVerified: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+};
+
+export type AdminStaffListBody = {
+  items: AdminStaffListItem[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type AdminStaffListResponse = ApiSuccessResponse<AdminStaffListBody>;
+
+export type AdminCreateStaffRequest = {
+  name: string;
+  email: string;
+  role: AdminStaffRole;
+};
+
+export type AdminCreateStaffBody = {
+  staff: AdminStaffListItem;
+  /** Returned once in the create response; never persisted by the client. */
+  oneTimePassword: string;
+};
+
+export type AdminCreateStaffResponse =
+  ApiSuccessResponse<AdminCreateStaffBody>;
+
+export type AdminStaffMutationAction =
+  | "promote"
+  | "demote"
+  | "suspend"
+  | "restore"
+  | "revoke-sessions"
+  | "reset-2fa";
+
+export type AdminStaffMutationRequest = {
+  reason?: string;
+  confirmation: string;
+};
+
+export type AdminStaffMutationBody = {
+  changed: boolean;
+};
+
+export type AdminStaffMutationResponse =
+  ApiSuccessResponse<AdminStaffMutationBody>;
+
 export type AdminAuditBody = {
   items: AdminAuditItem[];
   total: number;

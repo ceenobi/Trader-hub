@@ -352,6 +352,33 @@ described in [PRD.md](./PRD.md).
   handles `ADMIN_SUPER_ADMIN_REQUIRED` by invalidating the session query with
   a toast. `StandingDetails` renders suspension and payments-pause details
   independently instead of keying off `status`.
+- **Admin staff management (2026-12-28):** `GET/POST /v1/admin/staff` and
+  `POST /v1/admin/staff/:userId/{promote,demote,suspend,restore,revoke-sessions,reset-2fa}`,
+  all behind the existing DB-fresh staff guards (`noStore`, `strictLimiter`,
+  `verifySession`, `requireAdminCapability`); mutations also require
+  `requireSuperAdminCapability` (403 `ADMIN_SUPER_ADMIN_REQUIRED`). Reads are
+  available to both staff roles; the list is restricted to staff-role accounts
+  with zero `member` rows, supports search/role/status/page/limit filters, and
+  returns a minimal DTO (no credentials or auth secrets). Staff creation
+  reuses `grantAdmin` in `refuse` mode, normalizes email, refuses duplicates
+  and business members, revokes any sign-up session, and returns a generated
+  one-time password once in the response only. Every mutation validates strict
+  Zod param/body schemas and exact confirmation phrases (`PROMOTE`, `DEMOTE`,
+  `SUSPEND`, `RESTORE`, `REVOKE`, `RESET`), returns `{ changed: boolean }`
+  (idempotent no-ops write no audit row), and writes one service-owned audit
+  row per actual change (`staff_created`, `staff_promoted`, `staff_demoted`,
+  `staff_suspended`, `staff_restored`, `staff_sessions_revoked`,
+  `staff_two_factor_reset`; reads record `admin_staff_listed`) with
+  actor/IP/user-agent. Suspension requires a reason; reset-2fa requires a
+  reason and deletes Better Auth `twoFactor` rows plus user-scoped
+  `verification` records, flips `twoFactorEnabled` off and revokes sessions.
+  Self-action is refused for demote/suspend/revoke-sessions/reset-2fa, and the
+  last active super admin cannot be demoted or suspended. Client adds a
+  `/admin/staff` page (lazy route with `noindex` SEO and a Staff nav item),
+  URL-driven filters, desktop table/mobile cards, read-only notice for
+  `admin`, a create dialog that shows and copies the one-time password once
+  without persisting it, and a manage dialog with per-action confirmation
+  forms; mutations invalidate only the staff and admin audit queries.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -584,6 +611,13 @@ described in [PRD.md](./PRD.md).
   2FA with no session yet, and audit rows for requested/reset.
 - Client lint / build: `npm run lint` passes (0 errors, 2 known warnings) and
   `npm run build` passes (2026-12-27).
+- Admin staff management (2026-12-28): server `npx tsc --noEmit -p
+  src/tsconfig.json` clean; new `admin-staff.integration.test.ts` standalone
+  `tsc` clean; client `npm run lint` (0 errors, 2 pre-existing warnings),
+  `npm test` (**180/180 pass**, including new `admin-staff.test.ts` and staff
+  filter/path cases in `admin-filters.test.ts`), and `npm run build` pass. The
+  staff integration suite skips locally without `TEST_MONGO_URI` (no local
+  replica-set Mongo/Docker available); CI runs it with its Mongo service.
 - Admin recovery browser smoke (`client/e2e/admin-recovery.spec.ts`, Playwright
   against the local Vite dev server with stubbed API): **4/4 pass**
   (2026-12-27). Covers `/admin/login` → `/admin/forgot-password` link, the
