@@ -51,8 +51,23 @@ const auditAttribution = (actor?: GrantAuditActor) =>
       }
     : { actorId: null, actorRole: "system" as const };
 
-const isValidEmail = (value: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const isValidEmail = (value: string): boolean => {
+  if (value.length === 0 || value.length > 254) return false;
+  let atIndex = -1;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 64) {
+      if (atIndex !== -1) return false;
+      atIndex = index;
+    } else if (code <= 32 || code === 127) {
+      return false;
+    }
+  }
+  if (atIndex <= 0 || atIndex === value.length - 1) return false;
+  const domain = value.slice(atIndex + 1);
+  const dotIndex = domain.indexOf(".");
+  return dotIndex > 0 && dotIndex < domain.length - 1;
+};
 
 /**
  * Core admin bootstrap. Exported so tests can call it without spawning a
