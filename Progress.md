@@ -463,8 +463,14 @@ described in [PRD.md](./PRD.md).
   `retry locally` actions and read-only reasons in the webhook events panel,
   and a `Subscription repair` card on `/admin/businesses/:tenantId` with a
   drift note for super admins (read-only note for `admin`). Mutations refresh
-  only the affected admin queries and leave sessions alone. Implementation on
-  `feat/admin-support-actions`; staging deploy and live smoke pending.
+  only the affected admin queries and leave sessions alone. Merged to `staging`
+  in PR #140 (`32e5a13`); Render `ownashop-staging` and the Vercel preview
+  (`ownashop-preview.vercel.app`) are live at that commit. Live staging smoke
+  as the staging super admin passed **22/22** existing staff checks plus
+  **15/15** Phase 3 checks (anonymous 401 + `no-store`, operations/businesses
+  reads, strict validation/confirmation rejection, unknown event/email/tenant
+  404s; no records mutated and no credentials printed). Production promotion
+  is pending explicit owner approval.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -717,6 +723,14 @@ described in [PRD.md](./PRD.md).
   audit catalogue tests pass; client `npm run lint` (0 errors, 2 pre-existing
   warnings), `npm test` (**190/190 pass**, including new
   `admin-support.test.ts`), and `npm run build` pass.
+- Admin support actions staging live smoke (2026-12-29): PR #140 CI green
+  (server, client, e2e, GitGuardian) and squash-merged to `staging` at
+  `32e5a13`; Render `ownashop-staging` and the Vercel preview READY. Live
+  staging smoke as the staging super admin passed **22/22** staff checks and
+  **15/15** Phase 3 checks (anonymous 401 + `no-store`, admin reads, strict
+  validation/confirmation rejection, unknown target 404s for all four routes;
+  status/summary output only, no credentials or response bodies printed). No
+  records were mutated.
 - Production admin staff smoke (2026-12-28, owner-approved): API **28/28
   checks** passed against `https://ownashop-api.onrender.com` as the newly
   bootstrapped production super_admin (login + TOTP, overview, staff list
