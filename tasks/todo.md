@@ -30,7 +30,9 @@ calls; strict Zod validation, required reason + exact confirmation, idempotent
 - [x] Update `Progress.md`, `DEPLOY.md`, `.agents/memory/decisions.md`/`lessons.md`, plan status.
 - [x] Review, commit (exclude `AGENTS.md`), open PR into `staging`, wait CI, squash merge (PR #140, `32e5a13`).
 - [x] Verify Render `ownashop-staging` + Vercel preview deploy and live staging smoke (super admin, no secrets printed; 22/22 staff + 15/15 Phase 3 checks).
-- [ ] Production promotion requires explicit owner approval.
+- [x] Production promotion (owner-approved): PR #142 CI/CodeQL green and squash-merged to `main` at `f43f199`; `main` synced back into `staging` at `c84d5a4`.
+- [x] Verify Render production `ownashop-api` + Vercel production live at `f43f199`; production probes and 15/15 safe Phase 3 smoke passed; production bundle includes Phase 3 chunk and targets only the production API.
+- [ ] Owner follow-up: rotate the two temporary production super-admin passwords, load both TOTP secrets into an owner-controlled authenticator app, and delete the local temp credential files.
 
 # Admin staff management — 2026-12-28
 
@@ -63,7 +65,8 @@ production.
 - [x] Render production `ownashop-api` and Vercel production READY at `7f9f421`; Render staging live at `6e6c0bf`; staging smoke re-passed 22/22.
 - [x] Production probes: `/health` 200, `/admin/staff` SPA 200, unauthenticated `/v1/admin/staff` 401 with `no-store`, production bundle includes staff chunk and targets `https://ownashop-api.onrender.com/v1`.
 - [x] Production staff bootstrap and login/UI smoke completed with owner approval: first production super_admin created via `admin:grant`; production API smoke 28/28 and Playwright UI smoke 1/1 passed; no business/tenant/member records changed.
-- [ ] Owner follow-up: rotate the one-time production staff password and add the TOTP secret to an owner-controlled authenticator app.
+- [x] Backup production super_admin account created via `admin:grant` and TOTP enrolled/verified (verified role, 2FA flag, staff list); credentials kept only in local temp files.
+- [ ] Owner follow-up: rotate the two temporary production super-admin passwords, load both TOTP secrets into an owner-controlled authenticator app, and delete the local temp credential files.
 
 ## Review
 - Local verification: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. The integration suite skipped locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker).
