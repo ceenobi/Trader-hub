@@ -684,3 +684,24 @@ export const adminResetStaffTwoFactorSchema = z.strictObject({
   reason: adminControlRequiredReasonSchema,
   confirmation: adminControlConfirmationSchema("RESET"),
 });
+
+/** Phase 3 support action schemas (mirror server validations). */
+export const adminRetryWebhookEventSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RETRY"),
+});
+
+export const adminRetryEmailQueueEntrySchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RETRY"),
+});
+
+export const adminReconcileSubscriptionSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RECONCILE"),
+});
+
+export const adminApplySubscriptionPaymentSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("APPLY"),
+});

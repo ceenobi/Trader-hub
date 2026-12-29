@@ -3,6 +3,34 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Local-record support actions (2026-12-29)
+
+- When a local replay service reconstructs an event from stored records, check
+  the local payment status before treating a missing pending record as an
+  error: already-processed rows should return a no-op message, while only truly
+  missing/mismatched targets refuse. Also check tenant match when the stored
+  webhook event carries a tenant id.
+- For sparse unique fields in test fixtures (e.g. `providerSubscriptionCode` on
+  `Subscription`), give each fixture a unique value; otherwise concurrent/parallel
+  fixture inserts collide on the unique index with `null`.
+- Support-action dialogs that need distinct copy per failure mode (dead vs
+  retrying email) should override only the copy fields while reusing one
+  mutation hook and form; keep the server as the authority on eligibility.
+- When replaying a stored webhook event, use the verified delivery timestamp
+  (`event.createdAt`) as `paidAt` rather than `new Date()`, so retries are
+  deterministic and audit-safe. Never store or return raw webhook payloads or
+  email content from support endpoints.
+- A "local-only" admin replay must not just avoid Paystack: the existing
+  payment processors also trigger QStash workflow cancellation, analytics,
+  notifications, receipt email and their own audit row after the transaction
+  commits. Give the processors an explicit `localOnly` option rather than
+  copying their DB logic, and assert in integration tests that no email queue,
+  notification or processor audit row appears.
+- Conditional queue updates can miss on a concurrent state change; re-read in a
+  short loop and re-evaluate dead vs retrying instead of assuming the original
+  state. Also keep an invariant that requeued email rows have `maxRetries >= 1`
+  because the cron due query requires `retryCount < maxRetries`.
+
 ## Vercel cancels client builds when only server/docs change — 2026-12-27
 
 - **On the `ownashop` project the Ignored Build Step cancels deployments whose

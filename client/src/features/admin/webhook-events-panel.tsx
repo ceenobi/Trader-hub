@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import { Webhook, X } from "lucide-react";
+import { RotateCcw, Webhook, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import DataTable, { type DataTableColumn } from "@/components/ui/data-table";
@@ -16,6 +17,7 @@ import {
   WebhookOutcomeBadge,
 } from "@/features/admin/components";
 import { useAdminQueryGuard, useAdminWebhookEvents } from "@/features/admin/api";
+import SupportActionDialog from "@/features/admin/support-action-dialog";
 import {
   DEFAULT_ADMIN_LIMIT,
   WEBHOOK_OUTCOMES,
@@ -23,7 +25,13 @@ import {
   parseWebhookFilters,
   type AdminWebhookFilters,
 } from "@/lib/admin";
+import {
+  canManageSupportActions,
+  isWebhookEventRetryable,
+  webhookRetryNote,
+} from "@/lib/admin-support";
 import { formatDateTime } from "@/lib/utils";
+import { getSessionQuery } from "@/middlewares/auth";
 import type { AdminWebhookEventItem } from "@/types";
 
 const OUTCOME_OPTIONS = [
@@ -34,7 +42,10 @@ const OUTCOME_OPTIONS = [
   })),
 ];
 
-const COLUMNS: DataTableColumn<AdminWebhookEventItem>[] = [
+const buildColumns = (
+  canManage: boolean,
+  onRetry: (item: AdminWebhookEventItem) => void,
+): DataTableColumn<AdminWebhookEventItem>[] => [
   {
     id: "event",
     header: "Event",
@@ -75,9 +86,49 @@ const COLUMNS: DataTableColumn<AdminWebhookEventItem>[] = [
       </span>
     ),
   },
+  {
+    id: "actions",
+    header: "Action",
+    cell: ({ row }) => {
+      const item = row.original;
+      if (isWebhookEventRetryable(item)) {
+        if (!canManage) {
+          return (
+            <span className="text-caption text-muted-foreground">
+              Super admin only
+            </span>
+          );
+        }
+        return (
+          <Button
+            className="h-11 rounded-full"
+            onClick={() => onRetry(item)}
+            type="button"
+            variant="outline"
+          >
+            <RotateCcw aria-hidden="true" />
+            Retry locally
+          </Button>
+        );
+      }
+      return (
+        <span className="text-caption text-muted-foreground">
+          {webhookRetryNote(item)}
+        </span>
+      );
+    },
+  },
 ];
 
-function EventCard({ item }: { item: AdminWebhookEventItem }) {
+function EventCard({
+  item,
+  canManage,
+  onRetry,
+}: {
+  item: AdminWebhookEventItem;
+  canManage: boolean;
+  onRetry: (item: AdminWebhookEventItem) => void;
+}) {
   return (
     <div className="space-y-2 rounded-2xl border border-border-soft bg-card p-4 shadow-card">
       <div className="flex items-start justify-between gap-3">
@@ -98,6 +149,27 @@ function EventCard({ item }: { item: AdminWebhookEventItem }) {
           {formatDateTime(item.createdAt)}
         </span>
       </div>
+      {isWebhookEventRetryable(item) ? (
+        canManage ? (
+          <Button
+            className="h-11 w-full rounded-full"
+            onClick={() => onRetry(item)}
+            type="button"
+            variant="outline"
+          >
+            <RotateCcw aria-hidden="true" />
+            Retry locally
+          </Button>
+        ) : (
+          <p className="text-caption text-muted-foreground">
+            Super admin only
+          </p>
+        )
+      ) : (
+        <p className="text-caption text-muted-foreground">
+          {webhookRetryNote(item)}
+        </p>
+      )}
     </div>
   );
 }
@@ -153,7 +225,16 @@ export default function WebhookEventsPanel({
   const [searchParams, setSearchParams] = useSearchParams();
   const filters: AdminWebhookFilters = parseWebhookFilters(searchParams);
   const eventsQuery = useAdminWebhookEvents(filters);
+  const sessionQuery = useQuery(getSessionQuery());
+  const canManage = canManageSupportActions(sessionQuery.data ?? null);
+  const [retryEvent, setRetryEvent] = useState<AdminWebhookEventItem | null>(
+    null,
+  );
   useAdminQueryGuard(eventsQuery.error);
+  const columns = useMemo(
+    () => buildColumns(canManage, setRetryEvent),
+    [canManage],
+  );
 
   const data = eventsQuery.data;
   const items = data?.items ?? [];
@@ -389,14 +470,20 @@ export default function WebhookEventsPanel({
         />
       ) : (
         <DataTable
-          columns={COLUMNS}
+          columns={columns}
           data={items}
           getRowId={(item) => item.id}
           onPageChange={setPage}
           onPageSizeChange={setLimit}
           page={filters.page}
           pageSize={filters.limit}
-          renderMobileCard={(item) => <EventCard item={item} />}
+          renderMobileCard={(item) => (
+            <EventCard
+              canManage={canManage}
+              item={item}
+              onRetry={setRetryEvent}
+            />
+          )}
           totalRows={total}
         />
       )}
@@ -404,8 +491,33 @@ export default function WebhookEventsPanel({
       <p className="text-caption text-muted-foreground">
         Showing {items.length} of {total} delivery{" "}
         {total === 1 ? "record" : "records"}. No raw payloads, signatures or
-        customer details are stored in this log.
+        customer details are stored in this log. Failed charge.success
+        deliveries with a reference can be replayed locally from the pending
+        payment record - no provider API is called.
       </p>
+
+      {canManage && retryEvent && (
+        <SupportActionDialog
+          context={
+            <>
+              <p className="break-all font-mono text-micro text-foreground">
+                {retryEvent.id}
+              </p>
+              <p className="mt-1 break-all">
+                {retryEvent.eventType}
+                {retryEvent.reference
+                  ? ` · Ref ${retryEvent.reference}`
+                  : ""}{" "}
+                · Replay uses only the pending local payment record; Paystack is
+                not contacted.
+              </p>
+            </>
+          }
+          key={retryEvent.id}
+          onClose={() => setRetryEvent(null)}
+          target={{ action: "retry-webhook", eventId: retryEvent.id }}
+        />
+      )}
     </section>
   );
 }

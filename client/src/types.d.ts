@@ -1775,6 +1775,24 @@ export type AdminStaffMutationBody = {
 export type AdminStaffMutationResponse =
   ApiSuccessResponse<AdminStaffMutationBody>;
 
+/** Phase 3 admin support actions (mirrors server mutation contract). */
+export type AdminSupportAction =
+  | "retry-webhook"
+  | "retry-email"
+  | "reconcile-subscription"
+  | "apply-subscription-payment";
+
+export type AdminSupportRequest = {
+  reason: string;
+  confirmation: string;
+};
+
+export type AdminSupportBody = {
+  changed: boolean;
+};
+
+export type AdminSupportResponse = ApiSuccessResponse<AdminSupportBody>;
+
 export type AdminAuditBody = {
   items: AdminAuditItem[];
   total: number;

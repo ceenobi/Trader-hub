@@ -42,24 +42,36 @@ import {
   revokeStaffSessionsService,
   suspendStaffService,
 } from "../services/admin-staff.service.js";
+import {
+  applySubscriptionPaymentService,
+  reconcileSubscriptionService,
+} from "../services/admin-subscription-repair.service.js";
+import { retryEmailQueueEntryService } from "../services/admin-email-retry.service.js";
+import { retryWebhookEventService } from "../services/admin-webhook-retry.service.js";
 import type {
+  adminApplySubscriptionPaymentSchema,
   adminCreateStaffSchema,
   adminDemoteStaffSchema,
+  adminEmailQueueEntryIdParamSchema,
   adminListAuditQuerySchema,
   adminListBusinessesQuerySchema,
   adminListStaffQuerySchema,
   adminListWebhookEventsQuerySchema,
   adminPausePaymentsSchema,
   adminPromoteStaffSchema,
+  adminReconcileSubscriptionSchema,
   adminResetStaffTwoFactorSchema,
   adminRestoreBusinessSchema,
   adminRestoreStaffSchema,
   adminResumePaymentsSchema,
+  adminRetryEmailQueueEntrySchema,
+  adminRetryWebhookEventSchema,
   adminRevokeStaffSessionsSchema,
   adminStaffUserIdParamSchema,
   adminSuspendBusinessSchema,
   adminSuspendStaffSchema,
   adminTenantIdParamSchema,
+  adminWebhookEventIdParamSchema,
 } from "../libs/validations.js";
 
 type AdminListAuditQuery = z.infer<typeof adminListAuditQuerySchema>;
@@ -585,6 +597,111 @@ export const adminResetStaffTwoFactorController = tryCatchFn(
       message: result.changed
         ? "Two-factor authentication reset."
         : "Two-factor authentication was not enabled.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+/**
+ * Phase 3 support actions: local-only webhook retry, email retry/requeue and
+ * subscription/trial repair. Like Phase 2 each service owns the single audit
+ * row, so these handlers only translate the result.
+ */
+export const adminRetryWebhookEventController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { eventId } = req.params as unknown as z.infer<
+      typeof adminWebhookEventIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminRetryWebhookEventSchema
+    >;
+    const result = await retryWebhookEventService({
+      eventId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminRetryEmailQueueEntryController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { emailId } = req.params as unknown as z.infer<
+      typeof adminEmailQueueEntryIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminRetryEmailQueueEntrySchema
+    >;
+    const result = await retryEmailQueueEntryService({
+      emailId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminReconcileSubscriptionController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminReconcileSubscriptionSchema
+    >;
+    const result = await reconcileSubscriptionService({
+      tenantId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminApplySubscriptionPaymentController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { tenantId } = req.params as unknown as z.infer<
+      typeof adminTenantIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminApplySubscriptionPaymentSchema
+    >;
+    const result = await applySubscriptionPaymentService({
+      tenantId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
       body: { changed: result.changed },
     });
   },
