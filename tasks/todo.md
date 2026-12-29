@@ -32,7 +32,7 @@ calls; strict Zod validation, required reason + exact confirmation, idempotent
 - [x] Verify Render `ownashop-staging` + Vercel preview deploy and live staging smoke (super admin, no secrets printed; 22/22 staff + 15/15 Phase 3 checks).
 - [x] Production promotion (owner-approved): PR #142 CI/CodeQL green and squash-merged to `main` at `f43f199`; `main` synced back into `staging` at `c84d5a4`.
 - [x] Verify Render production `ownashop-api` + Vercel production live at `f43f199`; production probes and 15/15 safe Phase 3 smoke passed; production bundle includes Phase 3 chunk and targets only the production API.
-- [ ] Owner follow-up: rotate the two temporary production super-admin passwords, load both TOTP secrets into an owner-controlled authenticator app, and delete the local temp credential files.
+- [x] Owner follow-up completed 2026-12-29: production super-admin password rotated, TOTP activated in an owner-controlled authenticator app, and local production temp credential files deleted.
 
 # Admin staff management — 2026-12-28
 
@@ -66,7 +66,7 @@ production.
 - [x] Production probes: `/health` 200, `/admin/staff` SPA 200, unauthenticated `/v1/admin/staff` 401 with `no-store`, production bundle includes staff chunk and targets `https://ownashop-api.onrender.com/v1`.
 - [x] Production staff bootstrap and login/UI smoke completed with owner approval: first production super_admin created via `admin:grant`; production API smoke 28/28 and Playwright UI smoke 1/1 passed; no business/tenant/member records changed.
 - [x] Backup production super_admin account created via `admin:grant` and TOTP enrolled/verified (verified role, 2FA flag, staff list); credentials kept only in local temp files.
-- [ ] Owner follow-up: rotate the two temporary production super-admin passwords, load both TOTP secrets into an owner-controlled authenticator app, and delete the local temp credential files.
+- [x] Owner follow-up completed 2026-12-29: production super-admin password rotated, TOTP activated in an owner-controlled authenticator app, and local production temp credential files deleted.
 
 ## Review
 - Local verification: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. The integration suite skipped locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker).

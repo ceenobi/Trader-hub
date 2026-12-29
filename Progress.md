@@ -413,9 +413,9 @@ described in [PRD.md](./PRD.md).
   `ownashop_prod` via `admin:grant` and enrolled TOTP 2FA, verifying
   `/v1/auth/me` role/2FA state and the staff directory. Credentials/TOTP
   material were kept only in local temp files outside the repo and never
-  logged or committed. Owner follow-up: rotate both production temporary
-  staff passwords, load both TOTP secrets into an owner-controlled
-  authenticator app, and delete the temp files.
+  logged or committed. Owner follow-up completed 2026-12-29: owner rotated
+  the production super-admin password, enrolled TOTP in an owner-controlled
+  authenticator, and the temporary production credential files were removed.
 - **Production staff bootstrap and live smoke (2026-12-28, owner-approved):**
   bootstrapped the first production super_admin account against
   `ownashop_prod` using `admin:grant` with Render production env vars read
@@ -429,9 +429,10 @@ described in [PRD.md](./PRD.md).
   `https://ownashop.vercel.app/admin/login` -> TOTP -> `/admin/overview` ->
   `/admin/staff` with the Staff nav item and Add staff control. No business,
   tenant, or member records were created or modified; production gained the
-  staff user, its sessions and staff-creation audit row. Owner follow-up:
-  rotate the one-time password and add the TOTP secret to an owner-controlled
-  authenticator app.
+  staff user, its sessions and staff-creation audit row. Owner follow-up
+  completed 2026-12-29: the production super-admin password was rotated,
+  TOTP was enrolled in an owner-controlled authenticator, and the temporary
+  credential files were removed.
 - **Admin support actions (Phase 3, 2026-12-29):** four `super_admin`-only
   local-record repair endpoints behind the existing DB-fresh staff guards and
   strict Zod param/body validation: `POST /v1/admin/webhook-events/:eventId/retry`
