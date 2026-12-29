@@ -9,6 +9,10 @@ import {
 } from "@/lib/admin-controls";
 import { adminStaffMutationPath } from "@/lib/admin-staff";
 import {
+  adminSupportActionPath,
+  type AdminSupportTarget,
+} from "@/lib/admin-support";
+import {
   buildAuditApiPath,
   buildBusinessesApiPath,
   buildStaffApiPath,
@@ -36,6 +40,9 @@ import type {
   AdminStaffMutationBody,
   AdminStaffMutationRequest,
   AdminStaffMutationResponse,
+  AdminSupportBody,
+  AdminSupportRequest,
+  AdminSupportResponse,
   AdminWebhookEventsBody,
 } from "@/types";
 
@@ -145,7 +152,8 @@ export const isAdmin2faRequiredError = (error: unknown): boolean =>
 
 /**
  * A staff account whose role was reduced (or whose fresh session is no longer
- * super_admin) gets this 403 from the four business-control mutations.
+ * super_admin) gets this 403 from the business-control and support-action
+ * mutations.
  */
 export const isAdminSuperAdminRequiredError = (error: unknown): boolean =>
   error instanceof ApiError &&
@@ -252,6 +260,61 @@ export const useAdminStaffControl = () =>
         queryClient.invalidateQueries({ queryKey: ["admin", "staff"] }),
         queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
       ]);
+    },
+  });
+
+export type AdminSupportActionInput = {
+  target: AdminSupportTarget;
+  body: AdminSupportRequest;
+};
+
+/**
+ * Super-admin-only Phase 3 support actions. On success refresh only the
+ * queries affected by that action; sessions are left alone.
+ */
+export const useAdminSupportAction = () =>
+  useMutation({
+    mutationFn: async ({
+      target,
+      body,
+    }: AdminSupportActionInput): Promise<AdminSupportResponse> =>
+      api.post<AdminSupportBody>(adminSupportActionPath(target), body),
+    onSuccess: async (_response, variables) => {
+      const { target } = variables;
+      const invalidations = [
+        queryClient.invalidateQueries({ queryKey: adminQueryKeys.overview }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
+      ];
+      switch (target.action) {
+        case "retry-webhook":
+          invalidations.push(
+            queryClient.invalidateQueries({
+              queryKey: ["admin", "webhook-events"],
+            }),
+            queryClient.invalidateQueries({
+              queryKey: adminQueryKeys.operations,
+            }),
+          );
+          break;
+        case "retry-email":
+          invalidations.push(
+            queryClient.invalidateQueries({
+              queryKey: adminQueryKeys.operations,
+            }),
+          );
+          break;
+        case "reconcile-subscription":
+        case "apply-subscription-payment":
+          invalidations.push(
+            queryClient.invalidateQueries({
+              queryKey: adminQueryKeys.business(target.tenantId),
+              exact: true,
+            }),
+            queryClient.invalidateQueries({ queryKey: ["admin", "businesses"] }),
+          );
+          break;
+      }
+      await Promise.all(invalidations);
     },
   });
 

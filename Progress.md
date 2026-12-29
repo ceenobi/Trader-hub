@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -393,6 +393,84 @@ described in [PRD.md](./PRD.md).
   rejections, self-action guards for demote/suspend/revoke/reset, no-op
   promote/restore with unchanged super-admin state, create validation, and
   unknown-target 404. Production was not touched.
+- **Staff management CodeQL fix and production promotion (2026-12-28):**
+  promotion PR #136 initially failed CodeQL with three high alerts in the new
+  staff code: the email regex in `grantAdmin` and two query-construction alerts
+  in `listAdminStaff`. PR #137 (`12a5b90`) replaced the email regex with a
+  linear validator and narrowed staff list inputs to literal strings (role
+  wrapped in `$eq`); all checks including CodeQL passed. PR #136 was
+  squash-merged to `main` at `7f9f421`, and `main` was merged back into
+  `staging` at `6e6c0bf`. Render production `ownashop-api` and Vercel
+  production are live at `7f9f421`; Render `ownashop-staging` is live at
+  `6e6c0bf` and the live staging smoke re-passed 22/22 checks. Production
+  probes: `/health` 200, `/admin/staff` SPA 200, unauthenticated
+  `/v1/admin/staff` 401 with `no-store`, and the production bundle includes the
+  staff chunk and points at `https://ownashop-api.onrender.com/v1`. The staging
+  Vercel preview remains at `2117403` because the later server/docs-only commits
+  hit the ignored-build step (client code unchanged).
+- **Production staff bootstrap and live smoke (2026-12-28, owner-approved):**
+  bootstrapped the first production super_admin account against
+  `ownashop_prod` using `admin:grant` with Render production env vars read
+  in-process (never printed). The one-time password was captured only in a
+  local temp file outside the repo and never logged or committed. Enrolled
+  TOTP 2FA via the production API (secret kept only in local temp state),
+  then ran a 28/28-check production API smoke as that staff account (login +
+  2FA, overview, staff list safe DTO/filters/`no-store`, no secret material,
+  anonymous 401, self-action guards, no-op promote/restore, unknown-target
+  404) and a 1/1 Playwright production UI smoke at
+  `https://ownashop.vercel.app/admin/login` -> TOTP -> `/admin/overview` ->
+  `/admin/staff` with the Staff nav item and Add staff control. No business,
+  tenant, or member records were created or modified; production gained the
+  staff user, its sessions and staff-creation audit row. Owner follow-up:
+  rotate the one-time password and add the TOTP secret to an owner-controlled
+  authenticator app.
+- **Admin support actions (Phase 3, 2026-12-29):** four `super_admin`-only
+  local-record repair endpoints behind the existing DB-fresh staff guards and
+  strict Zod param/body validation: `POST /v1/admin/webhook-events/:eventId/retry`
+  (`RETRY`), `POST /v1/admin/email-queue/:emailId/retry` (`RETRY`),
+  `POST /v1/admin/businesses/:tenantId/subscription/reconcile` (`RECONCILE`),
+  and `POST /v1/admin/businesses/:tenantId/subscription/apply-payment`
+  (`APPLY`). All require a trimmed 1–300 char reason, return only
+  `{ changed: boolean }` with `Cache-Control: no-store`, write no audit row on
+  denial/validation/404/409/no-op, and no provider API is ever called from these
+  routes. Webhook retry re-runs the existing idempotent invoice or subscription
+  payment processor in a `localOnly` mode only for failed `charge.success`
+  deliveries with a reference whose pending local payment (pending subscription
+  first, then pending invoice) matches the delivery's business; the processor
+  commits local payment state but suppresses all post-commit side effects (no
+  QStash workflow cancellation, analytics capture, notification, receipt email
+  or processor audit row), leaving exactly the one `webhook_event_retried` row.
+  Other event types/outcomes, missing references and tenant mismatches return
+  409, and no pending record is a no-op. Email retry selects only
+  status/retry counters/tenant (never recipient, subject, body or error text),
+  atomically requeues dead failures (`retryCount >= maxRetries` → queued with
+  fresh budget and cleared error fields; `maxRetries` is raised to at least 1 so
+  a zero-budget row cannot stay stuck), makes retrying failures due now without
+  changing counters, re-reads on a lost race, refuses `sent`/`sending` with 409,
+  and never sends mail (the cron owns delivery). Subscription reconcile derives
+  status from stored local dates only (including inverse recovery of expired
+  rows and a missing `trialEndsAt` derived from `trialStartedAt`);
+  apply-payment restores plan/status/period end/`lastPaymentReference` from the
+  latest succeeded local `SubscriptionPayment` whose `periodEnd` still covers
+  now, mirrors webhook activation (only a `non_renewing` subscription stays
+  non-renewing; a cancelled trial or expired row with a covering payment becomes
+  active and renewing and clears `cancelledAt`), uses the later period end and
+  clears stale trial/dunning workflow run IDs. Audit actions are `webhook_event_retried`, `email_queue_retried`
+  and `subscription_repaired` (platform group) with safe primitive metadata.
+  Client adds a shared `SupportActionDialog` (required reason counter, exact
+  confirmation, pending state, stale-session handling), `lib/admin-support.ts`
+  helpers/schemas/tests, email requeue/retry-now buttons on `/admin/operations`,
+  `retry locally` actions and read-only reasons in the webhook events panel,
+  and a `Subscription repair` card on `/admin/businesses/:tenantId` with a
+  drift note for super admins (read-only note for `admin`). Mutations refresh
+  only the affected admin queries and leave sessions alone. Merged to `staging`
+  in PR #140 (`32e5a13`); Render `ownashop-staging` and the Vercel preview
+  (`ownashop-preview.vercel.app`) are live at that commit. Live staging smoke
+  as the staging super admin passed **22/22** existing staff checks plus
+  **15/15** Phase 3 checks (anonymous 401 + `no-store`, operations/businesses
+  reads, strict validation/confirmation rejection, unknown event/email/tenant
+  404s; no records mutated and no credentials printed). Production promotion
+  is pending explicit owner approval.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -547,10 +625,11 @@ described in [PRD.md](./PRD.md).
   for each successful transition and +0 for all four repeats. Two browser
   console 401s were expected unauthenticated session probes before login.
   Temporary smoke scripts and screenshots were removed.
-- **Deferred (Phase 2+ remaining):** stock adjustments, AI toggle, webhook
-  replay/retry, and staff management remain unimplemented. Phase 2 business
-  controls (suspend/restore business and pause/resume online payments) are
-  implemented from `tasks/admin-phase2-plan.md` and deployed.
+- **Deferred (admin portal):** stock adjustments and the AI toggle remain
+  unimplemented; Phase 2 business controls, staff management and Phase 3
+  support actions are implemented (webhook replay and email retry are local
+  record repairs only, never provider calls). Production rollout of Phase 3 is
+  pending explicit owner approval.
 
 ## Not yet implemented
 
@@ -636,7 +715,29 @@ described in [PRD.md](./PRD.md).
 - Admin staff management staging live smoke (2026-12-28): **22/22 checks**
   passed against `https://ownashop-staging.onrender.com` as the existing
   staging super admin (status/summary output only; no credentials, cookies,
-  TOTP codes or response bodies printed). Production probes were not run.
+  TOTP codes or response bodies printed).
+- Admin support actions (2026-12-29): server `npx tsc --noEmit -p
+  src/tsconfig.json` clean; `admin-support-actions.integration.test.ts` passes
+  against the local replica-set DB (access matrix, validation, webhook retry,
+  email retry, subscription reconcile/apply-payment, audit and no-op checks);
+  audit catalogue tests pass; client `npm run lint` (0 errors, 2 pre-existing
+  warnings), `npm test` (**190/190 pass**, including new
+  `admin-support.test.ts`), and `npm run build` pass.
+- Admin support actions staging live smoke (2026-12-29): PR #140 CI green
+  (server, client, e2e, GitGuardian) and squash-merged to `staging` at
+  `32e5a13`; Render `ownashop-staging` and the Vercel preview READY. Live
+  staging smoke as the staging super admin passed **22/22** staff checks and
+  **15/15** Phase 3 checks (anonymous 401 + `no-store`, admin reads, strict
+  validation/confirmation rejection, unknown target 404s for all four routes;
+  status/summary output only, no credentials or response bodies printed). No
+  records were mutated.
+- Production admin staff smoke (2026-12-28, owner-approved): API **28/28
+  checks** passed against `https://ownashop-api.onrender.com` as the newly
+  bootstrapped production super_admin (login + TOTP, overview, staff list
+  filters/safe DTO/`no-store`, anonymous rejections, self-action guards,
+  no-op cases, unknown-target 404); Playwright production UI smoke **1/1
+  pass** through `/admin/login` -> TOTP -> `/admin/overview` ->
+  `/admin/staff`. No credentials or TOTP values were printed or committed.
 - Admin recovery browser smoke (`client/e2e/admin-recovery.spec.ts`, Playwright
   against the local Vite dev server with stubbed API): **4/4 pass**
   (2026-12-27). Covers `/admin/login` → `/admin/forgot-password` link, the

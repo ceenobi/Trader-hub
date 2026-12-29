@@ -26,6 +26,7 @@ import {
 } from "@/features/admin/components";
 import { useAdminBusinessDetail, useAdminQueryGuard } from "@/features/admin/api";
 import BusinessControlsCard from "@/features/admin/business-controls";
+import SubscriptionRepairCard from "@/features/admin/subscription-repair";
 import {
   AUDIT_ROLE_LABELS,
   PLAN_LABELS,
@@ -225,6 +226,8 @@ export default function AdminBusinessDetailPage() {
       </section>
 
       <BusinessControlsCard business={business} />
+
+      <SubscriptionRepairCard subscription={subscription} tenantId={tenantId} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <AdminSectionCard

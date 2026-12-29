@@ -1383,6 +1383,39 @@ export const adminResumePaymentsSchema = z.strictObject({
   confirmation: adminControlConfirmationSchema("RESUME"),
 });
 
+/** Phase 3 support actions: local-only retries and subscription repair. */
+export const adminWebhookEventIdParamSchema = z.strictObject({
+  eventId: z
+    .string({ message: "Choose a webhook event" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid webhook event" }),
+});
+
+export const adminEmailQueueEntryIdParamSchema = z.strictObject({
+  emailId: z
+    .string({ message: "Choose an email" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid email" }),
+});
+
+export const adminRetryWebhookEventSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RETRY"),
+});
+
+export const adminRetryEmailQueueEntrySchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RETRY"),
+});
+
+export const adminReconcileSubscriptionSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("RECONCILE"),
+});
+
+export const adminApplySubscriptionPaymentSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("APPLY"),
+});
+
 /** Platform staff directory and super-admin staff management. */
 export const adminListStaffQuerySchema = z.strictObject({
   search: z

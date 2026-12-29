@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  adminApplySubscriptionPaymentController,
   adminBusinessDetailController,
   adminCreateStaffController,
   adminDemoteStaffController,
@@ -11,17 +12,22 @@ import {
   adminOverviewController,
   adminPausePaymentsController,
   adminPromoteStaffController,
+  adminReconcileSubscriptionController,
   adminResetStaffTwoFactorController,
   adminRestoreBusinessController,
   adminRestoreStaffController,
   adminResumePaymentsController,
+  adminRetryEmailQueueEntryController,
+  adminRetryWebhookEventController,
   adminRevokeStaffSessionsController,
   adminSuspendBusinessController,
   adminSuspendStaffController,
 } from "../controllers/admin.controller.js";
 import {
+  adminApplySubscriptionPaymentSchema,
   adminCreateStaffSchema,
   adminDemoteStaffSchema,
+  adminEmailQueueEntryIdParamSchema,
   adminEmptyQuerySchema,
   adminListAuditQuerySchema,
   adminListBusinessesQuerySchema,
@@ -29,15 +35,19 @@ import {
   adminListWebhookEventsQuerySchema,
   adminPausePaymentsSchema,
   adminPromoteStaffSchema,
+  adminReconcileSubscriptionSchema,
   adminResetStaffTwoFactorSchema,
   adminRestoreBusinessSchema,
   adminRestoreStaffSchema,
   adminResumePaymentsSchema,
+  adminRetryEmailQueueEntrySchema,
+  adminRetryWebhookEventSchema,
   adminRevokeStaffSessionsSchema,
   adminStaffUserIdParamSchema,
   adminSuspendBusinessSchema,
   adminSuspendStaffSchema,
   adminTenantIdParamSchema,
+  adminWebhookEventIdParamSchema,
 } from "../libs/validations.js";
 import {
   requireAdminCapability,
@@ -92,6 +102,24 @@ router.get(
   "/webhook-events",
   validateQuery(adminListWebhookEventsQuerySchema),
   adminListWebhookEventsController,
+);
+
+// Phase 3 support actions: super_admin only, local records only (no provider
+// API calls), confirmation-protected and audited by the service on change.
+router.post(
+  "/webhook-events/:eventId/retry",
+  requireSuperAdminCapability,
+  validateParams(adminWebhookEventIdParamSchema),
+  validateFormData(adminRetryWebhookEventSchema),
+  adminRetryWebhookEventController,
+);
+
+router.post(
+  "/email-queue/:emailId/retry",
+  requireSuperAdminCapability,
+  validateParams(adminEmailQueueEntryIdParamSchema),
+  validateFormData(adminRetryEmailQueueEntrySchema),
+  adminRetryEmailQueueEntryController,
 );
 
 // Platform staff directory and super-admin-only staff management. Stable
@@ -189,6 +217,22 @@ router.post(
   validateParams(adminTenantIdParamSchema),
   validateFormData(adminResumePaymentsSchema),
   adminResumePaymentsController,
+);
+
+router.post(
+  "/businesses/:tenantId/subscription/reconcile",
+  requireSuperAdminCapability,
+  validateParams(adminTenantIdParamSchema),
+  validateFormData(adminReconcileSubscriptionSchema),
+  adminReconcileSubscriptionController,
+);
+
+router.post(
+  "/businesses/:tenantId/subscription/apply-payment",
+  requireSuperAdminCapability,
+  validateParams(adminTenantIdParamSchema),
+  validateFormData(adminApplySubscriptionPaymentSchema),
+  adminApplySubscriptionPaymentController,
 );
 
 export default router;

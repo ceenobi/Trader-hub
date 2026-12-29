@@ -3,6 +3,34 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Local-record support actions (2026-12-29)
+
+- When a local replay service reconstructs an event from stored records, check
+  the local payment status before treating a missing pending record as an
+  error: already-processed rows should return a no-op message, while only truly
+  missing/mismatched targets refuse. Also check tenant match when the stored
+  webhook event carries a tenant id.
+- For sparse unique fields in test fixtures (e.g. `providerSubscriptionCode` on
+  `Subscription`), give each fixture a unique value; otherwise concurrent/parallel
+  fixture inserts collide on the unique index with `null`.
+- Support-action dialogs that need distinct copy per failure mode (dead vs
+  retrying email) should override only the copy fields while reusing one
+  mutation hook and form; keep the server as the authority on eligibility.
+- When replaying a stored webhook event, use the verified delivery timestamp
+  (`event.createdAt`) as `paidAt` rather than `new Date()`, so retries are
+  deterministic and audit-safe. Never store or return raw webhook payloads or
+  email content from support endpoints.
+- A "local-only" admin replay must not just avoid Paystack: the existing
+  payment processors also trigger QStash workflow cancellation, analytics,
+  notifications, receipt email and their own audit row after the transaction
+  commits. Give the processors an explicit `localOnly` option rather than
+  copying their DB logic, and assert in integration tests that no email queue,
+  notification or processor audit row appears.
+- Conditional queue updates can miss on a concurrent state change; re-read in a
+  short loop and re-evaluate dead vs retrying instead of assuming the original
+  state. Also keep an invariant that requeued email rows have `maxRetries >= 1`
+  because the cron due query requires `retryCount < maxRetries`.
+
 ## Vercel cancels client builds when only server/docs change — 2026-12-27
 
 - **On the `ownashop` project the Ignored Build Step cancels deployments whose
@@ -667,3 +695,15 @@ audit row landed in `ownashop-prod`. Before planning live admin smoke or calling
 checks "production", confirm which database the deployed service actually uses (logs,
 audit rows, or config) and never label local DB evidence as production. No tenant/business
 state was changed by the failed probes.
+
+## CodeQL on new admin code (2026-12-28)
+
+- Do not use `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` on user input: CodeQL flags it as a polynomial regex. Validate emails with a linear character scan.
+- Do not assign a request query field straight into a Mongo filter object (e.g. `{ role: query.role }`): CodeQL flags NoSQL injection. Narrow values to literal strings at runtime and wrap the value in `$eq` (or put it inside an escaped regex) before passing the filter to Mongoose.
+- CodeQL default setup only runs on PRs into the default branch (`main`); a promotion PR can surface alerts for code that already merged into `staging`. Fix on a branch into `staging`, then let the promotion PR re-run CodeQL before merging.
+
+## Production bootstrap without leaking secrets (2026-12-28)
+
+- To run `admin:grant` against production without printing credentials, read `MONGO_URI`/`DB_NAME` from Render's API inside the shell command substitution, pass them as process env for that single command, and redirect stdout to a local temp file outside the repo. Never echo the file; inspect only sanitized lines or line counts.
+- For live production smoke, store the one-time password and TOTP URI only in temp JSON outside the repo, generate TOTP codes in the smoke script, and print only status/check summaries. After the smoke, tell the owner to rotate the password and move the TOTP secret into an owner-controlled authenticator.
+- Playwright production smoke can use `E2E_BASE_URL=https://ownashop.vercel.app npx playwright test e2e/<temp>.spec.ts --reporter=line`; delete the temp spec afterward so no credential-reading test is committed.

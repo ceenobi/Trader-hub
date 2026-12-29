@@ -1,7 +1,42 @@
+# Admin support actions (Phase 3) — 2026-12-29
+
+Super-admin-only local-record repairs: failed webhook local replay, failed
+email retry/requeue, subscription reconcile and apply-payment. No provider API
+calls; strict Zod validation, required reason + exact confirmation, idempotent
+`{ changed }`, no-op-safe, one audit row per actual change.
+
+## Server
+- [x] Add `webhook_event_retried`, `email_queue_retried`, `subscription_repaired` audit actions to `AUDIT_GROUPS.platform`.
+- [x] Add strict Zod param/body schemas for the four Phase 3 routes.
+- [x] Services: `admin-webhook-retry.service.ts`, `admin-email-retry.service.ts`, `admin-subscription-repair.service.ts` with safe selects, atomic conditional updates, local-only replay and service-owned audit row.
+- [x] Controller handlers and routes `POST /v1/admin/webhook-events/:eventId/retry`, `/email-queue/:emailId/retry`, `/businesses/:tenantId/subscription/reconcile`, `/businesses/:tenantId/subscription/apply-payment` with `requireSuperAdminCapability` and `no-store`.
+- [x] Integration suite `admin-support-actions.integration.test.ts` registered in `package.json` test script; server typecheck clean.
+
+## Client
+- [x] Mirror types and strict Zod schemas.
+- [x] `lib/admin-support.ts` helpers/configs/eligibility/drift mirror + `admin-support.test.ts`.
+- [x] API hook `useAdminSupportAction` invalidating only affected admin queries; shared `SupportActionDialog` with reason counter, confirmation, pending and stale-auth handling.
+- [x] Operations page email requeue/retry-now actions; webhook events panel local retry actions and read-only reasons; business detail Subscription repair card with drift note and super-admin actions.
+- [x] Client `npm run lint`, `npm test` (190/190), `npm run build` pass.
+
+## Review fixes
+- [x] Webhook replay uses processor `localOnly` mode so QStash cancel, analytics, notifications, receipt email and the processor audit row are skipped; pending-first lookup and exact no-op wording; `paidAt = event.createdAt`.
+- [x] Email retry loops on lost races, raises `maxRetries` to at least 1 on requeue, and reports counters accurately.
+- [x] Apply-payment claims exact pre-state (status/plan/period/reference/willRenew/cancelledAt), clears stale trial/dunning workflow run IDs, and docs/UI copy now match webhook-activation renewal semantics.
+- [x] Client drift hint returns null when reconcile changes nothing so the card shows the missing-trial-end repair copy.
+- [x] Server integration assertions for suppressed side effects, pending-invoice fallback, zero-budget requeue; client tests/lint/build and server focused integration tests re-run clean.
+
+## Verification & handoff
+- [x] Update `Progress.md`, `DEPLOY.md`, `.agents/memory/decisions.md`/`lessons.md`, plan status.
+- [x] Review, commit (exclude `AGENTS.md`), open PR into `staging`, wait CI, squash merge (PR #140, `32e5a13`).
+- [x] Verify Render `ownashop-staging` + Vercel preview deploy and live staging smoke (super admin, no secrets printed; 22/22 staff + 15/15 Phase 3 checks).
+- [ ] Production promotion requires explicit owner approval.
+
 # Admin staff management — 2026-12-28
 
 Platform staff directory and super-admin-only staff management in `/admin/staff`,
-built on `feat/admin-staff-management` and verified on staging only.
+built on `feat/admin-staff-management`, verified on staging, and promoted to
+production.
 
 ## Server
 - [x] Add `admin_staff_listed`, `staff_created`, `staff_promoted`, `staff_demoted`, `staff_suspended`, `staff_restored`, `staff_sessions_revoked`, `staff_two_factor_reset` audit actions to `AUDIT_ACTIONS` and `AUDIT_GROUPS.platform`.
@@ -20,7 +55,15 @@ built on `feat/admin-staff-management` and verified on staging only.
 - [x] Server `npx tsc --noEmit -p src/tsconfig.json`, focused staff tests, full server suite, client lint/tests/build.
 - [x] Commit (excluding `AGENTS.md`), open PR into `staging`, CI green, squash merge, verify staging deploy, run live staging staff-management smoke (no credentials printed).
 - [x] Update `DEPLOY.md`, `Progress.md`, `.agents/memory/decisions.md`.
-- [ ] Promote to `main` only with owner approval.
+- [x] Promote to `main` with owner approval.
+
+## Production promotion
+- [x] CodeQL alerts fixed in PR #137 (`12a5b90`) with linear email validation in `grantAdmin` and literal-string staff list filters; CodeQL green.
+- [x] Promotion PR #136 squash-merged to `main` at `7f9f421` with all checks green; `main` merged back into `staging` at `6e6c0bf`.
+- [x] Render production `ownashop-api` and Vercel production READY at `7f9f421`; Render staging live at `6e6c0bf`; staging smoke re-passed 22/22.
+- [x] Production probes: `/health` 200, `/admin/staff` SPA 200, unauthenticated `/v1/admin/staff` 401 with `no-store`, production bundle includes staff chunk and targets `https://ownashop-api.onrender.com/v1`.
+- [x] Production staff bootstrap and login/UI smoke completed with owner approval: first production super_admin created via `admin:grant`; production API smoke 28/28 and Playwright UI smoke 1/1 passed; no business/tenant/member records changed.
+- [ ] Owner follow-up: rotate the one-time production staff password and add the TOTP secret to an owner-controlled authenticator app.
 
 ## Review
 - Local verification: server `tsc` clean; new integration test standalone `tsc` clean; client lint (0 errors, 2 pre-existing warnings), 180/180 tests, and build pass. The integration suite skipped locally because `TEST_MONGO_URI` is unset (no local replica-set Mongo/Docker).
@@ -28,6 +71,8 @@ built on `feat/admin-staff-management` and verified on staging only.
 - Staging deploy verified: Render `ownashop-staging` live at `2117403`; Vercel staging preview READY at `2117403` (`https://ownashop-preview.vercel.app/admin/staff` 200, bundle includes staff chunk and calls only `https://ownashop-staging.onrender.com/v1`); `/health` 200; unauthenticated `/v1/admin/staff` 401 with `no-store`.
 - Live staging staff-management smoke passed 22/22 checks as the staging super admin (list filters, safe DTO/no secrets, invalid query and anonymous rejections, self-action guards, no-op promote/restore, create validation, unknown-target 404); no credentials/TOTP/cookies printed and no staging state changed except audit rows/session.
 - Docs PR for deployment record opened on `staging`; production untouched. Promotion to `main` awaits owner approval.
+- Promotion: CodeQL flagged three new high alerts in staff code; fixed in PR #137 and verified green. Promotion PR #136 merged at `7f9f421`; `main` sync merge `6e6c0bf` on `staging`. Production and staging health/API/SPA/bundle probes passed, and staging live smoke re-passed 22/22 after the fix.
+- Production staff bootstrap + smoke: owner approved creating the first production super_admin and enrolling TOTP. Production API smoke passed 28/28 checks and Playwright production UI smoke passed 1/1. Credentials/TOTP values were kept only in local temp files and never printed or committed; owner should rotate the password and register the TOTP secret in their authenticator app.
 
 # Single Vercel project with staging branch — 2026-12-27
 

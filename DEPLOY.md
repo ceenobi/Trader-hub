@@ -270,6 +270,43 @@ can add staff or run the staff controls (an `admin` gets 403
   and revokes sessions.
 - `admin_staff_listed` is recorded for each staff directory read.
 
+Support actions (Phase 3, `super_admin` only, local records only - no Paystack,
+Brevo or QStash calls) are available in the admin UI and API. Each requires a
+trimmed 1–300 character reason and an exact confirmation phrase, returns only
+`{ changed: boolean }` with `Cache-Control: no-store`, writes no audit row on a
+no-op, and records one audit row per actual change:
+
+- `POST /v1/admin/webhook-events/:eventId/retry` (`RETRY`,
+  `webhook_event_retried`) — replays a failed `charge.success` delivery whose
+  reference still matches a pending local `SubscriptionPayment` or invoice
+  `Payment` for the same business, using the existing idempotent processors in
+  a `localOnly` mode and the delivery time as `paidAt`. Local-only mode commits
+  payment state but suppresses workflow cancellation, analytics, notifications,
+  receipt email and the processor audit row, so the only write besides local
+  state is the single `webhook_event_retried` audit row. Other event
+  types/outcomes, missing references or a business mismatch return 409;
+  unsupported events stay manual Paystack dashboard work.
+- `POST /v1/admin/email-queue/:emailId/retry` (`RETRY`,
+  `email_queue_retried`) — never reads or returns recipient/subject/body/error
+  text and never sends mail. Dead failures (`retryCount >= maxRetries`) are
+  atomically requeued with `retryCount: 0`, `maxRetries` raised to at least 1
+  and error fields cleared; failures with attempts left and a future
+  `nextRetryAt` are made due now. `sent` and `sending` rows return 409; `queued`
+  or already-due rows are no-ops.
+- `POST /v1/admin/businesses/:tenantId/subscription/reconcile` (`RECONCILE`,
+  `subscription_repaired`) — derives status from stored period/trial dates
+  (including recovering an expired row with a current period or trial) and
+  backfills a missing `trialEndsAt` from `trialStartedAt`; `pending` is left
+  alone.
+- `POST /v1/admin/businesses/:tenantId/subscription/apply-payment` (`APPLY`,
+  `subscription_repaired`) — restores plan, status, period end and
+  `lastPaymentReference` from the latest succeeded local `SubscriptionPayment`
+  whose `periodEnd` still covers now, mirrors webhook activation (only a
+  subscription currently marked `non_renewing` stays non-renewing; a cancelled
+  trial or expired row with a covering payment becomes active and renewing and
+  clears `cancelledAt`), never shortens an existing later period end and clears
+  stale trial/dunning workflow run IDs.
+
 The first admin still has to be bootstrapped from `server/` against the target
 database (or use this CLI for repairs); it never demotes and only creates or
 promotes member-less accounts:

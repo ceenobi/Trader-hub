@@ -1,4 +1,7 @@
-import { Activity, Clock, Mail, Webhook } from "lucide-react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, Clock, Mail, RotateCcw, Webhook } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import StatBlock from "@/components/ui/stat-block";
 import {
   AdminErrorState,
@@ -10,14 +13,21 @@ import {
   WebhookOutcomeBadge,
 } from "@/features/admin/components";
 import { useAdminOperations, useAdminQueryGuard } from "@/features/admin/api";
+import SupportActionDialog from "@/features/admin/support-action-dialog";
 import WebhookEventsPanel from "@/features/admin/webhook-events-panel";
 import {
   WEBHOOK_OUTCOMES,
   WEBHOOK_OUTCOME_LABELS,
   formatDurationMs,
 } from "@/lib/admin";
+import {
+  canManageSupportActions,
+  emailRetryCopy,
+  emailRetryMode,
+} from "@/lib/admin-support";
 import { formatDateTime } from "@/lib/utils";
-import type { AdminOperationsBody } from "@/types";
+import { getSessionQuery } from "@/middlewares/auth";
+import type { AdminEmailFailureItem, AdminOperationsBody } from "@/types";
 
 const INTEGRATION_LABELS: Array<{
   key: keyof AdminOperationsBody["integrations"];
@@ -60,6 +70,11 @@ function Pill({
 
 export default function AdminOperationsPage() {
   const operationsQuery = useAdminOperations();
+  const sessionQuery = useQuery(getSessionQuery());
+  const canManage = canManageSupportActions(sessionQuery.data ?? null);
+  const [retryEmail, setRetryEmail] = useState<AdminEmailFailureItem | null>(
+    null,
+  );
   useAdminQueryGuard(operationsQuery.error);
   const data = operationsQuery.data;
 
@@ -309,27 +324,49 @@ export default function AdminOperationsPage() {
               </p>
             ) : (
               <ul className="mt-2 divide-y divide-border-soft">
-                {data.email.recentFailures.map((failure) => (
-                  <li className="py-2.5 first:pt-0 last:pb-0" key={failure.id}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-micro text-muted-foreground">
-                        {failure.id}
-                      </span>
-                      <span className="text-caption text-muted-foreground">
-                        Attempt {failure.retryCount}/{failure.maxRetries}
-                      </span>
-                    </div>
-                    <p className="mt-1 break-words text-caption text-foreground">
-                      {failure.lastError ?? "No error detail recorded"}
-                    </p>
-                    <p className="mt-0.5 text-micro text-muted-foreground">
-                      {failure.failedAt
-                        ? `Failed ${formatDateTime(failure.failedAt)}`
-                        : `Queued ${formatDateTime(failure.queuedAt)}`}
-                    </p>
-                  </li>
-                ))}
+                {data.email.recentFailures.map((failure) => {
+                  const mode = emailRetryMode(failure);
+                  return (
+                    <li className="py-2.5 first:pt-0 last:pb-0" key={failure.id}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-micro text-muted-foreground">
+                          {failure.id}
+                        </span>
+                        <span className="text-caption text-muted-foreground">
+                          Attempt {failure.retryCount}/{failure.maxRetries} ·{" "}
+                          {mode === "requeued" ? "Dead" : "Retrying"}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-words text-caption text-foreground">
+                        {failure.lastError ?? "No error detail recorded"}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-micro text-muted-foreground">
+                          {failure.failedAt
+                            ? `Failed ${formatDateTime(failure.failedAt)}`
+                            : `Queued ${formatDateTime(failure.queuedAt)}`}
+                        </p>
+                        {canManage && (
+                          <Button
+                            className="h-11 rounded-full"
+                            onClick={() => setRetryEmail(failure)}
+                            type="button"
+                            variant="outline"
+                          >
+                            <RotateCcw aria-hidden="true" />
+                            {mode === "requeued" ? "Requeue email" : "Retry now"}
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
+            )}
+            {!canManage && data.email.recentFailures.length > 0 && (
+              <p className="mt-2 text-caption text-muted-foreground">
+                Only a super admin can requeue or retry failed emails.
+              </p>
             )}
           </div>
         </AdminSectionCard>
@@ -382,6 +419,28 @@ export default function AdminOperationsPage() {
         description="Filterable delivery log. Filters and pagination live in the URL."
         title="Webhook delivery events"
       />
+
+      {canManage && retryEmail && (
+        <SupportActionDialog
+          copy={emailRetryCopy(retryEmail)}
+          context={
+            <>
+              <p className="break-all font-mono text-micro text-foreground">
+                {retryEmail.id}
+              </p>
+              <p className="mt-1">
+                Attempt {retryEmail.retryCount}/{retryEmail.maxRetries} ·{" "}
+                {emailRetryMode(retryEmail) === "requeued"
+                  ? "Dead failure: will be requeued with a fresh retry budget."
+                  : "Still retrying: will be made due for the next cron run."}
+              </p>
+            </>
+          }
+          key={retryEmail.id}
+          onClose={() => setRetryEmail(null)}
+          target={{ action: "retry-email", emailId: retryEmail.id }}
+        />
+      )}
     </div>
   );
 }
