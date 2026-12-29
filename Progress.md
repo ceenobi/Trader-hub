@@ -408,6 +408,14 @@ described in [PRD.md](./PRD.md).
   staff chunk and points at `https://ownashop-api.onrender.com/v1`. The staging
   Vercel preview remains at `2117403` because the later server/docs-only commits
   hit the ignored-build step (client code unchanged).
+- **Production backup super-admin bootstrap (2026-12-28, owner-approved):**
+  created a second verified `super_admin` staff account against
+  `ownashop_prod` via `admin:grant` and enrolled TOTP 2FA, verifying
+  `/v1/auth/me` role/2FA state and the staff directory. Credentials/TOTP
+  material were kept only in local temp files outside the repo and never
+  logged or committed. Owner follow-up: rotate both production temporary
+  staff passwords, load both TOTP secrets into an owner-controlled
+  authenticator app, and delete the temp files.
 - **Production staff bootstrap and live smoke (2026-12-28, owner-approved):**
   bootstrapped the first production super_admin account against
   `ownashop_prod` using `admin:grant` with Render production env vars read
@@ -469,8 +477,12 @@ described in [PRD.md](./PRD.md).
   as the staging super admin passed **22/22** existing staff checks plus
   **15/15** Phase 3 checks (anonymous 401 + `no-store`, operations/businesses
   reads, strict validation/confirmation rejection, unknown event/email/tenant
-  404s; no records mutated and no credentials printed). Production promotion
-  is pending explicit owner approval.
+  404s; no records mutated and no credentials printed). Promoted to `main` in
+  PR #142 (`f43f199`) with CI/CodeQL green; Render `ownashop-api` and Vercel
+  production are live at `f43f199` (production Phase 3 smoke 15/15 checks, same
+  safe non-mutating probes; production bundle serves the Phase 3 chunk and
+  targets only `https://ownashop-api.onrender.com/v1`). `main` was merged back
+  into `staging` at `c84d5a4`.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -731,6 +743,17 @@ described in [PRD.md](./PRD.md).
   validation/confirmation rejection, unknown target 404s for all four routes;
   status/summary output only, no credentials or response bodies printed). No
   records were mutated.
+- Admin support actions production promotion (2026-12-29, owner-approved):
+  promotion PR #142 CI, CodeQL and GitGuardian green; squash-merged to `main`
+  at `f43f199`, the merged `main` was synced back into `staging` at `c84d5a4`.
+  Render production `ownashop-api` and Vercel production are live at `f43f199`.
+  Production probes: `/health` 200, `/admin/operations` 200, unauthenticated
+  `POST /v1/admin/email-queue/.../retry` 401 with `no-store`, production bundle
+  includes the Phase 3 `business-detail` chunk and targets only
+  `https://ownashop-api.onrender.com/v1`. Production Phase 3 smoke as the
+  production super_admin passed **15/15** checks (admin operations/businesses
+  reads, strict validation/confirmation errors, unknown target 404s for all
+  four routes); no records were mutated and no credentials/responses printed.
 - Production admin staff smoke (2026-12-28, owner-approved): API **28/28
   checks** passed against `https://ownashop-api.onrender.com` as the newly
   bootstrapped production super_admin (login + TOTP, overview, staff list
