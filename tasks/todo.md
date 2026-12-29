@@ -22,14 +22,14 @@ calls; strict Zod validation, required reason + exact confirmation, idempotent
 ## Review fixes
 - [x] Webhook replay uses processor `localOnly` mode so QStash cancel, analytics, notifications, receipt email and the processor audit row are skipped; pending-first lookup and exact no-op wording; `paidAt = event.createdAt`.
 - [x] Email retry loops on lost races, raises `maxRetries` to at least 1 on requeue, and reports counters accurately.
-- [x] Apply-payment claims exact pre-state (status/plan/period/reference), clears stale trial/dunning workflow run IDs, and docs/UI copy now match webhook-activation renewal semantics.
+- [x] Apply-payment claims exact pre-state (status/plan/period/reference/willRenew/cancelledAt), clears stale trial/dunning workflow run IDs, and docs/UI copy now match webhook-activation renewal semantics.
 - [x] Client drift hint returns null when reconcile changes nothing so the card shows the missing-trial-end repair copy.
 - [x] Server integration assertions for suppressed side effects, pending-invoice fallback, zero-budget requeue; client tests/lint/build and server focused integration tests re-run clean.
 
 ## Verification & handoff
 - [x] Update `Progress.md`, `DEPLOY.md`, `.agents/memory/decisions.md`/`lessons.md`, plan status.
-- [ ] Review, commit (exclude `AGENTS.md`), open PR into `staging`, wait CI, squash merge.
-- [ ] Verify Render `ownashop-staging` + Vercel preview deploy and live staging smoke (super admin, no secrets printed).
+- [x] Review, commit (exclude `AGENTS.md`), open PR into `staging`, wait CI, squash merge (PR #140, `32e5a13`).
+- [x] Verify Render `ownashop-staging` + Vercel preview deploy and live staging smoke (super admin, no secrets printed; 22/22 staff + 15/15 Phase 3 checks).
 - [ ] Production promotion requires explicit owner approval.
 
 # Admin staff management — 2026-12-28

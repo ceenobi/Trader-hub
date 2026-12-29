@@ -289,9 +289,10 @@ no-op, and records one audit row per actual change:
 - `POST /v1/admin/email-queue/:emailId/retry` (`RETRY`,
   `email_queue_retried`) — never reads or returns recipient/subject/body/error
   text and never sends mail. Dead failures (`retryCount >= maxRetries`) are
-  atomically requeued with `retryCount: 0` and error fields cleared; failures
-  with attempts left and a future `nextRetryAt` are made due now. `sent` and
-  `sending` rows return 409; `queued` or already-due rows are no-ops.
+  atomically requeued with `retryCount: 0`, `maxRetries` raised to at least 1
+  and error fields cleared; failures with attempts left and a future
+  `nextRetryAt` are made due now. `sent` and `sending` rows return 409; `queued`
+  or already-due rows are no-ops.
 - `POST /v1/admin/businesses/:tenantId/subscription/reconcile` (`RECONCILE`,
   `subscription_repaired`) — derives status from stored period/trial dates
   (including recovering an expired row with a current period or trial) and
