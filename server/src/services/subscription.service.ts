@@ -679,9 +679,20 @@ type ActivationOutcome =
       workflowsToCancel: string[];
     };
 
+type PaymentProcessingOptions = {
+  /**
+   * When true, commits the local state change but skips the post-commit
+   * side effects (workflow cancellation, analytics, notification). Used only
+   * by admin local-record replays, which must never call providers or notify
+   * customers.
+   */
+  localOnly?: boolean;
+};
+
 const activateFromSuccessfulPayment = async (
   event: Extract<ProviderPaymentEvent, { type: "payment.succeeded" }>,
   provider: PaymentProvider,
+  options: PaymentProcessingOptions = {},
 ): Promise<WebhookProcessorResult> => {
   // Payment, subscription and onboarding flag commit together so a crash can
   // never record a payment without activating the plan (or the reverse). The
@@ -940,30 +951,32 @@ const activateFromSuccessfulPayment = async (
 
   const { payment, wasAlreadySucceeded, notifyPayment, workflowsToCancel } =
     outcome;
-  for (const runId of workflowsToCancel) {
-    await cancelWorkflow(runId);
-  }
-  if (!wasAlreadySucceeded) {
-    captureServerEvent(
-      payment.user?.toString() ?? `tenant:${payment.tenant.toString()}`,
-      "subscription_started",
-      {
-        tenantId: payment.tenant.toString(),
-        planId: payment.planId,
-        amount: payment.amount,
-      },
-    );
-  }
-  if (notifyPayment) {
-    await createNotification({
-      tenantId: payment.tenant,
-      type: "subscription_payment",
-      title: "Subscription payment received",
-      message: `${formatNairaFromKobo(event.amount)} · ${BILLING_PLANS[payment.planId]?.label ?? payment.planId}`,
-      href: "/dashboard/settings/billing",
-      audience: "owner",
-      dedupeKey: `subscription_payment:${payment.reference}`,
-    });
+  if (!options.localOnly) {
+    for (const runId of workflowsToCancel) {
+      await cancelWorkflow(runId);
+    }
+    if (!wasAlreadySucceeded) {
+      captureServerEvent(
+        payment.user?.toString() ?? `tenant:${payment.tenant.toString()}`,
+        "subscription_started",
+        {
+          tenantId: payment.tenant.toString(),
+          planId: payment.planId,
+          amount: payment.amount,
+        },
+      );
+    }
+    if (notifyPayment) {
+      await createNotification({
+        tenantId: payment.tenant,
+        type: "subscription_payment",
+        title: "Subscription payment received",
+        message: `${formatNairaFromKobo(event.amount)} · ${BILLING_PLANS[payment.planId]?.label ?? payment.planId}`,
+        href: "/dashboard/settings/billing",
+        audience: "owner",
+        dedupeKey: `subscription_payment:${payment.reference}`,
+      });
+    }
   }
   return {
     processor: "subscription",
@@ -977,6 +990,7 @@ const activateFromSuccessfulPayment = async (
 export const processProviderPaymentEvent = async (
   event: ProviderPaymentEvent,
   provider: PaymentProvider,
+  options: PaymentProcessingOptions = {},
 ): Promise<WebhookProcessorResult> => {
   const base = {
     processor: "subscription" as const,
@@ -988,7 +1002,7 @@ export const processProviderPaymentEvent = async (
 
   switch (event.type) {
     case "payment.succeeded":
-      return await activateFromSuccessfulPayment(event, provider);
+      return await activateFromSuccessfulPayment(event, provider, options);
     case "subscription.created": {
       if (!event.customerEmail) {
         return { ...base, outcome: "ignored" };

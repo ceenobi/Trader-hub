@@ -354,6 +354,15 @@ type InvoiceWebhookOutcome =
 
 export const processInvoicePaymentEvent = async (
   event: ProviderPaymentEvent,
+  options: {
+    /**
+     * Commit the local payment state but skip the post-commit side effects
+     * (workflow cancellation, receipt email, notification, processor audit
+     * row). Admin local replays use this so they never call providers or
+     * duplicate the support-audit row.
+     */
+    localOnly?: boolean;
+  } = {},
 ): Promise<WebhookProcessorResult> => {
   const base = {
     processor: "invoice" as const,
@@ -470,35 +479,38 @@ export const processInvoicePaymentEvent = async (
   }
 
   const { payment, invoice, allocation } = outcome;
-  for (const runId of allocation.reminderWorkflowRunIds) {
-    await cancelWorkflow(runId);
-  }
-  await sendReceiptEmail(invoice, event.amount, event.paidAt);
-  await notifyPayment(
-    invoice,
-    event.amount,
-    payment._id.toString(),
-    payment.recordedBy?.toString() ?? `tenant:${invoice.tenantId.toString()}`,
-  );
+  if (!options.localOnly) {
+    for (const runId of allocation.reminderWorkflowRunIds) {
+      await cancelWorkflow(runId);
+    }
+    await sendReceiptEmail(invoice, event.amount, event.paidAt);
+    await notifyPayment(
+      invoice,
+      event.amount,
+      payment._id.toString(),
+      payment.recordedBy?.toString() ?? `tenant:${invoice.tenantId.toString()}`,
+    );
 
-  // Customer-initiated: no user made this happen, so the actor is the platform
-  // (Paystack's webhook) and the row says so rather than blaming a person.
-  await recordAudit({
-    tenantId: invoice.tenantId.toString(),
-    actorId: payment.recordedBy?.toString() ?? null,
-    ...(payment.recordedBy ? {} : { actorRole: "system" as const }),
-    storeId: invoice.storeId.toString(),
-    action: "payment_recorded",
-    targetType: "payment",
-    targetId: payment._id.toString(),
-    summary: `Received an online payment of ${formatNairaFromKobo(event.amount)} on invoice ${invoice.number}`,
-    metadata: {
-      amountKobo: event.amount,
-      method: "paystack",
-      invoice: invoice.number,
-      reference: event.reference,
-    },
-  });
+    // Customer-initiated: no user made this happen, so the actor is the
+    // platform (Paystack's webhook) and the row says so rather than blaming a
+    // person.
+    await recordAudit({
+      tenantId: invoice.tenantId.toString(),
+      actorId: payment.recordedBy?.toString() ?? null,
+      ...(payment.recordedBy ? {} : { actorRole: "system" as const }),
+      storeId: invoice.storeId.toString(),
+      action: "payment_recorded",
+      targetType: "payment",
+      targetId: payment._id.toString(),
+      summary: `Received an online payment of ${formatNairaFromKobo(event.amount)} on invoice ${invoice.number}`,
+      metadata: {
+        amountKobo: event.amount,
+        method: "paystack",
+        invoice: invoice.number,
+        reference: event.reference,
+      },
+    });
+  }
 
   return {
     ...base,

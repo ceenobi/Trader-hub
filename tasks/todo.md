@@ -1,3 +1,37 @@
+# Admin support actions (Phase 3) — 2026-12-29
+
+Super-admin-only local-record repairs: failed webhook local replay, failed
+email retry/requeue, subscription reconcile and apply-payment. No provider API
+calls; strict Zod validation, required reason + exact confirmation, idempotent
+`{ changed }`, no-op-safe, one audit row per actual change.
+
+## Server
+- [x] Add `webhook_event_retried`, `email_queue_retried`, `subscription_repaired` audit actions to `AUDIT_GROUPS.platform`.
+- [x] Add strict Zod param/body schemas for the four Phase 3 routes.
+- [x] Services: `admin-webhook-retry.service.ts`, `admin-email-retry.service.ts`, `admin-subscription-repair.service.ts` with safe selects, atomic conditional updates, local-only replay and service-owned audit row.
+- [x] Controller handlers and routes `POST /v1/admin/webhook-events/:eventId/retry`, `/email-queue/:emailId/retry`, `/businesses/:tenantId/subscription/reconcile`, `/businesses/:tenantId/subscription/apply-payment` with `requireSuperAdminCapability` and `no-store`.
+- [x] Integration suite `admin-support-actions.integration.test.ts` registered in `package.json` test script; server typecheck clean.
+
+## Client
+- [x] Mirror types and strict Zod schemas.
+- [x] `lib/admin-support.ts` helpers/configs/eligibility/drift mirror + `admin-support.test.ts`.
+- [x] API hook `useAdminSupportAction` invalidating only affected admin queries; shared `SupportActionDialog` with reason counter, confirmation, pending and stale-auth handling.
+- [x] Operations page email requeue/retry-now actions; webhook events panel local retry actions and read-only reasons; business detail Subscription repair card with drift note and super-admin actions.
+- [x] Client `npm run lint`, `npm test` (190/190), `npm run build` pass.
+
+## Review fixes
+- [x] Webhook replay uses processor `localOnly` mode so QStash cancel, analytics, notifications, receipt email and the processor audit row are skipped; pending-first lookup and exact no-op wording; `paidAt = event.createdAt`.
+- [x] Email retry loops on lost races, raises `maxRetries` to at least 1 on requeue, and reports counters accurately.
+- [x] Apply-payment claims exact pre-state (status/plan/period/reference), clears stale trial/dunning workflow run IDs, and docs/UI copy now match webhook-activation renewal semantics.
+- [x] Client drift hint returns null when reconcile changes nothing so the card shows the missing-trial-end repair copy.
+- [x] Server integration assertions for suppressed side effects, pending-invoice fallback, zero-budget requeue; client tests/lint/build and server focused integration tests re-run clean.
+
+## Verification & handoff
+- [x] Update `Progress.md`, `DEPLOY.md`, `.agents/memory/decisions.md`/`lessons.md`, plan status.
+- [ ] Review, commit (exclude `AGENTS.md`), open PR into `staging`, wait CI, squash merge.
+- [ ] Verify Render `ownashop-staging` + Vercel preview deploy and live staging smoke (super admin, no secrets printed).
+- [ ] Production promotion requires explicit owner approval.
+
 # Admin staff management — 2026-12-28
 
 Platform staff directory and super-admin-only staff management in `/admin/staff`,

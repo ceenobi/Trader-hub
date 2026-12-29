@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -424,6 +424,47 @@ described in [PRD.md](./PRD.md).
   staff user, its sessions and staff-creation audit row. Owner follow-up:
   rotate the one-time password and add the TOTP secret to an owner-controlled
   authenticator app.
+- **Admin support actions (Phase 3, 2026-12-29):** four `super_admin`-only
+  local-record repair endpoints behind the existing DB-fresh staff guards and
+  strict Zod param/body validation: `POST /v1/admin/webhook-events/:eventId/retry`
+  (`RETRY`), `POST /v1/admin/email-queue/:emailId/retry` (`RETRY`),
+  `POST /v1/admin/businesses/:tenantId/subscription/reconcile` (`RECONCILE`),
+  and `POST /v1/admin/businesses/:tenantId/subscription/apply-payment`
+  (`APPLY`). All require a trimmed 1–300 char reason, return only
+  `{ changed: boolean }` with `Cache-Control: no-store`, write no audit row on
+  denial/validation/404/409/no-op, and no provider API is ever called from these
+  routes. Webhook retry re-runs the existing idempotent invoice or subscription
+  payment processor in a `localOnly` mode only for failed `charge.success`
+  deliveries with a reference whose pending local payment (pending subscription
+  first, then pending invoice) matches the delivery's business; the processor
+  commits local payment state but suppresses all post-commit side effects (no
+  QStash workflow cancellation, analytics capture, notification, receipt email
+  or processor audit row), leaving exactly the one `webhook_event_retried` row.
+  Other event types/outcomes, missing references and tenant mismatches return
+  409, and no pending record is a no-op. Email retry selects only
+  status/retry counters/tenant (never recipient, subject, body or error text),
+  atomically requeues dead failures (`retryCount >= maxRetries` → queued with
+  fresh budget and cleared error fields; `maxRetries` is raised to at least 1 so
+  a zero-budget row cannot stay stuck), makes retrying failures due now without
+  changing counters, re-reads on a lost race, refuses `sent`/`sending` with 409,
+  and never sends mail (the cron owns delivery). Subscription reconcile derives
+  status from stored local dates only (including inverse recovery of expired
+  rows and a missing `trialEndsAt` derived from `trialStartedAt`);
+  apply-payment restores plan/status/period end/`lastPaymentReference` from the
+  latest succeeded local `SubscriptionPayment` whose `periodEnd` still covers
+  now, mirrors webhook activation (only a `non_renewing` subscription stays
+  non-renewing; a cancelled trial or expired row with a covering payment becomes
+  active and renewing and clears `cancelledAt`), uses the later period end and
+  clears stale trial/dunning workflow run IDs. Audit actions are `webhook_event_retried`, `email_queue_retried`
+  and `subscription_repaired` (platform group) with safe primitive metadata.
+  Client adds a shared `SupportActionDialog` (required reason counter, exact
+  confirmation, pending state, stale-session handling), `lib/admin-support.ts`
+  helpers/schemas/tests, email requeue/retry-now buttons on `/admin/operations`,
+  `retry locally` actions and read-only reasons in the webhook events panel,
+  and a `Subscription repair` card on `/admin/businesses/:tenantId` with a
+  drift note for super admins (read-only note for `admin`). Mutations refresh
+  only the affected admin queries and leave sessions alone. Implementation on
+  `feat/admin-support-actions`; staging deploy and live smoke pending.
 - **Admin password recovery (2026-12-27):** `POST /v1/auth/forgot-password`
   now accepts an optional `portal: "admin"` marker (client and server Zod).
   With the marker, a reset email is sent only when the account has an
@@ -578,10 +619,11 @@ described in [PRD.md](./PRD.md).
   for each successful transition and +0 for all four repeats. Two browser
   console 401s were expected unauthenticated session probes before login.
   Temporary smoke scripts and screenshots were removed.
-- **Deferred (Phase 2+ remaining):** stock adjustments, AI toggle, webhook
-  replay/retry, and staff management remain unimplemented. Phase 2 business
-  controls (suspend/restore business and pause/resume online payments) are
-  implemented from `tasks/admin-phase2-plan.md` and deployed.
+- **Deferred (admin portal):** stock adjustments and the AI toggle remain
+  unimplemented; Phase 2 business controls, staff management and Phase 3
+  support actions are implemented (webhook replay and email retry are local
+  record repairs only, never provider calls). Production rollout of Phase 3 is
+  pending explicit owner approval.
 
 ## Not yet implemented
 
@@ -668,6 +710,13 @@ described in [PRD.md](./PRD.md).
   passed against `https://ownashop-staging.onrender.com` as the existing
   staging super admin (status/summary output only; no credentials, cookies,
   TOTP codes or response bodies printed).
+- Admin support actions (2026-12-29): server `npx tsc --noEmit -p
+  src/tsconfig.json` clean; `admin-support-actions.integration.test.ts` passes
+  against the local replica-set DB (access matrix, validation, webhook retry,
+  email retry, subscription reconcile/apply-payment, audit and no-op checks);
+  audit catalogue tests pass; client `npm run lint` (0 errors, 2 pre-existing
+  warnings), `npm test` (**190/190 pass**, including new
+  `admin-support.test.ts`), and `npm run build` pass.
 - Production admin staff smoke (2026-12-28, owner-approved): API **28/28
   checks** passed against `https://ownashop-api.onrender.com` as the newly
   bootstrapped production super_admin (login + TOTP, overview, staff list

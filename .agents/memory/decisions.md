@@ -3,6 +3,44 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Admin support actions are local-record-only and super-admin-gated — 2026-12-29
+
+- **Context:** Staff needed safe recovery for failed webhook deliveries, dead
+  email failures, and drifted subscriptions without exposing customer content
+  or giving admin routes provider credentials/API calls.
+- **Decision:** Add four `super_admin`-only Phase 3 mutations
+  (`webhook-events/:eventId/retry`, `email-queue/:emailId/retry`,
+  `businesses/:tenantId/subscription/reconcile`, `.../apply-payment`). Each
+  requires a trimmed 1–300 char reason and an exact confirmation phrase
+  (`RETRY`/`RECONCILE`/`APPLY`), returns only `{ changed }` with `no-store`,
+  is idempotent/no-op-safe, and writes one service-owned audit row
+  (`webhook_event_retried`, `email_queue_retried`, `subscription_repaired`)
+  only on an actual change. No route calls Paystack/Brevo/QStash. Webhook retry
+  only replays failed `charge.success` events with a reference against a
+  matching pending local subscription (preferred) or invoice payment through
+  the existing idempotent processors with a `localOnly` option that commits
+  local state but skips workflow cancellation, analytics, notifications,
+  receipt email and the processor audit row; it uses the verified delivery
+  time as `paidAt`, and all other shapes return 409 or no-op. Email retry never
+  selects recipient, subject, body or error text; dead failures are atomically
+  requeued with a fresh retry budget (maxRetries raised to at least 1) and
+  cleared error fields, retrying failures are made due now without changing
+  counters, `sent`/`sending` return 409, and the cron owns delivery.
+  Subscription reconcile derives status from stored local dates (including
+  inverse expired recovery and missing `trialEndsAt` backfill); apply-payment
+  restores from the latest succeeded local `SubscriptionPayment` with a future
+  `periodEnd`, mirrors webhook activation (only a currently `non_renewing`
+  subscription stays non-renewing; a cancelled trial or expired row with a
+  covering payment becomes active renewing and clears `cancelledAt`), never
+  shortens an existing period end and clears stale trial/dunning workflow run
+  IDs. Client mirrors these rules with a shared dialog, read-only notes for
+  `admin`, and query invalidation limited to affected admin queries.
+- **Consequences:** Support can repair stuck local state without provider
+  access or sensitive data exposure. Provider-only repair (other event types,
+  mismatches, charges not recorded locally) remains Paystack-dashboard work.
+  Production rollout needs explicit owner approval; Phase 3 routes must not be
+  extended with provider calls without a separate design.
+
 ## Admin staff management is audited, super-admin-gated and idempotent — 2026-12-28
 
 - **Context:** The Phase 1 admin portal only exposed GET routes and the
