@@ -1,4 +1,5 @@
 import { config } from "dotenv";
+import { isValidPremblySecretKey } from "../libs/prembly.js";
 
 //load up env keys oonly in dev enviornment
 if (process.env.NODE_ENV !== "production") {
@@ -50,6 +51,9 @@ const ENV_VARS: EnvSpec[] = [
   { key: "AI_TRANSCRIPTION_MODEL", required: false },
   { key: "UPSTASH_VECTOR_REST_URL", required: false },
   { key: "UPSTASH_VECTOR_REST_TOKEN", required: false },
+  // Optional: identity verification (Prembly). When unset, Tier 1
+  // verification returns a 503-style unavailable response instead of rejecting.
+  { key: "PREMBLY_SECRET_KEY", required: false },
 ];
 
 interface Env {
@@ -66,6 +70,17 @@ const missingKeys = requiredKeys.filter((item) => !env[item.key]);
 if (missingKeys.length > 0) {
   throw new Error(
     `Missing required env key: ${missingKeys.map((k) => k.key).join(" , ")}`,
+  );
+}
+
+// The key prefix selects sandbox/live on Prembly's single API host. Reject a
+// typo at startup so a malformed key can never silently call live.
+if (
+  env.PREMBLY_SECRET_KEY &&
+  !isValidPremblySecretKey(env.PREMBLY_SECRET_KEY)
+) {
+  throw new Error(
+    "PREMBLY_SECRET_KEY must start with test_sk_ or live_sk_.",
   );
 }
 

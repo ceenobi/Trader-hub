@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -643,6 +643,49 @@ described in [PRD.md](./PRD.md).
   support actions are implemented (webhook replay and email retry are local
   record repairs only, never provider calls). Production rollout of Phase 3 is
   pending explicit owner approval.
+
+### Tiered KYC verification (v1 — 2026-12-29)
+
+- **Foundation:** `Tenant` tracks `verificationTier` (0/1), `onlineCollectionsKobo`
+  (lifetime applied online invoice collections, incremented inside the
+  invoice-payment webhook transaction) and a 80%-warning dedupe marker. Tier 1
+  threshold is ₦25m, warning at ₦20m; Tier 2 (₦75m), CAC and proof-of-address
+  are deferred. At the cap or when a checkout would cross it, new online
+  checkouts are refused before pending-payment creation and the public bill page
+  falls back to bank transfer with the existing paused-payments message. Cash,
+  manual, offline and recorded bank-transfer payments are unaffected.
+- **Tier 1 verification:** owner-only `GET`/`POST /v1/tenant/verification`
+  (`noStore`, strict Zod, `strictLimiter`) sends only the BVN or NIN number to
+  Prembly via an adapter and compares the returned record with the submitted
+  full name and date of birth locally (`PREMBLY_SECRET_KEY` optional with a
+  `test_sk_`/`live_sk_` prefix check; unconfigured returns 503, never a
+  rejection). Retryable provider/network codes are retried with a
+  bounded backoff, idempotency key and timeout. The state machine is
+  `pending → verified | rejected | manual_review` with a unique active-slot
+  index per tenant, a ~3 failed-attempt cap per 24 hours, masked last-4-digit
+  storage only (never raw ID, provider record or photo), audit rows, in-app
+  notifications and outcome emails. Provider errors do not consume attempts.
+- **Admin review:** both `admin` and `super_admin` staff can list
+  `GET /v1/admin/verifications` and approve/reject
+  `POST /v1/admin/verifications/:submissionId/{approve,reject}` with strict
+  validation, exact `APPROVE`/`REJECT` confirmation, optional approve / required
+  reject reason, idempotent `{ changed }`, audit rows and trader
+  notification/email. The admin business detail response includes a
+  `verification` card; list access is audited.
+- **Client:** `/dashboard/settings/verification` (settings nav with warning
+  badge) shows threshold progress, cap/warning states, owner-only submission
+  form with privacy copy, and submission result states; admin
+  `/admin/verifications` queue with status filters, pagination, mobile cards and
+  review dialogs works for both staff roles; business detail shows a
+  verification card. Notification category `verification` added to the client.
+- **Docs/privacy:** `/privacy`, `PRIVACY.md` (Prembly sub-processor and
+  identity-verification retention), `Guide.md`, `.env.example` updated; account
+  export/deletion now include/remove masked verification submissions.
+- **Coverage:** server unit tests (`kyc.test.ts`, `prembly.test.ts`), the
+  `kyc-verification.integration.test.ts` suite (threshold counting/warning/cap
+  gating, submission attempts/masking/manual review, admin/owner access),
+  client `kyc.test.ts`/admin filter tests and validations.
+- **Status:** implemented on the feature branch; not yet deployed.
 
 ## Not yet implemented
 

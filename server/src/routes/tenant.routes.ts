@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   createTenantInviteController,
   getTenantController,
+  getVerificationController,
   listTenantInvitesController,
   listTenantMembersController,
   removeTenantMemberController,
@@ -10,6 +11,7 @@ import {
   listBanksController,
   setAiOrderCaptureController,
   setPayoutAccountController,
+  submitVerificationController,
   updateBusinessProfileController,
   updateTenantMemberRoleController,
 } from "../controllers/tenant.controller.js";
@@ -20,6 +22,7 @@ import {
   payoutAccountSchema,
   setAiOrderCaptureSchema,
   updateBusinessProfileSchema,
+  verificationSubmitSchema,
 } from "../libs/validations.js";
 import {
   requireTenant,
@@ -28,6 +31,8 @@ import {
   verifySession,
 } from "../middlewares/auth.middleware.js";
 import { validateFormData } from "../middlewares/schema.middleware.js";
+import { noStore } from "../middlewares/cache.middleware.js";
+import { strictLimiter } from "../middlewares/ratelimit.middleware.js";
 
 const router = Router();
 
@@ -60,6 +65,24 @@ router.patch(
   requireTenantRole("owner"),
   validateFormData(setAiOrderCaptureSchema),
   setAiOrderCaptureController,
+);
+
+// Tier 1 identity verification: owner-only submission and status. Identity
+// responses are never cached.
+router.get(
+  "/verification",
+  noStore,
+  requireTenantRole("owner"),
+  getVerificationController,
+);
+
+router.post(
+  "/verification",
+  strictLimiter,
+  noStore,
+  requireTenantRole("owner"),
+  validateFormData(verificationSubmitSchema),
+  submitVerificationController,
 );
 
 // Housekeeping suggestions (possible duplicate customers/products); read-only.

@@ -27,6 +27,7 @@ import {
 import { useAdminBusinessDetail, useAdminQueryGuard } from "@/features/admin/api";
 import BusinessControlsCard from "@/features/admin/business-controls";
 import SubscriptionRepairCard from "@/features/admin/subscription-repair";
+import VerificationCard from "@/features/admin/verification-card";
 import {
   AUDIT_ROLE_LABELS,
   PLAN_LABELS,
@@ -182,7 +183,16 @@ export default function AdminBusinessDetailPage() {
 
   if (!data) return null;
 
-  const { business, owner, team, subscription, counts, recentPayments, recentActivity } = data;
+  const {
+    business,
+    owner,
+    team,
+    subscription,
+    counts,
+    recentPayments,
+    recentActivity,
+    verification,
+  } = data;
 
   return (
     <div className="space-y-6">
@@ -226,6 +236,12 @@ export default function AdminBusinessDetailPage() {
       </section>
 
       <BusinessControlsCard business={business} />
+
+      <VerificationCard
+        businessName={business.name}
+        tenantId={tenantId}
+        verification={verification}
+      />
 
       <SubscriptionRepairCard subscription={subscription} tenantId={tenantId} />
 

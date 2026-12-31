@@ -7,6 +7,7 @@ import {
   ADMIN_SUPER_ADMIN_REQUIRED_CODE,
   adminBusinessControlPath,
 } from "@/lib/admin-controls";
+import { adminVerificationReviewPath } from "@/lib/admin";
 import { adminStaffMutationPath } from "@/lib/admin-staff";
 import {
   adminSupportActionPath,
@@ -16,6 +17,7 @@ import {
   buildAuditApiPath,
   buildBusinessesApiPath,
   buildStaffApiPath,
+  buildVerificationsApiPath,
   buildWebhookEventsApiPath,
   type AdminAuditFilters,
   type AdminBusinessFilters,
@@ -43,6 +45,13 @@ import type {
   AdminSupportBody,
   AdminSupportRequest,
   AdminSupportResponse,
+  AdminVerificationFilters,
+  AdminVerificationItem,
+  AdminVerificationReviewAction,
+  AdminVerificationReviewBody,
+  AdminVerificationReviewRequest,
+  AdminVerificationReviewResponse,
+  AdminVerificationsBody,
   AdminWebhookEventsBody,
 } from "@/types";
 
@@ -58,6 +67,8 @@ export const adminQueryKeys = {
   audit: (filters: AdminAuditFilters) => ["admin", "audit", filters] as const,
   webhooks: (filters: AdminWebhookFilters) =>
     ["admin", "webhook-events", filters] as const,
+  verifications: (filters: AdminVerificationFilters) =>
+    ["admin", "verifications", filters] as const,
 };
 
 export const getAdminOverviewQuery = () =>
@@ -126,6 +137,64 @@ export const getAdminOperationsQuery = () =>
   });
 
 export const useAdminOperations = () => useQuery(getAdminOperationsQuery());
+
+export const getAdminVerificationsQuery = (
+  filters: AdminVerificationFilters,
+) =>
+  queryOptions({
+    queryKey: adminQueryKeys.verifications(filters),
+    queryFn: async (): Promise<AdminVerificationsBody> =>
+      (await api.get<AdminVerificationsBody>(buildVerificationsApiPath(filters)))
+        .body,
+  });
+
+export const useAdminVerifications = (filters: AdminVerificationFilters) =>
+  useQuery(getAdminVerificationsQuery(filters));
+
+export type AdminVerificationReviewInput = {
+  submissionId: string;
+  tenantId?: string;
+  action: AdminVerificationReviewAction;
+  body: AdminVerificationReviewRequest;
+};
+
+/**
+ * Approve or reject a manual-review verification. Both staff roles may
+ * decide; on success refresh the queue, any visible business detail, the
+ * overview, and the audit trail.
+ */
+export const useAdminVerificationReview = () =>
+  useMutation({
+    mutationFn: async ({
+      submissionId,
+      action,
+      body,
+    }: AdminVerificationReviewInput): Promise<AdminVerificationReviewResponse> =>
+      api.post<AdminVerificationReviewBody>(
+        adminVerificationReviewPath(submissionId, action),
+        body,
+      ),
+    onSuccess: async (_response, { tenantId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["admin", "verifications"],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "business"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "audit"] }),
+        queryClient.invalidateQueries({ queryKey: adminQueryKeys.overview }),
+        ...(tenantId
+          ? [
+              queryClient.invalidateQueries({
+                queryKey: adminQueryKeys.business(tenantId),
+                exact: true,
+              }),
+            ]
+          : []),
+      ]);
+    },
+  });
+
+export type { AdminVerificationItem };
 
 export const getAdminWebhookEventsQuery = (filters: AdminWebhookFilters) =>
   queryOptions({

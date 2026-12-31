@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { getTenantSummaryQuery } from "@/features/tenant/api";
 import type { CurrentSubscriptionResponse } from "@/types";
 
 const settingsRoutes = [
@@ -17,6 +18,10 @@ const settingsRoutes = [
   {
     path: "/dashboard/settings/payment-methods",
     name: "Payment Methods",
+  },
+  {
+    path: "/dashboard/settings/verification",
+    name: "Identity verification",
   },
   {
     path: "/dashboard/settings/account",
@@ -43,6 +48,14 @@ export default function SettingsLayout() {
   const billingNeedsAttention =
     !!subscriptionStatus &&
     ["none", "pending", "past_due", "expired"].includes(subscriptionStatus);
+  const tenantQuery = useQuery({
+    ...getTenantSummaryQuery(),
+    enabled: pathname.startsWith("/dashboard/settings"),
+  });
+  const verificationNeedsAttention = Boolean(
+    tenantQuery.data?.body.verificationTier === 0 &&
+      tenantQuery.data.body.onlineCollectionsWarning,
+  );
 
   // The most specific match wins: /dashboard/settings/billing must not also
   // activate the /dashboard/settings entry.
@@ -77,8 +90,10 @@ export default function SettingsLayout() {
             <ul className="flex min-w-full items-center gap-1 md:flex-col md:items-stretch md:gap-0.5">
               {settingsRoutes.map((route) => {
                 const attention =
-                  route.path === "/dashboard/settings/billing" &&
-                  billingNeedsAttention;
+                  (route.path === "/dashboard/settings/billing" &&
+                    billingNeedsAttention) ||
+                  (route.path === "/dashboard/settings/verification" &&
+                    verificationNeedsAttention);
                 return (
                   <li className="shrink-0" key={route.path}>
                     <NavLink

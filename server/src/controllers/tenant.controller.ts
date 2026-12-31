@@ -19,6 +19,11 @@ import {
   listTenantInvitesService,
   revokeTenantInviteService,
 } from "../services/invite.service.js";
+import {
+  getVerificationStatusService,
+  submitVerificationService,
+} from "../services/verification.service.js";
+import { clientIpFromRequest } from "../libs/client-ip.js";
 
 const getRequestContext = (req: Request) => {
   const tenant = req.tenant;
@@ -288,6 +293,50 @@ export const clearPayoutAccountController = tryCatchFn(
       success: true,
       message: "Payout account removed.",
       body: {},
+    });
+  },
+);
+
+export const getVerificationController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await getVerificationStatusService(context.tenant.id);
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Verification status retrieved.",
+      body: result.verification,
+    });
+  },
+);
+
+export const submitVerificationController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const context = getRequestContext(req);
+    if (!context) {
+      return sendErrorResponse(res, 401, "Access denied. Please log in.");
+    }
+    const result = await submitVerificationService({
+      tenantId: context.tenant.id,
+      ownerId: context.userId,
+      input: req.body,
+      actor: {
+        ip: clientIpFromRequest(req),
+        userAgent: req.get("user-agent") ?? undefined,
+      },
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.message,
+      body: result.verification,
     });
   },
 );

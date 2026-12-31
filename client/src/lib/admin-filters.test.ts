@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ADMIN_LIMIT,
+  adminVerificationReviewPath,
   buildAuditApiPath,
   buildBusinessesApiPath,
   buildStaffApiPath,
+  buildVerificationsApiPath,
   buildWebhookEventsApiPath,
+  canReviewVerifications,
   parseAuditFilters,
   parseBusinessFilters,
   parseStaffFilters,
+  parseVerificationFilters,
   parseWebhookFilters,
 } from "./admin";
 
@@ -272,5 +276,71 @@ describe("parseWebhookFilters", () => {
     expect(
       buildWebhookEventsApiPath({ page: 1, limit: DEFAULT_ADMIN_LIMIT }),
     ).toBe("/admin/webhook-events?page=1&limit=20");
+  });
+});
+
+describe("parseVerificationFilters", () => {
+  it("defaults to the manual-review queue when nothing is in the URL", () => {
+    expect(parseVerificationFilters(new URLSearchParams())).toEqual({
+      status: "manual_review",
+      page: 1,
+      limit: DEFAULT_ADMIN_LIMIT,
+    });
+  });
+
+  it("parses each status filter with pagination", () => {
+    for (const status of [
+      "manual_review",
+      "pending",
+      "verified",
+      "rejected",
+      "all",
+    ]) {
+      expect(
+        parseVerificationFilters(
+          new URLSearchParams(`status=${status}&page=3&limit=50`),
+        ),
+      ).toEqual({ status, page: 3, limit: 50 });
+    }
+  });
+
+  it("falls back to manual review and safe pagination for invalid values", () => {
+    expect(
+      parseVerificationFilters(
+        new URLSearchParams("status=deleted&page=0&limit=999"),
+      ),
+    ).toEqual({
+      status: "manual_review",
+      page: 1,
+      limit: DEFAULT_ADMIN_LIMIT,
+    });
+  });
+
+  it("builds the list API path and review path", () => {
+    expect(
+      buildVerificationsApiPath({
+        status: "manual_review",
+        page: 2,
+        limit: 10,
+      }),
+    ).toBe("/admin/verifications?status=manual_review&page=2&limit=10");
+    expect(adminVerificationReviewPath("abc123", "approve")).toBe(
+      "/admin/verifications/abc123/approve",
+    );
+    expect(adminVerificationReviewPath("abc123", "reject")).toBe(
+      "/admin/verifications/abc123/reject",
+    );
+  });
+
+  it("lets both platform staff roles review, but not traders", () => {
+    expect(canReviewVerifications({ role: "admin", tenantId: "" })).toBe(true);
+    expect(
+      canReviewVerifications({ role: "super_admin", tenantId: "" }),
+    ).toBe(true);
+    expect(canReviewVerifications({ role: "user", tenantId })).toBe(false);
+    expect(
+      canReviewVerifications({ role: "admin", tenantId: tenantId }),
+    ).toBe(false);
+    expect(canReviewVerifications(null)).toBe(false);
   });
 });

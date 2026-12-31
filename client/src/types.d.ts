@@ -74,7 +74,8 @@ export type NotificationCategory =
   | "transfers"
   | "team"
   | "stock"
-  | "invoices";
+  | "invoices"
+  | "verification";
 
 export type NotificationPreferences = {
   mutedCategories: NotificationCategory[];
@@ -1301,6 +1302,58 @@ export type TenantSummary = {
   paymentsSuspendedReason: string | null;
   lostChargebackCount: number;
   aiEnabled: boolean;
+  verificationTier: 0 | 1;
+  onlineCollectionsKobo: number;
+  onlineCollectionsWarning: boolean;
+  onlineCollectionsCapped: boolean;
+};
+
+export type VerificationIdType = "BVN" | "NIN";
+
+export type VerificationStatus =
+  | "pending"
+  | "verified"
+  | "rejected"
+  | "manual_review";
+
+export type VerificationFailureReason =
+  | "no_record"
+  | "details_mismatch"
+  | "unknown_date_of_birth"
+  | "id_restricted"
+  | "duplicate_check";
+
+export type VerificationSubmission = {
+  id: string;
+  idType: VerificationIdType;
+  idLast4: string;
+  status: VerificationStatus;
+  failureReason?: VerificationFailureReason;
+  reviewReason?: string;
+  submittedAt: string;
+  failedAt?: string;
+  reviewedAt?: string;
+};
+
+export type TenantVerificationState = {
+  verificationTier: 0 | 1;
+  onlineCollectionsKobo: number;
+  tier1ThresholdKobo: number;
+  warningThresholdKobo: number;
+  onlineCollectionsCapped: boolean;
+  attemptsUsed: number;
+  attemptsRemaining: number;
+  submission: VerificationSubmission | null;
+};
+
+export type TenantVerificationResponse =
+  ApiSuccessResponse<TenantVerificationState>;
+
+export type VerificationSubmitRequest = {
+  idType: VerificationIdType;
+  idNumber: string;
+  fullName: string;
+  dateOfBirth: string;
 };
 
 export type PayoutAccount = {
@@ -1690,10 +1743,83 @@ export type AdminBusinessDetailBody = {
     createdAt: string;
   }>;
   recentActivity: AdminAuditItem[];
+  verification: {
+    tier: 0 | 1;
+    onlineCollectionsKobo: number;
+    tier1ThresholdKobo: number;
+    warningThresholdKobo: number;
+    capped: boolean;
+    latestSubmission: AdminVerificationSubmission | null;
+  };
 };
 
 export type AdminBusinessDetailResponse =
   ApiSuccessResponse<AdminBusinessDetailBody>;
+
+/** Tier 1 identity verification review (both platform staff roles). */
+export type AdminVerificationStatus =
+  | "pending"
+  | "verified"
+  | "rejected"
+  | "manual_review";
+
+export type AdminVerificationStatusFilter =
+  | AdminVerificationStatus
+  | "all";
+
+export type AdminVerificationFilters = {
+  status: AdminVerificationStatusFilter;
+  page: number;
+  limit: number;
+};
+
+export type AdminVerificationSubmission = {
+  id: string;
+  idType: VerificationIdType;
+  idLast4: string;
+  status: VerificationStatus;
+  failureReason: VerificationFailureReason | null;
+  provider: string;
+  providerReference: string | null;
+  submittedAt: string;
+  failedAt: string | null;
+  reviewedAt: string | null;
+  reviewerRole: "admin" | "super_admin" | null;
+  reviewReason: string | null;
+};
+
+export type AdminVerificationItem = AdminVerificationSubmission & {
+  tenantId: string;
+  businessName: string;
+  ownerName: string;
+  ownerEmail: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdminVerificationsBody = {
+  items: AdminVerificationItem[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type AdminVerificationsResponse =
+  ApiSuccessResponse<AdminVerificationsBody>;
+
+export type AdminVerificationReviewAction = "approve" | "reject";
+
+export type AdminVerificationReviewRequest = {
+  reason?: string;
+  confirmation: string;
+};
+
+export type AdminVerificationReviewBody = {
+  changed: boolean;
+};
+
+export type AdminVerificationReviewResponse =
+  ApiSuccessResponse<AdminVerificationReviewBody>;
 
 /** Phase 2 admin business controls (mirrors server mutation contract). */
 export type AdminBusinessControlAction =

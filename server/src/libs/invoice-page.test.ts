@@ -160,3 +160,57 @@ test("carried bills close the pay option and newer bills show the previous balan
   assert.match(combinedHtml, /Previous balance/);
   assert.match(combinedHtml, /Pay ₦7,000/);
 });
+
+test("a capped or paused bill falls back to bank transfer instructions", () => {
+  const html = renderInvoicePage(
+    {
+      number: "INV-0100",
+      status: "sent",
+      payable: true,
+      onlinePaymentEnabled: false,
+      business: {
+        name: "Ade Textiles & Co",
+        location: "Balogun Market, Lagos",
+        address: "12 Balogun Street, Lagos",
+        phone: "08030000000",
+        logoUrl: null,
+        bankAccount: {
+          bankName: "Test Bank",
+          accountNumber: "0123456789",
+          accountName: "Ade Textiles & Co",
+        },
+      },
+      customerName: "Chika Obi",
+      items: [
+        {
+          name: "Ankara 6 yards",
+          variantKey: null,
+          quantity: 1,
+          unitPriceKobo: 500_000,
+          lineTotalKobo: 500_000,
+        },
+      ],
+      subtotalKobo: 500_000,
+      carriedBalanceKobo: 0,
+      carriedOutKobo: 0,
+      discountKobo: 0,
+      totalKobo: 500_000,
+      amountPaidKobo: 0,
+      balanceKobo: 500_000,
+      note: null,
+      dueDate: null,
+      createdAt: new Date("2026-12-15T09:00:00.000Z"),
+      hasPendingPayment: false,
+      lastPayment: null,
+    },
+    "capped-token",
+  );
+
+  assert.match(
+    html,
+    /Transfer ₦5,000 to the account below and keep your receipt/,
+  );
+  assert.match(html, /Test Bank/);
+  assert.match(html, /0123456789/);
+  assert.doesNotMatch(html, /\/pay\/capped-token\/pay/);
+});

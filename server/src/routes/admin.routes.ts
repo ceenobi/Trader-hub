@@ -1,18 +1,21 @@
 import { Router } from "express";
 import {
   adminApplySubscriptionPaymentController,
+  adminApproveVerificationController,
   adminBusinessDetailController,
   adminCreateStaffController,
   adminDemoteStaffController,
   adminListAuditController,
   adminListBusinessesController,
   adminListStaffController,
+  adminListVerificationsController,
   adminListWebhookEventsController,
   adminOperationsController,
   adminOverviewController,
   adminPausePaymentsController,
   adminPromoteStaffController,
   adminReconcileSubscriptionController,
+  adminRejectVerificationController,
   adminResetStaffTwoFactorController,
   adminRestoreBusinessController,
   adminRestoreStaffController,
@@ -25,6 +28,7 @@ import {
 } from "../controllers/admin.controller.js";
 import {
   adminApplySubscriptionPaymentSchema,
+  adminApproveVerificationSchema,
   adminCreateStaffSchema,
   adminDemoteStaffSchema,
   adminEmailQueueEntryIdParamSchema,
@@ -32,10 +36,12 @@ import {
   adminListAuditQuerySchema,
   adminListBusinessesQuerySchema,
   adminListStaffQuerySchema,
+  adminListVerificationsQuerySchema,
   adminListWebhookEventsQuerySchema,
   adminPausePaymentsSchema,
   adminPromoteStaffSchema,
   adminReconcileSubscriptionSchema,
+  adminRejectVerificationSchema,
   adminResetStaffTwoFactorSchema,
   adminRestoreBusinessSchema,
   adminRestoreStaffSchema,
@@ -47,6 +53,7 @@ import {
   adminSuspendBusinessSchema,
   adminSuspendStaffSchema,
   adminTenantIdParamSchema,
+  adminVerificationIdParamSchema,
   adminWebhookEventIdParamSchema,
 } from "../libs/validations.js";
 import {
@@ -102,6 +109,28 @@ router.get(
   "/webhook-events",
   validateQuery(adminListWebhookEventsQuerySchema),
   adminListWebhookEventsController,
+);
+
+// Identity verification review is available to BOTH staff roles
+// (`admin` and `super_admin`); reads and mutations are audited.
+router.get(
+  "/verifications",
+  validateQuery(adminListVerificationsQuerySchema),
+  adminListVerificationsController,
+);
+
+router.post(
+  "/verifications/:submissionId/approve",
+  validateParams(adminVerificationIdParamSchema),
+  validateFormData(adminApproveVerificationSchema),
+  adminApproveVerificationController,
+);
+
+router.post(
+  "/verifications/:submissionId/reject",
+  validateParams(adminVerificationIdParamSchema),
+  validateFormData(adminRejectVerificationSchema),
+  adminRejectVerificationController,
 );
 
 // Phase 3 support actions: super_admin only, local records only (no provider

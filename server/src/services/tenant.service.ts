@@ -5,6 +5,10 @@ import { deleteFromCloudinary } from "../config/upload.js";
 import { bumpListGeneration } from "../libs/cache.js";
 import { getCache, setCache } from "../libs/cache.js";
 import { paystackProvider } from "./paystack.provider.js";
+import {
+  isOnlineCollectionsCapped,
+  shouldWarnOnlineCollections,
+} from "../libs/kyc.js";
 import type {
   payoutAccountSchema,
   updateBusinessProfileSchema,
@@ -64,6 +68,10 @@ type TenantSummaryResult =
         lostChargebackCount: number;
         /** Owner switch for AI order capture. */
         aiEnabled: boolean;
+        verificationTier: 0 | 1;
+        onlineCollectionsKobo: number;
+        onlineCollectionsWarning: boolean;
+        onlineCollectionsCapped: boolean;
       };
     }
   | ServiceError;
@@ -120,7 +128,7 @@ export const getTenantSummaryService = async (
     tenantModel
       .findById(tenantId)
       .select(
-        "name owner payoutAccount paymentsSuspendedAt paymentsSuspendedReason lostChargebackCount aiEnabled",
+        "name owner payoutAccount paymentsSuspendedAt paymentsSuspendedReason lostChargebackCount aiEnabled onlineCollectionsKobo verificationTier",
       )
       .lean(),
     memberModel.findOne({ userId: actorId }).lean(),
@@ -156,6 +164,12 @@ export const getTenantSummaryService = async (
       paymentsSuspendedReason: tenant.paymentsSuspendedReason ?? null,
       lostChargebackCount: tenant.lostChargebackCount ?? 0,
       aiEnabled: Boolean(tenant.aiEnabled),
+      verificationTier: (tenant.verificationTier ?? 0) >= 1 ? 1 : 0,
+      onlineCollectionsKobo: Math.max(0, tenant.onlineCollectionsKobo ?? 0),
+      onlineCollectionsWarning: shouldWarnOnlineCollections(tenant),
+      onlineCollectionsCapped:
+        (tenant.verificationTier ?? 0) < 1 &&
+        isOnlineCollectionsCapped(tenant, 0),
     },
   };
 };

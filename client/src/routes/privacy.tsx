@@ -10,7 +10,8 @@ const retention = [
   ["Queued email records", "Deleted after sending, or 30 days after a failure."],
   ["Activity log", "Kept 12 months, then deleted automatically."],
   ["Sessions", "Deleted on logout, reset, or deletion; otherwise they expire."],
-  ["Deleted accounts", "Records deleted immediately, including customers, invoices and payments; images within about 24 hours."],
+  ["Identity verification records", "Masked submission history is kept with the business record while the account is open."],
+  ["Deleted accounts", "Records deleted immediately, including customers, invoices, payments, and verification submissions; images within about 24 hours."],
 ];
 
 export default function PrivacyPolicy() {
@@ -58,7 +59,22 @@ export default function PrivacyPolicy() {
           <li>
             <strong className="text-mainBlack">Business data:</strong> business
             name, locations, products, prices, stock, transfers, team
-            membership, invitations, and subscription status.
+            membership, invitations, subscription status, and online collections
+            totals used for verification limits.
+          </li>
+          <li>
+            <strong className="text-mainBlack">
+              Identity verification data:
+            </strong>{" "}
+            when a business owner chooses to verify the business, the BVN or NIN
+            number is sent to our identity verification provider (Prembly) and
+            the record it returns is compared on our server with the full name
+            and date of birth the owner entered. Ownashop does not store the
+            full BVN or NIN, photos, the provider's record, or the verification
+            form's name and date of birth. We keep only the result, the provider
+            reference, and the last 4 digits of the ID, together with any admin
+            review note. Verification is optional and is not required to create
+            an account.
           </li>
           <li>
             <strong className="text-mainBlack">Your customer records:</strong>{" "}
@@ -128,11 +144,12 @@ export default function PrivacyPolicy() {
         <p className="text-sm leading-6 text-softGray">
           We use service providers to run the product: hosting and databases
           (Render, MongoDB Atlas, Upstash), payments (Paystack), email delivery
-          (Brevo), image hosting (Cloudinary), and - only when a deployment
-          configures them - product analytics (PostHog) and error monitoring
-          (Sentry). They process data on our behalf, only for those purposes, and
-          some of them store it outside Nigeria. We do not sell personal data or
-          share it with advertisers or data brokers.
+          (Brevo), image hosting (Cloudinary), identity verification (Prembly,
+          only when a business submits a BVN or NIN), and - only when a
+          deployment configures them - product analytics (PostHog) and error
+          monitoring (Sentry). They process data on our behalf, only for those
+          purposes, and some of them store it outside Nigeria. We do not sell
+          personal data or share it with advertisers or data brokers.
         </p>
       </section>
 

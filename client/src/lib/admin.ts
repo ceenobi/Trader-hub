@@ -1,5 +1,8 @@
+import { ADMIN_VERIFICATION_STATUS_FILTERS } from "@/lib/kyc";
 import type {
   AdminSubscriptionStatus,
+  AdminVerificationFilters,
+  AdminVerificationReviewAction,
   AuditGroupId,
   BillingPlanId,
   BusinessStanding,
@@ -420,6 +423,43 @@ export const buildWebhookEventsApiPath = (
   params.set("limit", String(filters.limit));
   return appendQuery("/admin/webhook-events", params);
 };
+
+export type AdminVerificationFilterState = AdminVerificationFilters;
+
+/** Defaults to the manual-review queue when the URL has no valid status. */
+export const parseVerificationFilters = (
+  searchParams: URLSearchParams,
+): AdminVerificationFilters => ({
+  status:
+    parseEnum(searchParams.get("status"), ADMIN_VERIFICATION_STATUS_FILTERS) ??
+    "manual_review",
+  page: parsePage(searchParams.get("page")),
+  limit: parseLimit(searchParams.get("limit")),
+});
+
+export const buildVerificationsApiPath = (
+  filters: AdminVerificationFilters,
+): string => {
+  const params = new URLSearchParams();
+  params.set("status", filters.status);
+  params.set("page", String(filters.page));
+  params.set("limit", String(filters.limit));
+  return appendQuery("/admin/verifications", params);
+};
+
+export const adminVerificationReviewPath = (
+  submissionId: string,
+  action: AdminVerificationReviewAction,
+): string =>
+  `/admin/verifications/${encodeURIComponent(submissionId)}/${action}`;
+
+/**
+ * Identity verification review is available to both platform staff roles
+ * (`admin` and `super_admin`); only super admins manage business controls.
+ */
+export const canReviewVerifications = (
+  session: Pick<IUser, "role" | "tenantId"> | null | undefined,
+): boolean => isStaffSession(session);
 
 export const TENANT_ID_PATTERN = TENANT_ID_RE;
 

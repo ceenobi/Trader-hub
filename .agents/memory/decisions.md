@@ -3,6 +3,41 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Tiered KYC verification v1 is threshold-triggered and Prembly-backed — 2026-12-30
+
+- **Context:** Traders need a path to lift online-payment limits once lifetime
+  online collections grow, without making KYC a signup gate or blocking
+  informal traders from using cash/manual invoices.
+- **Decision:** Tier 1 threshold is ₦25m (`2_500_000_000` kobo) lifetime
+  successful **online** invoice collections per business, counted from applied
+  Paystack invoice-payment webhooks regardless of later refunds/chargebacks;
+  warning at 80% (₦20m) with one deduped in-app notification and email.
+  Reaching the cap or a checkout that would cross it blocks new online
+  checkouts before pending-payment creation and falls back to bank transfer
+  with the existing paused-payments message; cash/manual/offline/recorded
+  transfers keep working. Tier 2 (₦75m), CAC and proof of address are deferred.
+  Tier 1 is verified with BVN or NIN through a Prembly adapter
+  (`PREMBLY_SECRET_KEY`, `test_sk_`/`live_sk_` prefix selects sandbox/live
+  provider-side on `https://api.prembly.com` and any other prefix fails startup;
+  `X-API-Key`; only the ID number is sent, name/DOB compared locally): `00` match
+  (normalized names + same-day DOB) verifies, `01` rejects `no_record`, `07`/
+  `08`/unknown DOB go to manual review, `02`/`10`/`99`/network retry up to 3
+  times with bounded backoff, and `03`/`04`/`05`/unconfigured return 503
+  without consuming a failed attempt. Submissions are owner-only, have a
+  unique active slot per tenant, ~3 failed attempts per rolling 24h, and store
+  only the result, provider reference and masked last 4 digits — never raw
+  BVN/NIN, provider records or photos. Both `admin` and `super_admin` may
+  list and approve/reject manual-review submissions (exact `APPROVE`/`REJECT`
+  confirmation, optional approve / required reject reason, idempotent
+  `{ changed }`, audited, trader notified + emailed). Account deletion removes
+  verification submissions; owner export includes masked history.
+- **Consequences:** KYC stays optional until online volume crosses the
+  threshold. Manual review by either staff role is required for ambiguous
+  provider results; verification submissions cannot be resubmitted while one
+  is pending or under review. `/privacy`, `PRIVACY.md` and `.env.example` list
+  Prembly and the retention rules; deployment needs `PREMBLY_SECRET_KEY` set
+  or submissions answer 503.
+
 ## Admin support actions are local-record-only and super-admin-gated — 2026-12-29
 
 - **Context:** Staff needed safe recovery for failed webhook deliveries, dead

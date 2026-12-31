@@ -53,6 +53,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   team: "Team changes",
   stock: "Stock alerts",
   invoices: "Overdue invoices",
+  verification: "Identity verification",
 };
 
 export default function NotificationsDialog() {

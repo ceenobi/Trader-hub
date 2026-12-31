@@ -48,6 +48,11 @@ import {
 } from "../services/admin-subscription-repair.service.js";
 import { retryEmailQueueEntryService } from "../services/admin-email-retry.service.js";
 import { retryWebhookEventService } from "../services/admin-webhook-retry.service.js";
+import {
+  approveVerificationService,
+  listAdminVerificationsService,
+  rejectVerificationService,
+} from "../services/admin-verifications.service.js";
 import type {
   adminApplySubscriptionPaymentSchema,
   adminCreateStaffSchema,
@@ -72,6 +77,10 @@ import type {
   adminSuspendStaffSchema,
   adminTenantIdParamSchema,
   adminWebhookEventIdParamSchema,
+  adminApproveVerificationSchema,
+  adminListVerificationsQuerySchema,
+  adminRejectVerificationSchema,
+  adminVerificationIdParamSchema,
 } from "../libs/validations.js";
 
 type AdminListAuditQuery = z.infer<typeof adminListAuditQuerySchema>;
@@ -702,6 +711,85 @@ export const adminApplySubscriptionPaymentController = tryCatchFn(
     return sendSuccessResponse(res, 200, {
       success: true,
       message: result.message,
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminListVerificationsController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const query = req.query as unknown as z.infer<
+      typeof adminListVerificationsQuerySchema
+    >;
+    const result = await listAdminVerificationsService(query);
+    await recordRequestAudit(req, {
+      tenantId: null,
+      action: "admin_verifications_listed",
+      targetType: "platform",
+      summary: "Viewed identity verification submissions",
+      metadata: {
+        page: result.page,
+        limit: result.limit,
+        status: query.status,
+        rows: result.items.length,
+        total: result.total,
+      },
+    });
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: "Verifications retrieved.",
+      body: result,
+    });
+  },
+);
+
+export const adminApproveVerificationController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { submissionId } = req.params as unknown as z.infer<
+      typeof adminVerificationIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminApproveVerificationSchema
+    >;
+    const result = await approveVerificationService({
+      submissionId,
+      ...(reason !== undefined && { reason }),
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Verification approved."
+        : "Verification was already approved.",
+      body: { changed: result.changed },
+    });
+  },
+);
+
+export const adminRejectVerificationController = tryCatchFn(
+  async (req: Request, res: Response) => {
+    const { submissionId } = req.params as unknown as z.infer<
+      typeof adminVerificationIdParamSchema
+    >;
+    const { reason } = req.body as z.infer<
+      typeof adminRejectVerificationSchema
+    >;
+    const result = await rejectVerificationService({
+      submissionId,
+      reason,
+      actor: adminControlActor(req),
+    });
+    if (!result.success) {
+      return sendErrorResponse(res, result.status, result.message);
+    }
+    return sendSuccessResponse(res, 200, {
+      success: true,
+      message: result.changed
+        ? "Verification rejected."
+        : "Verification was already rejected.",
       body: { changed: result.changed },
     });
   },

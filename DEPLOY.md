@@ -119,6 +119,7 @@ AI_EMBEDDING_MODEL=...          # optional; only if the app embeds text itself
 AI_TRANSCRIPTION_MODEL=...      # optional; voice order capture uses it
 UPSTASH_VECTOR_REST_URL=...     # optional; fuzzy matching falls back to MongoDB
 UPSTASH_VECTOR_REST_TOKEN=...
+PREMBLY_SECRET_KEY=...          # optional; test_sk_/live_sk_ prefix; Tier 1 checks return 503 while unset
 POSTHOG_KEY=...                 # optional
 POSTHOG_HOST=https://us.i.posthog.com
 SENTRY_DSN=...                  # optional

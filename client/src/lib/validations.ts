@@ -705,3 +705,48 @@ export const adminApplySubscriptionPaymentSchema = z.strictObject({
   reason: adminControlRequiredReasonSchema,
   confirmation: adminControlConfirmationSchema("APPLY"),
 });
+
+/** Tier 1 identity verification (mirror server validation). */
+export const verificationSubmitSchema = z.strictObject({
+  idType: z.enum(["BVN", "NIN"], { message: "Choose BVN or NIN." }),
+  idNumber: z
+    .string({ message: "Enter your 11-digit number." })
+    .trim()
+    .regex(/^\d{11}$/, { message: "Enter the 11-digit number." }),
+  fullName: z
+    .string({ message: "Enter your full name as it appears on your ID." })
+    .trim()
+    .min(3, { message: "Enter your full name." })
+    .max(120, { message: "Full name is too long." }),
+  dateOfBirth: z
+    .string({ message: "Enter your date of birth." })
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, {
+      message: "Use the date picker to choose your date of birth.",
+    })
+    .refine(
+      (value) => {
+        const [year, month, day] = value.split("-").map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        if (
+          date.getUTCFullYear() !== year ||
+          date.getUTCMonth() !== month - 1 ||
+          date.getUTCDate() !== day
+        ) {
+          return false;
+        }
+        return date.getTime() <= Date.now();
+      },
+      { message: "Enter a valid date of birth." },
+    ),
+});
+
+export const adminApproveVerificationSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("APPROVE"),
+});
+
+export const adminRejectVerificationSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("REJECT"),
+});

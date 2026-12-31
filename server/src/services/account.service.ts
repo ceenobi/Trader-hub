@@ -29,6 +29,7 @@ import storeModel from "../models/store.model.js";
 import subscriptionPaymentModel from "../models/subscription-payment.model.js";
 import subscriptionModel from "../models/subscription.model.js";
 import tenantModel from "../models/tenant.model.js";
+import verificationSubmissionModel from "../models/verification-submission.model.js";
 import { WebhookEvent } from "../models/webhook-event.model.js";
 import { isStaffRole } from "../types/auth.js";
 
@@ -55,6 +56,7 @@ type ExportAccountResult =
         auditLogs: unknown[];
         subscription: unknown;
         subscriptionPayments: unknown[];
+        verificationSubmissions: unknown[];
       };
     }
   | ServiceError;
@@ -120,6 +122,7 @@ export const deleteTenantData = async (
     // The trail is tenant data: deleting the business deletes what it did.
     // Platform rows (`admin_*`) carry no tenantId and survive.
     AuditLog.deleteMany({ tenantId }),
+    verificationSubmissionModel.deleteMany({ tenantId }),
     WebhookEvent.deleteMany({ tenantId }),
     deleteTenantCatalogueIndex(tenantKey),
     EmailQueue.deleteMany({
@@ -147,6 +150,7 @@ export const deleteUserOnly = async (user: {
   await Promise.all([
     invitationModel.deleteMany({ email: user.email.toLowerCase() }),
     EmailQueue.deleteMany({ to: user.email }),
+    verificationSubmissionModel.deleteMany({ ownerId: user._id }),
     destroyUserSessions(user._id.toString()),
     deleteAuthUsers([user._id.toString()]),
   ]);
@@ -187,6 +191,7 @@ export const exportAccountService = async (
         auditLogs: [],
         subscription: null,
         subscriptionPayments: [],
+        verificationSubmissions: [],
       },
     };
   }
@@ -218,10 +223,13 @@ export const exportAccountService = async (
     suppliers,
     purchaseOrders,
     auditLogs,
+    verificationSubmissions,
   ] = await Promise.all([
     tenantModel
       .findById(tenantId)
-      .select("name owner isActive createdAt updatedAt")
+      .select(
+        "name owner isActive createdAt updatedAt verificationTier onlineCollectionsKobo",
+      )
       .lean(),
     teamUserIds.length > 0
       ? authUserModel
@@ -265,6 +273,16 @@ export const exportAccountService = async (
           .limit(5_000)
           .lean()
       : Promise.resolve([]),
+    // Masked verification history only: raw BVN/NIN and provider records are
+    // never stored, so there is nothing more to export.
+    canSeeBilling
+      ? verificationSubmissionModel
+          .find({ tenantId })
+          .select(
+            "idType idLast4 status failureReason reviewReason provider providerReference submittedAt failedAt reviewedAt reviewerRole",
+          )
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   return {
@@ -292,6 +310,7 @@ export const exportAccountService = async (
       auditLogs,
       subscription,
       subscriptionPayments,
+      verificationSubmissions,
     },
   };
 };

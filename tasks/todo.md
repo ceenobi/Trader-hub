@@ -1,3 +1,86 @@
+# Tiered KYC verification v1 — 2026-12-29
+
+PR: #147 (`feat/kyc-verification` → `staging`). Staging deploy/smoke pending.
+
+Goal: threshold-triggered trader verification without turning KYC into a signup
+gate. v1 covers the threshold foundation plus Tier 1 (BVN/NIN via Prembly) and
+admin manual review. Tier 2 (₦75m), CAC and proof-of-address are deferred.
+
+## Product rules (confirmed)
+- Not a signup gate; informal and registered traders supported.
+- Tier 1 threshold: ₦25m lifetime successful online collections per business
+  (`2_500_000_000` kobo); warning at 80% (₦20m, `2_000_000_000` kobo) by
+  in-app notification + email. Tier 2 at ₦75m is deferred.
+- Count successful online collections from applied invoice-payment webhooks,
+  regardless of later refunds/chargebacks. At the cap, block new online
+  checkouts (at cap or when the checkout pushes cumulative past cap) and fall
+  back to bank transfer with the existing paused-payments wording. Cash,
+  manual payments, invoices, offline capture and bank transfer keep working.
+- Manual-review cases can be decided by both `admin` and `super_admin`
+  (`requireAdminCapability`, not super-admin-only).
+- Provider: Prembly behind an adapter; `PREMBLY_SECRET_KEY` prefix
+  `test_sk_`/`live_sk_` selects mode; base `https://api.prembly.com`, header
+  `X-API-Key`. Never store/log/return raw BVN/NIN or provider records/photos.
+  Store result, provider reference, masked last 4 digits only.
+- Update `/privacy`, `PRIVACY.md`, `.env.example` in the same release.
+
+## Server — foundation
+- [x] Add `onlineCollectionsKobo` (default 0, min 0), `verificationTier`
+  (0/1, default 0) and warning marker to `Tenant`; pure threshold helpers +
+  tests.
+- [x] Increment `onlineCollectionsKobo` atomically inside the invoice-payment
+  webhook transaction only when applied; send the 80% in-app notification +
+  email once after commit (deduped), and never warn again once verified/progressed.
+- [x] Shared cap gate applied in `getPublicInvoiceService` (public page transfer
+  fallback) and before pending-payment creation/provider work in
+  `initializeInvoicePaymentService`, returning the 403 paused-style message.
+
+## Server — Tier 1 verification + admin review
+- [x] `VerificationSubmission` model with masked ID, status state machine,
+  provider reference, mismatch reason, attempts/window, review fields; no raw
+  ID or provider payload.
+- [x] Prembly adapter: timeout, bounded retry for retryable codes/network,
+  unique idempotency key per attempt, response-code mapping, name/DOB
+  normalization; configurable/mockable for tests; provider-not-configured is
+  a 503-style error, not a rejection.
+- [x] Owner-only submission/status routes with strict Zod validation, attempt
+  cap (~3 failed tries/24h), state transitions (`unverified → pending →
+  verified / rejected / manual_review`), audit rows, in-app + email outcomes.
+- [x] Admin list/detail/review routes for both staff roles, strict validation
+  with reason/confirmation, idempotent decisions, audit + trader notify.
+- [x] Add KYC audit actions (each in exactly one group), notification types +
+  category (update count test), optional Prembly env keys.
+- [x] Add masked verification submissions to owner account export and tenant
+  account deletion, and cover the model in the account-deletion integration test.
+- [x] Release orphaned `pending` submissions after 10 minutes so a crashed
+  provider call can never permanently block resubmission.
+
+## Client + docs
+- [x] Verification settings page/nav/route with tier/cap/warning status,
+  BVN/NIN form, privacy copy, status/result states, API hooks/types/schemas.
+- [x] Public bill transfer-fallback copy + tests; admin business detail
+  verification card + review UI for both staff roles.
+- [x] Update notification labels/types, `/privacy`, `PRIVACY.md`,
+  `.env.example`, `Progress.md`, `Guide.md`, memory decisions/lessons.
+
+## Verification
+- [x] Pure unit tests (thresholds, Prembly mapping/normalization, invoice-page
+  fallback, notifications/audit) + integration tests (gating/counting,
+  verification submit/retry/manual review, admin review access) registered in
+  `server/package.json`.
+- [x] `cd server && npx tsc --noEmit -p src/tsconfig.json`; server tests;
+  client `npm run lint`, `npm test`, `npm run build`.
+- [x] Independent reviewer pass before reporting done. Verdict first round:
+  CHANGES; all Required and Nit findings fixed: legacy-tenant warning query
+  (`verificationTier: { $ne: 1 }`) + legacy test, privacy copy matches the
+  actual Prembly flow (only ID number sent; name/DOB compared locally),
+  approve-dialog hint reworded to internal note, Prembly key-prefix startup
+  validation + docs, empty `00` record → provider error, verified-transition
+  guard + uniform `verification_submitted` audit, admin table 44px buttons,
+  admin-reject attempt assertion. Also completed from self-review: stale
+  `pending` cleanup, POST verification rate limit, account export/delete
+  assertions, UI rejection toast, email copy.
+
 # Admin support actions (Phase 3) — 2026-12-29
 
 Super-admin-only local-record repairs: failed webhook local replay, failed

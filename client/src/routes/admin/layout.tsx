@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
   Activity,
   Building2,
+  ClipboardCheck,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -35,6 +36,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { to: "/admin/overview", label: "Overview", icon: LayoutDashboard },
   { to: "/admin/businesses", label: "Businesses", icon: Building2 },
+  { to: "/admin/verifications", label: "Verifications", icon: ClipboardCheck },
   { to: "/admin/staff", label: "Staff", icon: Users },
   { to: "/admin/audit", label: "Audit", icon: ScrollText },
   { to: "/admin/operations", label: "Operations", icon: Activity },

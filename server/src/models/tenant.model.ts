@@ -26,6 +26,16 @@ export interface ITenant extends Document {
   paymentsSuspendedReason?: string;
   /** Lifetime count of lost chargebacks, for support. */
   lostChargebackCount: number;
+  /**
+   * Lifetime successful online collections (invoice Paystack payments), in
+   * kobo. Refunds and chargebacks never reduce it; this drives the KYC
+   * threshold and online-checkout cap.
+   */
+  onlineCollectionsKobo: number;
+  /** Verified KYC tier: 0 unverified, 1 Tier 1 verified. Tier 2 deferred. */
+  verificationTier: number;
+  /** Set once the 80% threshold warning has been claimed for this business. */
+  onlineCollectionsWarningSentAt?: Date;
   /** Owner switch for AI order capture; off by default. */
   aiEnabled: boolean;
   /** This month's order-capture usage, for the per-tenant cap. */
@@ -108,6 +118,19 @@ const TenantSchema: Schema<ITenant> = new Schema(
       ref: "User",
     },
     lostChargebackCount: { type: Number, default: 0, min: 0, required: true },
+    onlineCollectionsKobo: {
+      type: Number,
+      default: 0,
+      min: 0,
+      required: true,
+    },
+    verificationTier: {
+      type: Number,
+      enum: [0, 1],
+      default: 0,
+      required: true,
+    },
+    onlineCollectionsWarningSentAt: Date,
     aiEnabled: { type: Boolean, default: false, required: true },
     aiUsage: {
       month: { type: String, trim: true, maxlength: 7 },
