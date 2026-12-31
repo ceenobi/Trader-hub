@@ -578,6 +578,21 @@ const routes: RouteObject[] = [
                 },
               },
               {
+                path: "verification",
+                handle: {
+                  seo: {
+                    title: "Identity verification",
+                    description:
+                      "Verify your business with your BVN or NIN to keep online checkout open.",
+                  },
+                },
+                lazy: async () => {
+                  const { default: Component } =
+                    await import("./dashboard/settings/verification");
+                  return { Component: Component };
+                },
+              },
+              {
                 path: "account",
                 handle: {
                   seo: {
@@ -965,6 +980,22 @@ const routes: RouteObject[] = [
               const { default: Component } =
                 await import("./admin/business-detail");
               return { Component };
+            },
+          },
+          {
+            path: "verifications",
+            handle: {
+              seo: {
+                title: "Verifications",
+                description:
+                  "Tier 1 identity verification submissions and manual review queue.",
+                noindex: true,
+              },
+            },
+            lazy: async () => {
+              const { default: Component } =
+                await import("./admin/verifications");
+              return { Component: Component };
             },
           },
           {

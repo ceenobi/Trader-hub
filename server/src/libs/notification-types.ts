@@ -5,6 +5,7 @@ export const NOTIFICATION_CATEGORIES = [
   "team",
   "stock",
   "invoices",
+  "verification",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -28,6 +29,12 @@ export const NOTIFICATION_TYPES: Record<NotificationCategory, string[]> = {
   team: ["member_joined"],
   stock: ["low_stock", "purchase_order_overdue"],
   invoices: ["invoice_overdue"],
+  verification: [
+    "verification_warning",
+    "verification_approved",
+    "verification_rejected",
+    "verification_in_review",
+  ],
 };
 
 /** Every type a notification can have, for validation and docs. */

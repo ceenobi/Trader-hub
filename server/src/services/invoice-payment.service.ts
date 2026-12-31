@@ -29,6 +29,8 @@ import { formatNairaFromKobo } from "../libs/payment-metrics.js";
 import { paystackProvider } from "./paystack.provider.js";
 import { isStoreInScope, type StoreScope } from "../libs/store-scope.js";
 import { isTenantSuspended } from "./account-access.service.js";
+import { isOnlineCollectionsCapped } from "../libs/kyc.js";
+import { maybeSendCollectionThresholdWarning } from "./verification.service.js";
 import type { WebhookProcessorResult } from "../types/webhook.js";
 
 type ServiceError = { success: false; status: number; message: string };
@@ -47,8 +49,14 @@ const isPayable = (status: string): boolean =>
 const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
   const tenant = await tenantModel
     .findById(tenantId)
-    .select("owner payoutAccount paystackSubaccountCode paymentsSuspendedAt")
+    .select(
+      "owner payoutAccount paystackSubaccountCode paymentsSuspendedAt onlineCollectionsKobo verificationTier",
+    )
     .lean();
+  const collectionState = {
+    onlineCollectionsKobo: tenant?.onlineCollectionsKobo ?? 0,
+    verificationTier: tenant?.verificationTier ?? 0,
+  };
   if (!tenant?.owner) {
     return {
       email: undefined,
@@ -56,6 +64,7 @@ const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
       payoutAccount: tenant?.payoutAccount ?? null,
       subaccountCode: tenant?.paystackSubaccountCode,
       paymentsSuspended: Boolean(tenant?.paymentsSuspendedAt),
+      ...collectionState,
     };
   }
   const owner = await authUserModel
@@ -68,6 +77,7 @@ const ownerEmailAndPhone = async (tenantId: Types.ObjectId) => {
     payoutAccount: tenant.payoutAccount ?? null,
     subaccountCode: tenant.paystackSubaccountCode,
     paymentsSuspended: Boolean(tenant.paymentsSuspendedAt),
+    ...collectionState,
   };
 };
 
@@ -445,6 +455,14 @@ export const processInvoicePaymentEvent = async (
       txOptions(session),
     );
 
+    // Lifetime online collections drive the KYC threshold and cap. Only an
+    // applied (non-duplicate) payment increments it, in the same transaction.
+    await tenantModel.updateOne(
+      { _id: invoice.tenantId },
+      { $inc: { onlineCollectionsKobo: event.amount } },
+      txOptions(session),
+    );
+
     return { kind: "applied", payment: claim, invoice, allocation };
   });
 
@@ -510,6 +528,8 @@ export const processInvoicePaymentEvent = async (
         reference: event.reference,
       },
     });
+
+    await maybeSendCollectionThresholdWarning(invoice.tenantId.toString());
   }
 
   return {
@@ -532,6 +552,13 @@ export const getPublicInvoiceService = async (token: string) => {
     .select("businessName store.location address logo")
     .lean();
   const contact = await ownerEmailAndPhone(invoice.tenantId);
+  const onlineCapped = isOnlineCollectionsCapped(
+    {
+      onlineCollectionsKobo: contact.onlineCollectionsKobo,
+      verificationTier: contact.verificationTier,
+    },
+    invoice.balanceKobo,
+  );
   const [hasPendingPayment, lastPayment] = await Promise.all([
     paymentModel.exists({
       invoiceId: invoice._id,
@@ -550,10 +577,13 @@ export const getPublicInvoiceService = async (token: string) => {
     number: invoice.number,
     status: invoice.status,
     payable: isPayable(invoice.status) && invoice.balanceKobo > 0,
-    // A trader whose online payments are paused still gets bank transfer: the
-    // page falls back to the account details below.
+    // A trader whose online payments are paused or whose unverified KYC cap
+    // is reached still gets bank transfer: the page falls back to the account
+    // details below.
     onlinePaymentEnabled:
-      Boolean(contact.subaccountCode) && !contact.paymentsSuspended,
+      Boolean(contact.subaccountCode) &&
+      !contact.paymentsSuspended &&
+      !onlineCapped,
     business: {
       name: store?.businessName ?? "Ownashop business",
       location: store?.store.location ?? "",
@@ -616,6 +646,32 @@ export const initializeInvoicePaymentService = async (
     };
   }
 
+  const contact = await ownerEmailAndPhone(invoice.tenantId);
+  if (contact.paymentsSuspended) {
+    return {
+      success: false,
+      status: 403,
+      message:
+        "Online payments are paused for this business. Pay by bank transfer using the details on the bill.",
+    };
+  }
+  if (
+    isOnlineCollectionsCapped(
+      {
+        onlineCollectionsKobo: contact.onlineCollectionsKobo,
+        verificationTier: contact.verificationTier,
+      },
+      invoice.balanceKobo,
+    )
+  ) {
+    return {
+      success: false,
+      status: 403,
+      message:
+        "Online payments are paused for this business. Pay by bank transfer using the details on the bill.",
+    };
+  }
+
   const reference = `INVPAY-${invoice._id.toString()}-${crypto.randomBytes(6).toString("hex")}`;
   const payment = await paymentModel.create({
     tenantId: invoice.tenantId,
@@ -627,7 +683,6 @@ export const initializeInvoicePaymentService = async (
     status: "pending",
   });
 
-  const contact = await ownerEmailAndPhone(invoice.tenantId);
   const email = invoice.customerSnapshot.email ?? contact.email;
   if (!email) {
     payment.status = "failed";
@@ -636,17 +691,6 @@ export const initializeInvoicePaymentService = async (
       success: false,
       status: 400,
       message: "This invoice has no email address for the payment receipt.",
-    };
-  }
-
-  if (contact.paymentsSuspended) {
-    payment.status = "failed";
-    await payment.save();
-    return {
-      success: false,
-      status: 403,
-      message:
-        "Online payments are paused for this business. Pay by bank transfer using the details on the bill.",
     };
   }
 

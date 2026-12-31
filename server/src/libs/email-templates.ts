@@ -619,3 +619,90 @@ export const lowStockAlertTemplate = ({
     note: null,
   });
 };
+
+/** Sent once when online collections reach 80% of the Tier 1 threshold. */
+export const verificationWarningTemplate = ({
+  businessName,
+  collectedKobo,
+  thresholdKobo,
+  verificationLink,
+  capped,
+}: {
+  businessName: string;
+  collectedKobo: number;
+  thresholdKobo: number;
+  verificationLink: string;
+  capped: boolean;
+}) =>
+  baseLayout({
+    title: capped
+      ? "Online checkout is paused until you verify"
+      : "You’re close to the online payments limit",
+    greeting: "Hello,",
+    content: `${paragraph(`${strong(escapeHtml(businessName))} has collected ${strong(formatNaira(collectedKobo))} through online checkout.`)}
+      ${
+        capped
+          ? callout({
+              tone: "urgent",
+              title: "Online checkout is now paused",
+              text: `Unverified businesses can collect ${formatNaira(thresholdKobo)} online. New online checkouts are switched off until you verify, but bank transfer on your bills still works and none of your records were touched.`,
+            })
+          : callout({
+              tone: "warm",
+              title: `${formatNaira(thresholdKobo)} unverified limit`,
+              text: "When you reach the limit, new online checkouts switch off automatically. Bank transfer keeps working and none of your records are touched.",
+            })
+      }
+      ${paragraph("Verify your business with your BVN or NIN to keep online checkout open. It takes a minute.", true)}`,
+    action: { link: verificationLink, label: "Verify your business" },
+    expiryText:
+      "We only store the result, a provider reference, and the last 4 digits of your ID.",
+    note: null,
+  });
+
+/** Sent after a Tier 1 verification decision. */
+export const verificationOutcomeTemplate = ({
+  outcome,
+  idType,
+  idLast4,
+  detail,
+  verificationLink,
+}: {
+  outcome: "approved" | "rejected" | "in_review";
+  idType: string;
+  idLast4: string;
+  detail?: string;
+  verificationLink: string;
+}) => {
+  if (outcome === "approved") {
+    return baseLayout({
+      title: "Your business is verified",
+      greeting: "Hello,",
+      content: `${paragraph(`Tier 1 verification is complete for the ${strong(escapeHtml(idType))} ending ${strong(escapeHtml(idLast4))}.`)}
+        ${paragraph("Online checkout is now open for your bills without the unverified limit.", true)}`,
+      action: { link: verificationLink, label: "View verification" },
+      expiryText: "We only store the result, a provider reference, and the last 4 digits of your ID.",
+      note: null,
+    });
+  }
+  if (outcome === "rejected") {
+    return baseLayout({
+      title: "We couldn’t confirm your identity",
+      greeting: "Hello,",
+      content: `${paragraph(escapeHtml(detail ?? "The details you entered did not match the record for that ID."))}
+        ${paragraph("Check that your name and date of birth match your ID exactly, then try again. You have up to 3 attempts in 24 hours.", true)}`,
+      action: { link: verificationLink, label: "Try again" },
+      expiryText: "We only store the result, a provider reference, and the last 4 digits of your ID.",
+      note: null,
+    });
+  }
+  return baseLayout({
+    title: "Your verification is being reviewed",
+    greeting: "Hello,",
+    content: `${paragraph(`We received your ${strong(escapeHtml(idType))} ending ${strong(escapeHtml(idLast4))} and our team is reviewing it.`)}
+      ${paragraph("You don’t need to do anything else. We’ll notify you as soon as there is a decision, and online checkout stays open until your limit is reached.", true)}`,
+    action: { link: verificationLink, label: "View verification" },
+    expiryText: "We only store the result, a provider reference, and the last 4 digits of your ID.",
+    note: null,
+  });
+};

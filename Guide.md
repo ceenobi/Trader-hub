@@ -40,7 +40,7 @@ From `server/src/app.ts`:
 | `/workflows` | `workflows/routes.ts` | Upstash Workflow endpoints (QStash). Returns `503` when not configured. |
 | `/v1/upload` | `routes/upload.routes.ts` | Cloudinary upload/delete; session, verified email, and tenant required. |
 | `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel, resume renewal, and card-update link. |
-| `/v1/tenant` | `routes/tenant.routes.ts` | Business summary, members, and invitations. |
+| `/v1/tenant` | `routes/tenant.routes.ts` | Business summary, members, invitations, and owner-only Tier 1 identity verification. |
 | `/v1/invites` | `routes/invite.routes.ts` | Public invitation lookup and acceptance. |
 | `/webhooks/paystack` | controller directly | Raw body is captured for signature verification. |
 
@@ -1154,6 +1154,68 @@ the existing paid period and the payment date. Dates are handled in UTC and clam
 Subscription status is only changed by payment/webhook events. There is no scheduled job that
 sweeps `currentPeriodEnd` into `expired`.
 
+## Tiered KYC verification (v1)
+
+Ownashop does not gate signup on verification. Each business (`Tenant`) starts at
+`verificationTier: 0` and tracks `onlineCollectionsKobo`, the lifetime total of
+successful **online** invoice collections (applied Paystack invoice-payment
+webhooks, regardless of later refunds or chargebacks; cash, manual and offline
+recorded payments do not count). Pure helpers live in `server/src/libs/kyc.ts`.
+
+- **Thresholds:** Tier 1 at ₦25m (`2_500_000_000` kobo), warning at 80% (₦20m,
+  `2_000_000_000` kobo). Tier 2 (₦75m) is deferred.
+- **Warning:** after the webhook transaction commits, crossing 80% for an
+  unverified business sends one in-app notification (`verification_warning`)
+  and one email (`EmailService.sendVerificationWarningEmail`), deduped on the
+  tenant warning marker; a verified business never warns again.
+- **Cap and fallback:** once `onlineCollectionsKobo >= 2_500_000_000`, or when a
+  new checkout would push the total past the cap, online checkout is blocked
+  (`getPublicInvoiceService` shows the bank-transfer fallback and
+  `initializeInvoicePaymentService` returns the existing 403 paused-style
+  message before creating a pending payment). The public bill page reuses the
+  same transfer-fallback copy. Cash, manual, invoices, offline capture and
+  bank-transfer recording keep working. Tier 1 lifts the cap.
+- **Submission (`GET`/`POST /v1/tenant/verification`):** owner-only, `noStore`,
+  strict Zod (`idType: BVN|NIN`, 11-digit `idNumber`, `fullName`, ISO
+  `dateOfBirth`), and the POST uses `strictLimiter`. `pending` rows older than
+  10 minutes are treated as orphaned and cleared so a crashed provider call
+  cannot block resubmission forever.
+  Provider: Prembly behind `server/src/services/prembly.provider.ts`
+  (`PREMBLY_SECRET_KEY`; `test_sk_`/`live_sk_` selects sandbox/live
+  provider-side on the single host `https://api.prembly.com`; any other prefix
+  fails startup; header `X-API-Key`). BVN Basic uses
+  `POST /api/v1/verification/api/bvn_basic/`, NIN uses
+  `POST /api/v1/verification/api/nin/`; only the provider `reference_id` is
+  stored. Provider not configured returns 503, never a rejection; provider
+  errors (`03`/`04`/`05`/unknown) return 503 without consuming a failed attempt.
+- **State machine and retries:** `VerificationSubmission` rows move
+  `pending → verified | rejected | manual_review`; `active: true` (unique
+  partial index per tenant) guards concurrent submissions for pending and
+  manual-review rows. At most 3 failed attempts per rolling 24 hours; an admin
+  rejection does not consume a provider attempt. Provider response mapping and
+  name/DOB normalization live in `server/src/libs/prembly.ts` (retryable codes
+  `02`/`10`/`99` and network/429/5xx, max 3 attempts with capped backoff,
+  unique `Idempotency-Key` per attempt). Decisions: `00` with matching
+  name+DOB → verified; `00` mismatch → rejected `details_mismatch`; `00`
+  unknown DOB → manual review; `01` no record → rejected `no_record`;
+  `07`/`08` → manual review. Outcomes send in-app notifications and email.
+- **Privacy:** raw BVN/NIN, provider records and photos are never stored,
+  logged or returned. Rows store only the result, provider reference and
+  masked last 4 digits. Account deletion removes verification submissions and
+  export includes masked submission history for owners.
+- **Admin review:** `GET /v1/admin/verifications?status=manual_review|pending|verified|rejected|all&page&limit`
+  and `POST /v1/admin/verifications/:submissionId/{approve,reject}` are open
+  to both `admin` and `super_admin` (`requireAdminCapability`), `noStore`,
+  strict validation, idempotent `{ changed }`, audited (`admin_verifications_listed`,
+  `verification_approved`, `verification_rejected`), with approve confirmation
+  `APPROVE` (optional reason) and reject confirmation `REJECT` (reason ≤300
+  chars). Business detail includes a `verification` card. Client pages:
+  `/dashboard/settings/verification` and `/admin/verifications`.
+- **Status note:** controller/routes enforce owner-only access for both owner
+  verification routes; admins review through `/v1/admin/verifications`. See
+  `server/src/services/verification.service.ts` and
+  `admin-verifications.service.ts`.
+
 ## Multi-tenant module
 
 Each user belongs to exactly one `Tenant`. Tenant roles are `owner`, `manager`, and `staff`,
@@ -1383,7 +1445,8 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
 | `organization` (Better Auth) | name, slug, logo?; `_id` equals the Tenant id. |
 | `member` (Better Auth) | organizationId, userId, role (`owner`/`manager`/`staff`), status (`active`/`removed`), removedAt?. |
 | `invitation` (Better Auth) | organizationId, email, role, status, expiresAt, inviterId, `tokenHash` (our field for the emailed link). |
-| `Tenant` | name, unique owner (User ref), isActive, payoutAccount, invoice/transfer/purchaseOrder sequences. |
+| `Tenant` | name, unique owner (User ref), isActive, payoutAccount, invoice/transfer/purchaseOrder sequences, verificationTier (`0`/`1`, default 0), onlineCollectionsKobo (default 0), onlineCollectionsWarningSentAt? (80% warning dedupe marker). |
+| `VerificationSubmission` | tenantId, ownerId, idType (`BVN`/`NIN`), idLast4 (masked), status (`pending`/`verified`/`rejected`/`manual_review`), active (unique partial index per tenant), failureReason?, provider, providerReference?, submittedAt, failedAt?, reviewedBy?, reviewedAt?, reviewerRole?, reviewReason?. No raw ID or provider payload. |
 | `Store` | tenantId, owner (indexed, non-unique), businessName, category[], address, store `{ shop, location, landmark }`, lowStockThreshold (default 10), leadTimeDays (default 7), isDefault (one per tenant via a partial unique index), logo `{ url, publicId }`, archivedAt. |
 | `Product` | tenantId, legacy storeId (indexed), name, category, sellingUnit, profile `prices` (integer kobo), global `priceBreaks`, `stockByLocation[]` (`condition: new|damaged`, optional `binLocation` shelf/bin code), `reorderPoints[]` (`storeId`, `value`), legacy unitPriceKobo/quantityInStock summaries plus damagedQuantity, currency (`NGN`), images[] (`{ url, publicId, position, srcSet?, thumbnailUrl? }`, max 5), variantAxes[], variants[]. |
 | `Customer` | tenantId, name, phone, email?, notes?, priceProfile (`retail`/`semiWholesale`/`bulkImporter`), creditLimitKobo?, creditBalanceKobo, isActive (soft delete), createdBy. |
@@ -1428,9 +1491,13 @@ product's `images[].publicId`. Returns `{ scanned, deleted, failed }`.
   `EMAIL_OWNER`, `UPSTASH_REDIS_REST_URL`,
   `UPSTASH_REDIS_REST_TOKEN`, `PUBLIC_API_URL`, `QSTASH_TOKEN`,
   `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`, `CLOUDINARY_CLOUD_NAME`,
-  `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET_KEY`. Cloudinary uploads require all three
-  Cloudinary values at runtime; when any is empty, `/v1/upload` responds `503` with a
-  configuration message instead of attempting an upload.
+  `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET_KEY`, `PREMBLY_SECRET_KEY`. Cloudinary uploads
+  require all three Cloudinary values at runtime; when any is empty, `/v1/upload` responds
+  `503` with a configuration message instead of attempting an upload. When
+  `PREMBLY_SECRET_KEY` is empty, identity verification submissions return `503` instead of
+  contacting Prembly. A non-empty key must start with `test_sk_` or `live_sk_` or
+  the server refuses to start. Only the ID number is sent to Prembly; the name
+  and date of birth are compared locally against the returned record.
 - `server/.env.example` documents all required and optional keys, including `BREVO_API_KEY` and the
   optional `UPSTASH_REDIS_*` and `CLOUDINARY_*` values. Copy it to `.env` and fill in real values.
 

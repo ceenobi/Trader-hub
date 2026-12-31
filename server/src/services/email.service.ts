@@ -10,6 +10,8 @@ import {
   tenantInviteTemplate,
   trialEndedTemplate,
   trialEndingTemplate,
+  verificationOutcomeTemplate,
+  verificationWarningTemplate,
   verifyAccountTemplate,
 } from "../libs/email-templates.js";
 import { env } from "../config/keys.js";
@@ -257,6 +259,74 @@ export class EmailService {
         outcome,
         suspended,
         dashboardLink: link,
+      }),
+      { tenantId },
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendVerificationWarningEmail({
+    to,
+    businessName,
+    collectedKobo,
+    thresholdKobo,
+    capped,
+    tenantId,
+  }: {
+    to: string;
+    businessName: string;
+    collectedKobo: number;
+    thresholdKobo: number;
+    capped: boolean;
+    tenantId: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    await queueEmail(
+      to,
+      capped
+        ? "Online checkout is paused until you verify your business"
+        : "You’re close to the online payments limit",
+      verificationWarningTemplate({
+        businessName,
+        collectedKobo,
+        thresholdKobo,
+        capped,
+        verificationLink: `${env.CLIENT_URL}/dashboard/settings/verification`,
+      }),
+      { tenantId },
+    );
+    return { success: true, queued: true };
+  }
+
+  static async sendVerificationOutcomeEmail({
+    to,
+    outcome,
+    idType,
+    idLast4,
+    detail,
+    tenantId,
+  }: {
+    to: string;
+    outcome: "approved" | "rejected" | "in_review";
+    idType: string;
+    idLast4: string;
+    detail?: string;
+    tenantId: string;
+  }): Promise<{ success: boolean; queued: boolean }> {
+    const subject =
+      outcome === "approved"
+        ? "Your business is verified"
+        : outcome === "rejected"
+          ? "We couldn’t confirm your identity"
+          : "Your verification is being reviewed";
+    await queueEmail(
+      to,
+      subject,
+      verificationOutcomeTemplate({
+        outcome,
+        idType,
+        idLast4,
+        detail,
+        verificationLink: `${env.CLIENT_URL}/dashboard/settings/verification`,
       }),
       { tenantId },
     );

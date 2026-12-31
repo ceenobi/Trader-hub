@@ -3,6 +3,18 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## New tenant-scoped collections must be wired into deletion/export immediately (2026-12-30)
+
+- **Adding a tenant-scoped model is incomplete until it is in `deleteTenantData` (and `deleteUserOnly` where a user can own rows), the account export, and the `account-deletion.integration.test.ts` model list.** The test enumerates tenant collections explicitly; omitting one leaves private rows alive after "delete account" and makes `/privacy` inaccurate. Add the model to all three in the same change as the model.
+
+## Local full-suite runs against shared Atlas need exported TEST_MONGO_URI and limited concurrency (2026-12-30)
+
+- **`TEST_MONGO_URI=... && npm test` only sets a shell variable, so integration tests skip; use `export TEST_MONGO_URI=...` on its own line.** Also, the dev Atlas cluster is shared and has a 500-collection limit: running the full suite at default test-file concurrency can transiently exceed it (`AtlasError 8000: cannot create a new collection -- already using 501 collections of 500`) and failures skip each DB's cleanup. Run `npm run clean:test-dbs` before/after interrupted runs and use `--test-concurrency=4` (or lower) for local full-suite verification; a 21-second "pass" with 53 skipped is a red flag, not success.
+
+## Verification tables must mirror the actual route guards and stored fields (2026-12-30)
+
+- **When documenting a feature, read the route/model first rather than inferring from the plan summary.** Check whether reads are owner-only vs any role, and use the exact field names from the schema; otherwise `Guide.md` drifts from the code.
+
 ## Local-record support actions (2026-12-29)
 
 - When a local replay service reconstructs an event from stored records, check
@@ -707,3 +719,8 @@ state was changed by the failed probes.
 - To run `admin:grant` against production without printing credentials, read `MONGO_URI`/`DB_NAME` from Render's API inside the shell command substitution, pass them as process env for that single command, and redirect stdout to a local temp file outside the repo. Never echo the file; inspect only sanitized lines or line counts.
 - For live production smoke, store the one-time password and TOTP URI only in temp JSON outside the repo, generate TOTP codes in the smoke script, and print only status/check summaries. After the smoke, tell the owner to rotate the password and move the TOTP secret into an owner-controlled authenticator; once confirmed, delete the temp credential/state files and record completion.
 - Playwright production smoke can use `E2E_BASE_URL=https://ownashop.vercel.app npx playwright test e2e/<temp>.spec.ts --reporter=line`; delete the temp spec afterward so no credential-reading test is committed.
+
+## Mongoose defaults do not backfill existing documents (2026-12-31)
+
+- A schema `default` only applies to new documents. Queries on a newly added field must tolerate missing values (`{ $ne: 1 }`/normalize with `?? 0`), not filter on the default value (`verificationTier: 0`), or every pre-existing tenant silently misses the new behavior. Add an integration test that `$unset`s the new fields to simulate legacy rows.
+- Privacy and docs must describe the flow the code actually performs (KYC sends only the ID number to Prembly and compares name/DOB locally), and helper hints must not promise visibility the server never delivers.

@@ -11,6 +11,8 @@ import Invoice from "../models/invoice.model.js";
 import Payment from "../models/payment.model.js";
 import type { SubscriptionStatus } from "../types/subscription.js";
 import type { BillingPlanId } from "../types/subscription.js";
+import verificationSubmissionModel from "../models/verification-submission.model.js";
+import { tenantVerificationSummary } from "./verification.service.js";
 import { listTenantAudit } from "./audit.service.js";
 
 export type BusinessStanding = "active" | "suspended" | "payments_paused";
@@ -182,6 +184,7 @@ export const getBusinessDetail = async (tenantId: string) => {
     pendingPayments,
     recentPayments,
     recentAudit,
+    latestVerification,
   ] = await Promise.all([
     tenant.owner
       ? authUserModel
@@ -205,6 +208,13 @@ export const getBusinessDetail = async (tenantId: string) => {
       .select("reference planId amount currency status paidAt periodEnd createdAt")
       .lean(),
     listTenantAudit(tenantId, { page: 1, limit: 5 }),
+    verificationSubmissionModel
+      .findOne({ tenantId: id })
+      .sort({ createdAt: -1, _id: -1 })
+      .select(
+        "idType idLast4 status active failureReason provider providerReference submittedAt failedAt reviewedAt reviewerRole reviewReason",
+      )
+      .lean(),
   ]);
 
   const memberUserIds = members.map((member) => member.userId);
@@ -311,5 +321,24 @@ export const getBusinessDetail = async (tenantId: string) => {
       ...item,
       tenant: tenantSummary,
     })),
+    verification: {
+      ...tenantVerificationSummary(tenant),
+      latestSubmission: latestVerification
+        ? {
+            id: latestVerification._id.toString(),
+            idType: latestVerification.idType,
+            idLast4: latestVerification.idLast4,
+            status: latestVerification.status,
+            failureReason: latestVerification.failureReason ?? null,
+            provider: latestVerification.provider,
+            providerReference: latestVerification.providerReference ?? null,
+            submittedAt: latestVerification.submittedAt,
+            failedAt: latestVerification.failedAt ?? null,
+            reviewedAt: latestVerification.reviewedAt ?? null,
+            reviewerRole: latestVerification.reviewerRole ?? null,
+            reviewReason: latestVerification.reviewReason ?? null,
+          }
+        : null,
+    },
   };
 };

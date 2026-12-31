@@ -39,6 +39,7 @@ import {
 import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, REFUND_METHODS } from "../types/invoice.js";
 import { NOTIFICATION_CATEGORIES } from "./notification-types.js";
 import { PAYMENT_RANGES } from "./payment-metrics.js";
+import { VERIFICATION_ID_TYPES } from "./kyc.js";
 import { AUDIT_ACTIONS, AUDIT_GROUP_IDS } from "../types/audit.js";
 import { STAFF_ROLES } from "../types/auth.js";
 
@@ -1508,6 +1509,69 @@ export const adminListWebhookEventsQuerySchema = z
   .refine((query) => !(query.from && query.to && query.from > query.to), {
     message: "The start of the range must come before the end.",
   });
+
+const isoBirthDateSchema = z
+  .string({ message: "Enter your date of birth." })
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, {
+    message: "Use the date picker to choose your date of birth.",
+  })
+  .refine(
+    (value) => {
+      const [year, month, day] = value.split("-").map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (
+        date.getUTCFullYear() !== year ||
+        date.getUTCMonth() !== month - 1 ||
+        date.getUTCDate() !== day
+      ) {
+        return false;
+      }
+      return date.getTime() <= Date.now();
+    },
+    { message: "Enter a valid date of birth." },
+  );
+
+/** Tier 1 identity verification submission (raw BVN/NIN is never stored). */
+export const verificationSubmitSchema = z.strictObject({
+  idType: z.enum(VERIFICATION_ID_TYPES, {
+    message: "Choose BVN or NIN.",
+  }),
+  idNumber: z
+    .string({ message: "Enter your 11-digit number." })
+    .trim()
+    .regex(/^\d{11}$/, { message: "Enter the 11-digit number." }),
+  fullName: z
+    .string({ message: "Enter your full name as it appears on your ID." })
+    .trim()
+    .min(3, { message: "Enter your full name." })
+    .max(120, { message: "Full name is too long." }),
+  dateOfBirth: isoBirthDateSchema,
+});
+
+export const adminVerificationIdParamSchema = z.strictObject({
+  submissionId: z
+    .string({ message: "Choose a verification" })
+    .regex(/^[a-f\d]{24}$/i, { message: "Choose a valid verification" }),
+});
+
+export const adminListVerificationsQuerySchema = z.strictObject({
+  status: z
+    .enum(["manual_review", "pending", "verified", "rejected", "all"])
+    .default("manual_review"),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const adminApproveVerificationSchema = z.strictObject({
+  reason: adminControlOptionalReasonSchema,
+  confirmation: adminControlConfirmationSchema("APPROVE"),
+});
+
+export const adminRejectVerificationSchema = z.strictObject({
+  reason: adminControlRequiredReasonSchema,
+  confirmation: adminControlConfirmationSchema("REJECT"),
+});
 
 /** The same filters, plus an optional business (present = per-business). */
 export const adminListAuditQuerySchema = z

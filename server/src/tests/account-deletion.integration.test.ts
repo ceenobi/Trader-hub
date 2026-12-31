@@ -22,7 +22,7 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
   // The auth handle is Better Auth's database wrapper, not a client we can
   // close; the test runner is started with --test-force-exit for that reason.
   try {
-    const [{ default: tenantModel }, { default: storeModel }, { default: productModel }, { default: stockTransferModel }, { default: StockAdjustment }, { default: customerModel }, { default: invoiceModel }, { default: paymentModel }, { default: LocationActivity }, { default: invitationModel }, { default: subscriptionModel }, { default: subscriptionPaymentModel }, { default: notificationModel }, { default: EmailQueue }, { WebhookEvent }, { deleteTenantData }, { authDb }, { default: AuditLog }, { default: supplierModel }, { default: purchaseOrderModel }, { default: productAliasModel }] =
+    const [{ default: tenantModel }, { default: storeModel }, { default: productModel }, { default: stockTransferModel }, { default: StockAdjustment }, { default: customerModel }, { default: invoiceModel }, { default: paymentModel }, { default: LocationActivity }, { default: invitationModel }, { default: subscriptionModel }, { default: subscriptionPaymentModel }, { default: notificationModel }, { default: EmailQueue }, { WebhookEvent }, { deleteTenantData }, { authDb }, { default: AuditLog }, { default: supplierModel }, { default: purchaseOrderModel }, { default: productAliasModel }, { default: verificationSubmissionModel }] =
       await Promise.all([
         import("../models/tenant.model.js"),
         import("../models/store.model.js"),
@@ -45,6 +45,7 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
         import("../models/supplier.model.js"),
         import("../models/purchase-order.model.js"),
         import("../models/product-alias.model.js"),
+        import("../models/verification-submission.model.js"),
       ]);
 
 
@@ -75,6 +76,7 @@ test("deleting a tenant removes all of its records and auth rows, and leaves oth
       supplierModel,
       purchaseOrderModel,
       productAliasModel,
+      verificationSubmissionModel,
       WebhookEvent,
     ];
     for (const model of tenantScoped) {

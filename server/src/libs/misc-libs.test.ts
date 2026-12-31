@@ -84,7 +84,7 @@ test("next period end prefers a future scheduled payment and otherwise extends t
 });
 
 test("notification types map to exactly one category and filter unknowns", () => {
-  assert.equal(ALL_NOTIFICATION_TYPES.length, 15);
+  assert.equal(ALL_NOTIFICATION_TYPES.length, 19);
   for (const category of NOTIFICATION_CATEGORIES) {
     for (const type of NOTIFICATION_TYPES[category]) {
       assert.equal(categoryForType(type), category);
