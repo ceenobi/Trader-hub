@@ -1,5 +1,7 @@
 # Tiered KYC verification v1 — 2026-12-29
 
+PR: #147 (`feat/kyc-verification` → `staging`). Staging deploy/smoke pending.
+
 Goal: threshold-triggered trader verification without turning KYC into a signup
 gate. v1 covers the threshold foundation plus Tier 1 (BVN/NIN via Prembly) and
 admin manual review. Tier 2 (₦75m), CAC and proof-of-address are deferred.
