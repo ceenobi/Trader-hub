@@ -262,7 +262,7 @@ const runCli = async (): Promise<void> => {
   const { email, name, role, "dry-run": dryRun } = parsed.values;
   if (!email) {
     console.error(
-      'Usage: npm run admin:grant -- --email <email> [--name "Full Name"] [--role admin|super_admin] [--dry-run]',
+      'Usage: yarn admin:grant --email <email> [--name "Full Name"] [--role admin|super_admin] [--dry-run]',
     );
     process.exitCode = 1;
     return;

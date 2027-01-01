@@ -8,8 +8,8 @@
  * are never silently merged.
  *
  * Run once against an existing database:
- *   npm run migrate:normalize-emails
- *   npm run migrate:normalize-emails -- --dry-run
+ *   yarn migrate:normalize-emails
+ *   yarn migrate:normalize-emails --dry-run
  */
 import mongoose from "mongoose";
 import { env } from "../config/keys.js";

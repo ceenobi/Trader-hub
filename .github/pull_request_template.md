@@ -12,8 +12,8 @@
 
 ## Checklist
 
-- [ ] `server`: typecheck and `npm test` pass
-- [ ] `client`: `npm run lint` and `npm run build` pass
+- [ ] `server`: `yarn typecheck` and `yarn test` pass
+- [ ] `client`: `yarn lint` and `yarn build` pass
 - [ ] Staging smoke test run for user-facing changes (`tasks/smoke-test.md`)
 - [ ] No secrets, tokens, or personal data in the diff or logs
 - [ ] Docs or task notes updated when behaviour changed

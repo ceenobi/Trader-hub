@@ -28,7 +28,8 @@ Render (API) + Vercel (client) + Atlas step-by-step: see [DEPLOY.md](./DEPLOY.md
 ## Requirements
 
 - Node.js 22 (CI uses 22)
-- npm
+- Yarn 4 (Berry) via Corepack (`corepack enable`; the version is pinned by
+  `packageManager` in `server/package.json` and `client/package.json`)
 - A MongoDB database (Atlas or local)
 - Optional integrations: Cloudinary (product images), Brevo (email), Paystack
   (subscriptions and invoice payments), Upstash Redis (shared rate limits and
@@ -39,18 +40,19 @@ Render (API) + Vercel (client) + Atlas step-by-step: see [DEPLOY.md](./DEPLOY.md
 ### API
 
 ```sh
+corepack enable        # once per machine
 cd server
 cp .env.example .env   # fill in MONGO_URI, DB_NAME, INVOICE_TOKEN_SECRET, CRON_SECRET, ...
-npm install
-npm run dev            # http://localhost:3800
+yarn install
+yarn dev               # http://localhost:3800
 ```
 
 ### Client
 
 ```sh
 cd client
-npm install
-npm run dev            # http://localhost:3900 (proxies /api to :3800)
+yarn install
+yarn dev               # http://localhost:3900 (proxies /api to :3800)
 ```
 
 Set `CLIENT_URL=http://localhost:3900` in `server/.env` so cookies and email
@@ -73,38 +75,38 @@ Server (`server/`):
 
 | Script | Purpose |
 | --- | --- |
-| `npm run dev` | Start with nodemon + tsx |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Unit tests plus the integration suite (needs `TEST_MONGO_URI`) |
-| `npm run qstash` | Local QStash dev server for workflows |
-| `npm run migrate:stock-conditions` | Backfill `condition` on legacy stock rows |
-| `npm run migrate:product-images` | Rebuild optimized Cloudinary URLs |
-| `npm run migrate:carried-balances` | Consolidate legacy carried-balance invoices |
-| `npm run migrate:normalize-emails` | Lowercase stored email addresses |
-| `npm run migrate:member-store-scope` | Pin team/invite rows to their locations |
-| `npm run reindex:vectors` | Rebuild the AI catalogue index (`--dry-run`, `--tenant=`, `--reset`) |
-| `npm run clean:test-dbs` | Drop leftover `ownashop_test_*` databases from failed runs |
+| `yarn dev` | Start with nodemon + tsx |
+| `yarn typecheck` | `tsc --noEmit` |
+| `yarn test` | Unit tests plus the integration suite (needs `TEST_MONGO_URI`) |
+| `yarn qstash` | Local QStash dev server for workflows |
+| `yarn migrate:stock-conditions` | Backfill `condition` on legacy stock rows |
+| `yarn migrate:product-images` | Rebuild optimized Cloudinary URLs |
+| `yarn migrate:carried-balances` | Consolidate legacy carried-balance invoices |
+| `yarn migrate:normalize-emails` | Lowercase stored email addresses |
+| `yarn migrate:member-store-scope` | Pin team/invite rows to their locations |
+| `yarn reindex:vectors` | Rebuild the AI catalogue index (`--dry-run`, `--tenant=`, `--reset`) |
+| `yarn clean:test-dbs` | Drop leftover `ownashop_test_*` databases from failed runs |
 
 Client (`client/`):
 
 | Script | Purpose |
 | --- | --- |
-| `npm run dev` | Vite dev server on port 3900 |
-| `npm run build` | Typecheck (`tsc -b`) and production build |
-| `npm run lint` | ESLint |
+| `yarn dev` | Vite dev server on port 3900 |
+| `yarn build` | Typecheck (`tsc -b`) and production build |
+| `yarn lint` | ESLint |
 
 ## Testing and CI
 
 CI runs on every push to `main`/`staging`/`master` and every pull request:
 
-- **Server:** `npm ci --ignore-scripts`, rebuild only allow-listed native
-  packages (`bcrypt`, `esbuild`), typecheck, `npm test` against a MongoDB
-  replica set.
-- **Client:** `npm ci --ignore-scripts`, lint, unit tests, build.
+- **Server:** `yarn install --immutable` (Yarn 4 runs build scripts only for
+  packages allow-listed via `dependenciesMeta.built`: `bcrypt` and `esbuild`),
+  typecheck, `yarn test` against a MongoDB replica set.
+- **Client:** `yarn install --immutable`, lint, unit tests, build.
 - **E2E:** the API and client smoke suite (Playwright) against a seeded database.
 
 Both jobs use a read-only token, SHA-pinned actions and cancel superseded runs.
-Dependabot keeps npm dependencies and action pins up to date.
+Dependabot keeps Yarn dependencies and action pins up to date.
 
 ## Conventions
 

@@ -1,3 +1,44 @@
+# Yarn migration — 2027-01-01
+
+Branch `chore/yarn` from `staging`. Replace npm with Yarn 4 (Berry, 4.18.0) in
+`server/` and `client/` as two independent packages (no workspaces). Preserve
+the no-arbitrary-install-scripts policy with Yarn's `dependenciesMeta.built`
+allowlist (`bcrypt`, `esbuild`); Yarn 4 blocks other build scripts by default.
+Historical notes (`tasks/` plans, `Guide.md`, `Progress.md`) stay untouched.
+
+## Server
+- [x] `server/package.json`: add `packageManager: yarn@4.18.0`; move `overrides` → `resolutions`; replace `allowScripts` with `dependenciesMeta.built` for bcrypt + esbuild; `qstash` script → `yarn dlx`.
+- [x] Add `server/.yarnrc.yml` (`nodeLinker: node-modules`, `enableScripts: false`); replace `package-lock.json` with `yarn.lock`; fresh `node_modules` from Yarn.
+- [x] Verify `yarn install --immutable`, `yarn typecheck`, `yarn test` (integration tests skip without `TEST_MONGO_URI`). Result: typecheck pass; tests 240 pass / 54 skipped / 0 fail.
+
+## Client
+- [x] `client/package.json`: add `packageManager: yarn@4.18.0`.
+- [x] Add `client/.yarnrc.yml`; replace `package-lock.json` with `yarn.lock`; `playwright.config.ts` webServer → `yarn dev`.
+- [x] Verify `yarn install --immutable`, `yarn lint`, `yarn test`, `yarn build`. Result: lint 0 errors (2 pre-existing warnings), tests 210/210, build pass.
+
+## CI & infra
+- [x] `.github/workflows/ci.yml`: `corepack enable` after setup-node, drop npm cache keys, `yarn install --immutable` (allowlisted builds run automatically; drop the separate rebuild step), yarn commands, no `--` before script flags.
+- [x] `.github/workflows/e2e.yml`: same swap (`yarn install --immutable`, `yarn playwright install`, `yarn test:e2e`).
+- [x] `.gitignore`: ignore Yarn state (`**/.yarn/*` with standard exceptions; nested packages need the `**/` prefix).
+
+## Docs & agent references
+- [x] README.md, CONTRIBUTING.md, DEPLOY.md (Render build command → `corepack enable && yarn install --immutable`), AGENTS.md, `.github/pull_request_template.md`.
+- [x] `.opencode/agents/*.md` (+ global copies); server script header comments, admin-grant usage text, http-harness comment.
+
+## Verification & handoff
+- [x] Compare top-level resolved versions against the old package-lock; confirm `minimatch` resolution honoured; confirm only bcrypt + esbuild ran build scripts.
+  - Lockfiles were converted via the old `package-lock.json` → Yarn v1 format → Yarn 4 migration, preserving exact versions (fresh resolution would have drifted 80 server / 162 client packages). Only server `minimatch` 11.0.28 → 11.0.33 (+ its `@isaacs/nonrecursive-glob-match` / `picomatch` deps) moved because the `resolutions` override re-resolved within `^11.0.28`; client minimatch stayed 11.0.12.
+  - Yarn install built only `bcrypt` and `esbuild` (server); client blocked `core-js` build script (`enableScripts: false`). A failed fresh-resolution install was discarded and replaced with the migrated lock.
+- [x] Reviewer round; record decision in `.agents/memory/decisions.md`; note Render dashboard build command + Vercel post-merge checks.
+  - Reviewer verdict: PASS (no Critical/Required findings). Nits: corrected client `.yarnrc.yml` and CI install comments to remove the mistaken esbuild reference (client uses rolldown/oxc platform binaries); Yarn caching intentionally omitted; client minimatch 11.0.12 is inherited from the previous client lockfile / no server override applied there.
+
+## Review
+
+- **Lockfile conversion evidence:** temp dir converted `HEAD` `package-lock.json` files to v1 and `yarn@1.22.22 import`; Yarn 4 migrated both to format `__metadata.version: 10` / `cacheKey: 10c0`. Comparison against old lockfiles: all previously locked versions preserved except server `minimatch` 11.0.28 → 11.0.33 (+ `@isaacs/nonrecursive-glob-match` 1.1.13 → 1.1.15, added `picomatch` 4.0.7) from `resolutions: minimatch ^11.0.28`; client minimatch remains 11.0.12. Yarn 4 lock adds benign platform/patch entries (`fsevents` patch, etc.).
+- **Security evidence:** `enableScripts: false` in both packages; only `bcrypt` and `esbuild` have `dependenciesMeta.built: true` (server); install output shows only those two built; client blocked `core-js` script. `yarn install --immutable` passes in both packages.
+- **Verification:** server `yarn typecheck` pass; `yarn test` 240 pass / 54 skipped / 0 fail; client `yarn lint` 0 errors (2 pre-existing warnings), `yarn test` 210/210, `yarn build` pass. Workflow YAML parses for all `.github/workflows/*.yml`.
+- **Handoff / post-merge:** update Render `ownashop-api` and `ownashop-staging` Build Command to `corepack enable && yarn install --immutable` and Start Command to `yarn start` (Node 22 for Corepack); confirm Vercel client build succeeds from `client/yarn.lock` (default install or set `yarn install --immutable` if custom). Nothing committed or pushed yet — changes are in the working tree on `chore/yarn`.
+
 # Paused — Prembly onboarding blocker (2027-01-01)
 
 Tiered KYC verification is shipped to `staging` (PR #147), but Prembly signup is paused while the

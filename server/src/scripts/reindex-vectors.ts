@@ -2,10 +2,10 @@
  * Rebuilds the Upstash Vector index from MongoDB (the catalogue is the source
  * of truth; the index is a cache).
  *
- *   npm run reindex:vectors -- --dry-run          # counts only
- *   npm run reindex:vectors                      # all active tenants
- *   npm run reindex:vectors -- --tenant=<id>      # one business
- *   npm run reindex:vectors -- --reset            # empty each namespace first
+ *   yarn reindex:vectors --dry-run              # counts only
+ *   yarn reindex:vectors                       # all active tenants
+ *   yarn reindex:vectors --tenant=<id>         # one business
+ *   yarn reindex:vectors --reset               # empty each namespace first
  *
  * Needs UPSTASH_VECTOR_REST_URL / UPSTASH_VECTOR_REST_TOKEN, and an index
  * created with an embedding model (text in, text out).

@@ -34,9 +34,9 @@ I want to launch it publicly, something that can be used by users - a well polis
 
 ## Current scope
 
-- This folder contains the implemented TypeScript API: Express 5, MongoDB via Mongoose, cookie sessions stored in MongoDB, queued email delivery, and Paystack subscription onboarding.
-- The product vision in `PRD.md` is broader than the current API. Customer records and invoices now exist, but sales-velocity low-stock prediction, offline sale capture, and automated WhatsApp/SMS delivery are still unimplemented; subscription checkout currently covers account onboarding and does not yet enforce paid access across all feature writes.
-- Current routes include `GET /health`, auth routes under `/v1/auth` (including `GET /v1/auth/account/export` and `DELETE /v1/auth/account`), store and product routes under `/v1`, customer, invoice, and payment routes under `/v1`, the public no-login invoice page at `/pay/:token`, workflow endpoints under `/workflows` (Upstash Workflow/QStash), checkout/status routes under `/v1/subscriptions`, the Paystack webhook at `/webhooks/paystack`, and the protected `GET /cron-email`.
+- This folder contains the implemented TypeScript API (`server/`: Express 5, MongoDB via Mongoose, Better Auth sessions stored in MongoDB, queued email delivery, Paystack subscriptions) and the React Router client (`client/`).
+- The product vision in `PRD.md` is broader than what is implemented. Customer records, invoices, sales-velocity low-stock alerts, offline sale capture (device outbox with idempotent replay), and subscription enforcement (`requireActiveSubscription` guards feature-write routes) now exist; automated WhatsApp/SMS delivery is still unimplemented — the app only builds prefilled `wa.me` share links.
+- Current routes include `GET /health` and `GET /health/ready`, Better Auth under `/api/auth`, auth routes under `/v1/auth` (including `GET /v1/auth/account/export` and `DELETE /v1/auth/account`), stores, products, transfers, upload, subscriptions, tenant, invites, customers, suppliers, purchase-orders, invoices, payments, notifications, reports, audit, ai, and admin routes under `/v1`, the public no-login pages at `/pay/:token` and `/statement/:customerId/:token`, workflow endpoints under `/workflows` (Upstash Workflow/QStash), the Paystack webhook at `/webhooks/paystack`, and the QStash-signed cron endpoints at `/cron-email`, `/cron-subscriptions`, `/cron-uploads`, `/cron-low-stock`, and `/cron-notifications`.
 - `Guide.md` and `Progress.md` contain historical implementation notes and may lag behind the source. When they conflict, follow the current code and update the directly related documentation when changing behavior.
 
 ## Structure
@@ -75,7 +75,7 @@ I want to launch it publicly, something that can be used by users - a well polis
 
 ### Client (React Router data mode)
 
-- The client is a separate Vite + React package in `client/`; run `npm run dev`, `npm run build`, and `npm run lint` from there. `VITE_API_URL` overrides the API base (default `/api/v1`).
+- The client is a separate Vite + React package in `client/`; run `yarn dev`, `yarn build`, and `yarn lint` from there. `VITE_API_URL` overrides the API base (default `/api/v1`).
 - Routing is React Router **data mode**: `createBrowserRouter` in `src/routes/index.tsx`, rendered by `<RouterProvider>` in `src/App.tsx`. Use route objects with `Component`, `ErrorBoundary`, `lazy`, nested `children`, and `index` routes. Read `.agents/skills/react-router` before changing routing, loaders, actions, or navigation.
 - Give every page route a `handle.seo` (`title`, `description`). Pages are default-exported components loaded with `lazy: async () => ({ Component })`, and route folders under `src/routes/` mirror the URL path.
 - Guard auth and onboarding with route `middleware` (`requireAuth`, `guestMiddleware` in `src/middlewares/auth.ts`) and redirect with `throw redirect(...)`. Keep `getSessionQuery` as the single source of session state.
@@ -85,7 +85,7 @@ I want to launch it publicly, something that can be used by users - a well polis
 - Build UI from `src/components/ui/` primitives (`button`, `button-link`, `dialog`/`modal`, `data-table`, `formbox`, `select`, etc.) before adding new ones, and merge classes with `cn` from `@/lib/utils`. Follow `DESIGN.md` tokens and Tailwind mobile-first breakpoints, with 44px touch targets and visible focus states.
 - Keep shareable UI state (search, filters, pagination, tabs) in the URL via `useSearchParams`. Use `useLocation` for path checks, `<Link>`/`<NavLink>` for internal navigation, and `useNavigate` only for imperative, event-driven navigation.
 - Use `formatKobo`, `formatNaira`, and `formatDate` from `@/lib/utils` instead of inline `Intl` formatting. Render skeletons for loading, handle empty/error states explicitly, and surface user-facing errors with `sonner` toasts.
-- Verify client changes with `npm run lint` and `npm run build` (which runs `tsc -b && vite build`) in `client/`.
+- Verify client changes with `yarn lint` and `yarn build` (which runs `tsc -b && vite build`) in `client/`.
 
 ## Agent workflow
 
@@ -116,7 +116,7 @@ request → research (if unknowns) → plan → HUMAN GATE → build → review
 - On `CHANGES`, resume the same builder with the findings; cap at 3 rounds, then
   escalate to the product owner.
 - `researcher`, `planner`, and `reviewer` have `shell` set to `ask`, so
-  read-only commands such as `git log`, `git diff`, and `npm ls` work after
+  read-only commands such as `git log`, `git diff`, and `yarn why` work after
   approval.
 - Read `.agents/memory/index.md` at session start. Record durable decisions in
   `.agents/memory/decisions.md` and corrections in
@@ -186,10 +186,11 @@ request → research (if unknowns) → plan → HUMAN GATE → build → review
 
 ## Runtime and validation
 
-- Run the server from `server/` (`cd server && npm run dev`) so dotenv loads `server/.env`. The default port is `3800`; `PORT` overrides it.
+- Package manager is Yarn 4 (Berry, pinned via `packageManager: yarn@4.18.0` in `server/package.json` and `client/package.json`; enable with `corepack enable`). `server/` and `client/` are independent packages with their own `yarn.lock` and `.yarnrc.yml` (`nodeLinker: node-modules`, `enableScripts: false`). Dependency install scripts run only for packages allow-listed in `dependenciesMeta.*.built` in `package.json` (currently `bcrypt` and `esbuild` in `server/`). Pass script flags directly (`yarn test --test-concurrency=4`, `yarn admin:grant --email ...`), without npm's `--` separator.
+- Run the server from `server/` (`cd server && yarn dev`) so dotenv loads `server/.env`. The default port is `3800`; `PORT` overrides it.
 - Required environment variables in `src/config/keys.ts`: `MONGO_URI`, `NODE_ENV`, `DB_NAME`, `INVOICE_TOKEN_SECRET`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, `CLIENT_URL`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_MONTHLY`, `PAYSTACK_PLAN_SIX_MONTHS`, and `PAYSTACK_PLAN_ANNUAL`. `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EMAIL_OWNER`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `PUBLIC_API_URL`, and `CLOUDINARY_*` are optional according to that file. Keep real values out of source control.
 - Auth runs on Better Auth (`server/src/config/auth.ts`, handler at `/api/auth`): the session cookie is `ownashop.session_token`, HTTP-only and same-site lax, secure in production, 24 hours with hourly refresh. `member` rows hold tenant roles; `Tenant` remains the business profile.
-- There is no server build script. `npm test` runs the focused server unit tests (subscription, product, product-list, product-variants, stock-transfer, upload, payment-initialization, trial, password); broader automated coverage is still thin. The server TypeScript check is `npx tsc --noEmit -p src/tsconfig.json`. CI in `.github/workflows/ci.yml` runs that check plus tests, client lint, and client build. Both jobs install with `npm ci --ignore-scripts`; the server then runs `npm rebuild bcrypt esbuild` so only allow-listed install scripts execute.
+- There is no server build script. `yarn test` runs the focused server unit tests (subscription, product, product-list, product-variants, stock-transfer, upload, payment-initialization, trial, password); broader automated coverage is still thin. The server TypeScript check is `yarn typecheck` (`tsc --noEmit -p src/tsconfig.json`). CI in `.github/workflows/ci.yml` runs that check plus tests, client lint, and client build. Both jobs install with `yarn install --immutable`; Yarn 4 skips dependency install scripts unless allow-listed via `dependenciesMeta.*.built` (only `bcrypt` and `esbuild` in `server/`), so those two build during install.
 
 ## Security and privacy
 

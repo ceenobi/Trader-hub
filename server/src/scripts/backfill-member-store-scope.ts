@@ -8,8 +8,8 @@
  *
  * Idempotent: only rows without a `storeIds` field are updated.
  *
- *   npm run migrate:member-store-scope
- *   npm run migrate:member-store-scope -- --dry-run
+ *   yarn migrate:member-store-scope
+ *   yarn migrate:member-store-scope --dry-run
  */
 import { pathToFileURL } from "node:url";
 import mongoose from "mongoose";

@@ -2,8 +2,8 @@
  * Backfill optimized Cloudinary delivery URLs on existing product images.
  *
  * Run once after deploying the optimized image URLs:
- *   npm run migrate:product-images
- *   npm run migrate:product-images -- --dry-run
+ *   yarn migrate:product-images
+ *   yarn migrate:product-images --dry-run
  *
  * Idempotent: every image with a public ID is rebuilt from that ID, so
  * re-running produces the same urls. Images without a public ID are skipped.
