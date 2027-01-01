@@ -56,6 +56,12 @@ ship the versioned beta agreement gate default-off with an empty approved catalo
       2027-01-01; gate off; checkout/webhook/duplicate/cleanup verified; gate-active checks
       deferred until counsel-approved copy).
 - [ ] Production promotion after explicit owner approval (gate remains off; empty catalog).
+- [ ] Beta agreement activation review (owner + counsel): supply final approved wording,
+      immutable version identifier and effective date; resolve `[OWNER]`/`[LEGAL]` markers; add
+      the catalog entry while the env var is still unset; run gate-active staging smoke
+      (checkbox/evidence, `400` on missing/wrong version, Google hidden/blocked); then activate
+      staging first and production only after explicit owner approval. Gate stays off in the
+      meantime. See `tasks/beta-agreement.md` and `DEPLOY.md`.
 
 # Tiered KYC verification v1 — 2026-12-29
 
