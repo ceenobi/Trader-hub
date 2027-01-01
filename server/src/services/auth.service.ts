@@ -22,6 +22,12 @@ import {
   BLOCKED_SIGN_IN_MESSAGE,
 } from "../libs/auth-messages.js";
 import { DUMMY_PASSWORD_HASH, verifyPassword } from "../libs/password.js";
+import {
+  acceptsActiveVersion,
+  BETA_AGREEMENT_REQUIRED_MESSAGE,
+  resolveBetaAgreement,
+  type ActiveBetaAgreement,
+} from "../libs/beta-agreement.js";
 
 type sessionUser = {
   _id: string;
@@ -167,9 +173,25 @@ const notifyExistingAccount = async ({
 
 export const registerUserService = async (
   formData: AuthFormDataType,
+  activeAgreement: ActiveBetaAgreement = resolveBetaAgreement(
+    env.BETA_AGREEMENT_VERSION,
+  ),
 ): Promise<RegisterUserResult> => {
   const { password, name, phone } = formData;
   const email = formData.email.trim().toLowerCase();
+
+  // Validate before account lookup so a missing/wrong agreement version can
+  // never create anything or reveal whether the email already exists.
+  if (
+    activeAgreement.enabled &&
+    !acceptsActiveVersion(activeAgreement, formData.betaAgreementVersion)
+  ) {
+    return {
+      success: false,
+      status: 400,
+      message: BETA_AGREEMENT_REQUIRED_MESSAGE,
+    };
+  }
 
   const existingUser = await authUserModel
     .findOne({ $or: [{ email }, { phone }] })
@@ -192,6 +214,18 @@ export const registerUserService = async (
       body: { email, name, phone, password },
     });
     createdUserId = created.user.id;
+
+    if (activeAgreement.enabled) {
+      await authUserModel.updateOne(
+        { _id: new Types.ObjectId(created.user.id) },
+        {
+          $set: {
+            betaAgreementVersion: activeAgreement.version,
+            betaAgreementAcceptedAt: new Date(),
+          },
+        },
+      );
+    }
 
     // Created directly instead of through createOrganization: the server-side
     // `userId` path stores member ids as ObjectIds, while session flows store

@@ -10,11 +10,11 @@ Scores and reasoning are in the conversation; this file is the working checklist
 
 | # | Item | Owner | State |
 | --- | --- | --- | --- |
-| 1 | Create `privacy@ownashop.com` and prove it receives | owner | Not started - three documents already publish it |
+| 1 | Create `privacy@ownashop.com` and prove it receives | owner | Open - `ownashop.com` has no MX records (checked 2027-01-01); three documents already publish it |
 | 2 | Run the data-request process | owner | Process written: [`data-request-process.md`](./data-request-process.md) |
 | 3 | Register with the NDPC | owner | Prep notes: [`ndpc-registration.md`](./ndpc-registration.md) |
-| 4 | Beta agreement users accept | owner + counsel | Draft: [`beta-agreement.md`](./beta-agreement.md) |
-| 5 | Alert when the API is down or erroring | owner | **Partly done 2026-12-15** - Render health checks confirmed on both services; external monitor and Sentry projects still need accounts |
+| 4 | Beta agreement users accept | owner + counsel | **Plumbing done 2027-01-01 (default-off)** - versioned acceptance/evidence, `/v1/legal/beta-agreement`, `/beta-agreement`, and signup/invite gate implemented with an empty approved-document catalog and `BETA_AGREEMENT_VERSION` unset; blocked on counsel-approved wording/version/effective date before activation. Draft/markers remain in [`beta-agreement.md`](./beta-agreement.md). |
+| 5 | Alert when the API is down or erroring | owner | **Done** - Render health checks, external UptimeRobot monitors, and Sentry DSNs/rules/source maps are set up; see [`operations-runbook.md`](./operations-runbook.md) §6. |
 | 6 | One real Paystack dispute from the dashboard | owner | Logic is tested with signed webhooks; the provider path is not |
 
 ### Item 5 in detail
@@ -24,23 +24,29 @@ Scores and reasoning are in the conversation; this file is the working checklist
   failed deploys.
 - `/health/ready` was added: it returns 503 when MongoDB is unreachable, so an
   uptime monitor can detect a broken API instead of a process that answers.
-- Still to set up (needs accounts): an external uptime monitor on
-  `/health/ready` and the client, Sentry projects and DSNs on Render. The
-  recommended alert recipients and exact settings are in
-  [`operations-runbook.md`](./operations-runbook.md).
+- **Done:** UptimeRobot monitors the API `/health/ready` endpoint and the
+  client, and Sentry projects, DSNs, alert rules, environment tags, and client
+  source maps are configured as recorded in
+  [`operations-runbook.md`](./operations-runbook.md) §6.
 
 ## P1 - during beta
 
-- **Offline capture.** Payment capture while offline is now implemented
-  (queue + idempotent replay) and a service worker caches the app shell, so a
-  reload with no connection still opens the app. The offline invoice form and
-  outbox list now load from device storage with no connection (local queries
-  use TanStack Query `networkMode: "always"`). Still missing: cached server
-  list data, so pages such as the invoice list or detail opened fresh offline
-  cannot show server records. Query persistence is the next step and is a
-  privacy decision (customer records would sit on the device), so it needs the
-  owner's call. The marketing page's "works offline" claim is true for the
-  loaded app, the offline invoice form/outbox, and the saved payment queue.
+- **Beta readiness staging smoke:** procedure and results record are in
+  [`smoke-test.md`](./smoke-test.md) §6 (disposable trader, Paystack test mode
+  only). Pending staging deployment of the beta-readiness branch; gate-active
+  checks run only after counsel-approved copy is published.
+- **Offline capture (final beta scope).** Device storage keeps the cached
+  customers, locations, and products plus an outbox of invoices created or
+  saved on the device waiting to sync, and queued cash/manual payments
+  (`ownashop.pending-payments.v1`). Payment capture while offline is
+  implemented (queue + idempotent replay) and a service worker caches the app
+  shell, so a reload with no connection still opens the app. The offline
+  invoice form and outbox list load from device storage with no connection
+  (local queries use TanStack Query `networkMode: "always"`). **Not in scope:**
+  a cached copy of the server invoice list or invoice details, TanStack Query
+  persistence, and offline card/online checkout. The marketing page's "works
+  offline" claim covers the loaded app, the offline invoice form/outbox, and
+  the saved payment queue.
 - Integration tests: **done** - `src/tests/` now covers tenant deletion
   (including Better Auth rows and another tenant's data) and payment reversal
   against a real MongoDB. They run in CI against a `mongo` service container

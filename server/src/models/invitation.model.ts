@@ -14,6 +14,8 @@ export interface IInvitation extends Document {
   inviterId: mongoose.Types.ObjectId;
   tokenHash?: string;
   acceptedAt?: Date;
+  betaAgreementVersion?: string;
+  betaAgreementAcceptedAt?: Date;
   /** Locations the invited person will be scoped to once they accept. */
   storeIds?: mongoose.Types.ObjectId[];
   createdAt: Date;
@@ -31,6 +33,8 @@ const InvitationSchema = new mongoose.Schema(
     // in the emailed link, so old links stay opaque in the database.
     tokenHash: { type: String, index: true },
     acceptedAt: Date,
+    betaAgreementVersion: String,
+    betaAgreementAcceptedAt: Date,
     storeIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Store" }], default: [] },
     createdAt: { type: Date, default: Date.now },
   },

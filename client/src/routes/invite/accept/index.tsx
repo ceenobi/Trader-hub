@@ -17,7 +17,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { FormBox } from "@/components/ui/formbox";
+import { useBetaAgreement } from "@/features/legal/api";
+import { BetaAgreementConsent } from "@/features/legal/beta-agreement-consent";
 import { api } from "@/lib/api";
+import {
+  BETA_AGREEMENT_REQUIRED_MESSAGE,
+  betaAgreementPayloadVersion,
+  canSubmitWithBetaAgreement,
+  isBetaAgreementAccepted,
+} from "@/lib/beta-agreement";
 import { queryClient } from "@/lib/utils";
 import { signUpSchema } from "@/lib/validations";
 import { getSessionQuery } from "@/middlewares/auth";
@@ -85,7 +93,18 @@ export default function AcceptInvitePage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [isVisible, setIsVisible] = useState(false);
+  const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null);
   const token = searchParams.get("token") ?? "";
+  const betaQuery = useBetaAgreement();
+  const betaStatus = betaQuery.data;
+  const agreementAccepted = isBetaAgreementAccepted(
+    betaStatus,
+    acceptedVersion,
+  );
+  const canAccept = canSubmitWithBetaAgreement(
+    betaStatus,
+    agreementAccepted,
+  );
   const currentPath = `/invite/accept?token=${encodeURIComponent(token)}`;
   const loginLink = `/auth/login?redirectTo=${encodeURIComponent(currentPath)}`;
 
@@ -120,8 +139,13 @@ export default function AcceptInvitePage() {
       name?: string;
       phone?: string;
       password?: string;
-    }) =>
-      api.post<AcceptTenantInviteResponse["body"]>("/invites/accept", payload),
+    }) => {
+      const betaAgreementVersion = betaAgreementPayloadVersion(betaStatus);
+      return api.post<AcceptTenantInviteResponse["body"]>("/invites/accept", {
+        ...payload,
+        ...(betaAgreementVersion && { betaAgreementVersion }),
+      });
+    },
     onSuccess: (response) => {
       if (response.body.requiresLogin) {
         toast.success(response.message);
@@ -135,6 +159,18 @@ export default function AcceptInvitePage() {
     },
     onError: (error) => toast.error(error.message),
   });
+
+  const acceptExisting = () => {
+    if (!canSubmitWithBetaAgreement(betaStatus, agreementAccepted)) {
+      toast.error(
+        betaStatus
+          ? BETA_AGREEMENT_REQUIRED_MESSAGE
+          : "Check your connection and try again.",
+      );
+      return;
+    }
+    acceptMutation.mutate({ token });
+  };
 
   if (!token) {
     return (
@@ -261,10 +297,27 @@ export default function AcceptInvitePage() {
                 </span>
                 . Accept the invitation to join this business.
               </p>
+              <BetaAgreementConsent
+                className="mt-4"
+                status={betaStatus}
+                isLoading={
+                  betaQuery.isPending ||
+                  (betaQuery.isFetching && !betaStatus && !betaQuery.isError)
+                }
+                isError={betaQuery.isError}
+                isRetrying={betaQuery.isFetching}
+                onRetry={() => void betaQuery.refetch()}
+                accepted={agreementAccepted}
+                onAcceptedChange={(accepted) =>
+                  setAcceptedVersion(
+                    accepted && betaStatus?.enabled ? betaStatus.version : null,
+                  )
+                }
+              />
               <Button
                 className="mt-4 h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
-                disabled={acceptMutation.isPending}
-                onClick={() => acceptMutation.mutate({ token })}
+                disabled={!canAccept || acceptMutation.isPending}
+                onClick={acceptExisting}
               >
                 {acceptMutation.isPending ? (
                   <Loader2 aria-hidden="true" className="animate-spin" />
@@ -298,9 +351,17 @@ export default function AcceptInvitePage() {
         <form
           className="mt-6 space-y-3"
           noValidate
-          onSubmit={handleSubmit((values) =>
-            acceptMutation.mutate({ token, ...values }),
-          )}
+          onSubmit={handleSubmit((values) => {
+            if (!canSubmitWithBetaAgreement(betaStatus, agreementAccepted)) {
+              toast.error(
+                betaStatus
+                  ? BETA_AGREEMENT_REQUIRED_MESSAGE
+                  : "Check your connection and try again.",
+              );
+              return;
+            }
+            acceptMutation.mutate({ token, ...values });
+          })}
         >
           <p className="text-sm leading-6 text-softGray">
             Create your account to join. This email is already verified by the
@@ -335,10 +396,26 @@ export default function AcceptInvitePage() {
             isVisible={isVisible}
             setIsVisible={setIsVisible}
           />
+          <BetaAgreementConsent
+            status={betaStatus}
+            isLoading={
+              betaQuery.isPending ||
+              (betaQuery.isFetching && !betaStatus && !betaQuery.isError)
+            }
+            isError={betaQuery.isError}
+            isRetrying={betaQuery.isFetching}
+            onRetry={() => void betaQuery.refetch()}
+            accepted={agreementAccepted}
+            onAcceptedChange={(accepted) =>
+              setAcceptedVersion(
+                accepted && betaStatus?.enabled ? betaStatus.version : null,
+              )
+            }
+          />
           <Button
             type="submit"
             className="h-12 w-full rounded-full bg-primary text-primary-foreground text-base hover:bg-primary/90"
-            disabled={acceptMutation.isPending}
+            disabled={!canAccept || acceptMutation.isPending}
           >
             {acceptMutation.isPending ? (
               <Loader2 aria-hidden="true" className="animate-spin" />

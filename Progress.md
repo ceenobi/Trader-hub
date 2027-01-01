@@ -1,6 +1,6 @@
 # Ownashop Progress
 
-Updated: 2026-12-30
+Updated: 2027-01-01
 
 Ownashop is a business platform for wholesale traders. The product requirements are
 described in [PRD.md](./PRD.md).
@@ -641,8 +641,9 @@ described in [PRD.md](./PRD.md).
 - **Deferred (admin portal):** stock adjustments and the AI toggle remain
   unimplemented; Phase 2 business controls, staff management and Phase 3
   support actions are implemented (webhook replay and email retry are local
-  record repairs only, never provider calls). Production rollout of Phase 3 is
-  pending explicit owner approval.
+  record repairs only, never provider calls). Phase 3 was promoted to
+  production on 2026-12-29 (PR #142, `f43f199`) and verified with a 15/15 safe
+  smoke.
 
 ### Tiered KYC verification (v1 — 2026-12-29)
 
@@ -685,7 +686,59 @@ described in [PRD.md](./PRD.md).
   `kyc-verification.integration.test.ts` suite (threshold counting/warning/cap
   gating, submission attempts/masking/manual review, admin/owner access),
   client `kyc.test.ts`/admin filter tests and validations.
-- **Status:** implemented on the feature branch; not yet deployed.
+- **Status:** PR #147 merged to `staging` at `1054b4e`; Render
+  `ownashop-staging` is live and the staging API smoke passed 12/12. Not yet
+  promoted to production.
+
+### Beta readiness: disclosures, offline scope and default-off beta agreement gate (2027-01-01)
+
+- **Privacy disclosures:** `/privacy` and `PRIVACY.md` now disclose optional AI
+  order capture through OpenCode's inference API (DeepSeek for text/photo order
+  extraction, Whisper for voice transcription; only when the deployment
+  configures AI and the business owner enables it; Ownashop does not store
+  order photos server-side) and the exact offline scope (cached customers,
+  locations and products, device-created invoices awaiting sync, queued
+  cash/manual payments, an account marker; no cached server invoice list or
+  invoice details). Added beta-agreement acceptance evidence to account data
+  and export. KYC wording preserved.
+- **Beta agreement gate (default off):** optional `BETA_AGREEMENT_VERSION` env
+  with an immutable server-side document catalog in
+  `server/src/libs/beta-agreement.ts` that ships **empty** (no draft or
+  placeholder legal text). An unknown configured version fails startup. Public
+  `no-store` `GET /v1/legal/beta-agreement` returns `{ enabled: false }` while
+  off or the exact approved document while active; client `/beta-agreement`
+  renders loading, disabled, retry and document states.
+- **Enforcement and evidence:** while active, `POST /v1/auth/register` and every
+  `POST /v1/invites/accept` path (existing account, already member, new
+  account) require the exact active version, returning `400` with
+  `"Review and accept the current Beta Agreement to continue."` before creating
+  a user/workspace or claiming the invite. Successful acceptance stores
+  `betaAgreementVersion` and server-time `betaAgreementAcceptedAt` on the user
+  and, for invite joins, atomically on the invitation (`releaseInvite` unsets
+  evidence on downstream failure). Existing accounts are not retroactively
+  prompted. An Express guard before Better Auth permanently blocks the unused
+  Better Auth organization-plugin HTTP endpoints (Ownashop owns team/invitation
+  flows) and, while active, returns `403` `no-store` for public
+  `POST /api/auth/sign-up/email`, OTP sign-in/send routes, social sign-in and
+  OAuth callbacks. `emailOTP` also sets `disableSignUp: true`, so OTP sign-in
+  cannot create an account even with the gate off; Google is omitted
+  server-side, `/v1/auth/providers` returns `google: false`, and
+  registration/invite screens hide Google and require an explicit checkbox.
+  Activation is blocked on counsel-approved wording, version and effective
+  date (`tasks/beta-agreement.md`, `DEPLOY.md`).
+- **Offline scope final:** device storage keeps only cached catalogue and
+  outbox/queued payments; no server invoice list/detail caching or query
+  persistence (documented in `tasks/beta-readiness.md`, Help and cookies page).
+- **Docs/tests:** `tasks/beta-readiness.md` marks UptimeRobot/Sentry monitoring
+  done (`tasks/operations-runbook.md` §6) and mailbox/MX plus the real dispute
+  remain open; updated `DEPLOY.md`, `Guide.md`, `tasks/smoke-test.md`. Server
+  unit `beta-agreement.test.ts` (6/6) plus `auth-providers.test.ts` (2/2) and
+  full local suite (240 pass / 0 fail / 54 integration skipped because local
+  Mongo DNS is blocked); `beta-agreement.integration.test.ts` is registered for
+  CI; client tests 210/210, lint 0 errors (2 known warnings), build passes.
+  Independent reviewer verdict: PASS.
+- **Status:** implemented on `feat/beta-readiness`; staging deploy and safe
+  smoke run after PR merge.
 
 ## Not yet implemented
 
@@ -696,10 +749,12 @@ described in [PRD.md](./PRD.md).
   on demand, not automatically in the background when connectivity returns.
   Card payments and online checkout are also online-only; only offline
   cash/manual payments are queued.
-- AI provider production readiness: real live extraction requires provider
-  credit, photo/voice flows are covered only by fakes/unit tests so far, and
-  `/privacy` + `PRIVACY.md` still need the AI sub-processor entry before
-  turning a real provider on in production.
+- AI provider production readiness: `/privacy` + `PRIVACY.md` now name
+  OpenCode's inference API (DeepSeek extraction, Whisper transcription) as the
+  optional sub-processor, but legal review of those sub-processor terms remains
+  open before enabling live capture in production. Real live extraction also
+  requires provider credit, and photo/voice flows are covered only by
+  fakes/unit tests so far.
 - Live staging/production smoke checks in `tasks/smoke-test.md` still need to be
   run end to end (interactive staff login + 2FA and trader redirect need
   credentials); also confirm the production Paystack webhook is subscribed to

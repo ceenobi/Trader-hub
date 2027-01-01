@@ -968,6 +968,12 @@ export const cancelTransferSchema = z.strictObject({
   reason: z.string().trim().max(280).optional(),
 });
 
+export const betaAgreementVersionField = z
+  .string()
+  .trim()
+  .max(64, { message: "Invalid Beta Agreement version" })
+  .optional();
+
 export const signUpSchema = z.object({
   name: z
     .string({ message: "Full name is required" })
@@ -998,6 +1004,7 @@ export const signUpSchema = z.object({
     .refine((num) => /^\+\d{10,15}$/.test(num), {
       message: "Phone number must start with + and contain 10-15 digits",
     }),
+  betaAgreementVersion: betaAgreementVersionField,
 });
 
 const loginIdentifierSchema = z
@@ -1116,6 +1123,7 @@ export const acceptTenantInviteSchema = z.strictObject({
     })
     .optional(),
   password: passwordSchema.optional(),
+  betaAgreementVersion: betaAgreementVersionField,
 });
 
 export const updateTenantMemberSchema = z

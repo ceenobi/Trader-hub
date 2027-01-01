@@ -15,6 +15,8 @@ export type AuthFormDataType = {
   password: string;
   name: string;
   phone: string;
+  /** Present only when the client accepted an active beta agreement. */
+  betaAgreementVersion?: string;
 };
 
 export type LoginFormDataType = {

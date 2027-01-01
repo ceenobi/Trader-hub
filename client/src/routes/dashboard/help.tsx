@@ -113,7 +113,7 @@ const topics: HelpTopic[] = [
       {
         question: "Can I create an invoice without a connection?",
         answer:
-          "Yes. Once you have opened Ownashop online on this phone, your customers, locations, and products are saved for offline use. An invoice created offline is saved on this phone and sent automatically when you are back online. Stock and credit are checked when it syncs; if stock is short, it shows as needing attention so you can adjust the quantity and retry or discard it. A saved cash or bank-transfer payment that cannot send stays listed with the reason until you retry or discard it, and discarding asks for confirmation.",
+          "Yes. Once you have opened Ownashop online on this phone, your customers, locations, and products are saved for offline use. An invoice created offline is saved on this phone and sent automatically when you are back online. Your server invoice list and invoice details are not saved on the phone, so only invoices created or saved there while offline are available without a connection. Stock and credit are checked when it syncs; if stock is short, it shows as needing attention so you can adjust the quantity and retry or discard it. A saved cash or bank-transfer payment that cannot send stays listed with the reason until you retry or discard it, and discarding asks for confirmation.",
       },
       {
         question: "What happens to offline invoices and payments if I sign out?",

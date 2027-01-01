@@ -38,6 +38,7 @@ export const acceptTenantInviteController = tryCatchFn(
       phone: req.body.phone,
       password: req.body.password,
       sessionUserId: req.session.userId,
+      betaAgreementVersion: req.body.betaAgreementVersion,
     });
 
     if (!result.success) {

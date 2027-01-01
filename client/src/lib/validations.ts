@@ -292,6 +292,11 @@ export const signUpSchema = z.object({
     .refine((num) => /^\+\d{10,15}$/.test(num), {
       message: "Phone number must start with + and contain 10-15 digits",
     }),
+  betaAgreementVersion: z
+    .string()
+    .trim()
+    .max(64, { message: "Invalid Beta Agreement version" })
+    .optional(),
 });
 
 const loginIdentifierSchema = z

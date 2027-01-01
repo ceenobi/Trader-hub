@@ -42,6 +42,7 @@ From `server/src/app.ts`:
 | `/v1/subscriptions` | `routes/subscription.routes.ts` | Plans, free trial, current subscription, checkout, checkout status, cancel, resume renewal, and card-update link. |
 | `/v1/tenant` | `routes/tenant.routes.ts` | Business summary, members, invitations, and owner-only Tier 1 identity verification. |
 | `/v1/invites` | `routes/invite.routes.ts` | Public invitation lookup and acceptance. |
+| `/v1/legal` | `routes/legal.routes.ts` | Public `no-store` beta agreement status/document (no auth). |
 | `/webhooks/paystack` | controller directly | Raw body is captured for signature verification. |
 
 Global middleware order: request timestamp → `/health` → pino HTTP logger → CORS → Helmet →
@@ -121,7 +122,8 @@ new and existing accounts (an existing address gets a verification code or an "a
 email instead), so it cannot be used for enumeration. No session is created.
 
 `signUpSchema`: name ≥ 3 chars; valid email; password ≥ 8 chars with uppercase, lowercase, digit,
-and special character; phone `^\+\d{10,15}$`.
+and special character; phone `^\+\d{10,15}$`; optional bounded `betaAgreementVersion`
+(required to match the active approved version when the beta gate is on).
 
 ### POST `/v1/auth/login`
 
@@ -174,6 +176,58 @@ The provider is only registered when both values exist.
   sign-in fails with "account not linked" instead of merging silently.
 - In development the Vite proxy forwards `/api/auth` to the API without
   stripping the prefix; production must expose `/api/auth` the same way.
+- While the beta agreement gate is active, the provider is not registered at
+  all, `/v1/auth/providers` returns `{ google: false }`, and the auth screens
+  hide Google; existing Google sessions expire naturally.
+
+### Beta agreement gate (default off)
+
+- **Switch:** optional `BETA_AGREEMENT_VERSION` in `server/src/config/keys.ts`.
+  Unset/empty disables the gate. A non-empty value must match an immutable
+  entry in `BETA_AGREEMENT_DOCUMENTS` (`server/src/libs/beta-agreement.ts`,
+  shipped empty) or startup throws. No draft/placeholder legal text is in the
+  repo catalog until counsel approves it.
+- **Public endpoint:** `GET /v1/legal/beta-agreement` (`no-store`, no auth)
+  returns `{ enabled: false }` while off, or
+  `{ enabled: true, version, effectiveDate, title, sections }` while active.
+  The client `/beta-agreement` page renders this exact document (loading,
+  disabled, retry, and document states) and is only linked from consent rows
+  when active.
+- **Enforcement:** when active, registration (`POST /v1/auth/register`) and
+  every `POST /v1/invites/accept` path (existing account, already-member
+  short-circuit, new account) require the exact active `betaAgreementVersion`
+  in the body. Missing/wrong returns `400` with
+  `"Review and accept the current Beta Agreement to continue."` before any
+  user/workspace creation, membership change, or invitation claim; the invite
+  stays `pending`. Disabled behavior is unchanged and ignores the optional
+  field.
+- **Evidence:** successful acceptance stores `betaAgreementVersion` and a
+  server-time `betaAgreementAcceptedAt` on the user and, for invitation joins,
+  on the invitation. `claimInvite` writes invitation status, `acceptedAt`, and
+  both fields atomically; `releaseInvite` unsets them on downstream failure.
+  Existing-user and already-member paths update the user with the same
+  timestamp; account export includes user fields and the invitation projection
+  includes both fields. Duplicate unauthenticated registration does not
+  overwrite existing evidence. Existing users are not retroactively prompted.
+- **No bypasses:** an Express guard
+  (`server/src/middlewares/beta-agreement-auth.middleware.ts`) runs before
+  Better Auth. It permanently blocks all `/api/auth/organization/*` plugin
+  endpoints (Ownashop manages teams, invitations, store scoping and audit
+  through `/v1`; the plugin hooks also reject create/accept/invite), and with
+  the gate active it rejects `POST /api/auth/sign-up/email`,
+  `POST /api/auth/sign-in/email-otp`,
+  `POST /api/auth/email-otp/send-verification-otp`,
+  `POST /api/auth/sign-in/social` and `/api/auth/callback/*` with `403` and
+  `no-store`. Internal `auth.api.*` calls from registration/invite/admin flows
+  do not pass through these HTTP routes. `emailOTP` also sets
+  `disableSignUp: true` so OTP sign-in can never create an account even while
+  the gate is off, `organization({ allowUserToCreateOrganization: false })` is
+  set, and Google OAuth is disabled server-side while active (see above).
+- **Activation/rollback:** deploy with env unset (catalog can already contain
+  the approved entry), enable on staging first and verify, then production
+  after owner approval. Rollback is unsetting the env and restarting; accepted
+  evidence stays as history. Never edit an accepted version; publish a new
+  version/effective date.
 
 ### Migrating legacy data
 
@@ -828,9 +882,10 @@ Mounted at `/v1/invoices`. Customer-facing money records; the server owns all pr
   (discard asks first), while network, auth and transient server failures leave it pending for
   automatic retry. Device data (IndexedDB catalogue/outbox, the active-user marker, and
   `ownashop.pending-payments.v1`) is cleared on logout, account deletion, and when another user
-  signs in on the same device. Card payments and online checkout remain online-only. Playwright
-  smoke tests cover offline invoice capture and sync, resolving a stock conflict, and the discard
-  confirmation.
+  signs in on the same device. This is the final beta offline scope: it deliberately does **not**
+  cache the server invoice list or invoice details, use TanStack Query persistence, or support
+  offline card/online checkout. Playwright smoke tests cover offline invoice capture and sync,
+  resolving a stock conflict, and the discard confirmation.
 
 ### Public invoice page
 `GET /pay/:token` (no session) serves a small server-rendered HTML bill: business logo and
@@ -1330,9 +1385,13 @@ feature and the endpoint answers `503`. Any OpenAI-compatible endpoint works
   (`tenant-<id>`), with no PII in metadata. It is refreshed best-effort on
   product/customer writes, rebuilt with `npm run reindex:vectors -- [--dry-run]
   [--tenant=<id>] [--reset]`, and deleted with the tenant on account deletion.
-- Privacy: enabling a real provider makes it a sub-processor - update
-  `PRIVACY.md`, `/privacy` and the sub-processor list first. Prompts and raw order
-  text are never logged.
+- Privacy: OpenCode's inference API is the named AI sub-processor (DeepSeek
+  extracts text/photo orders; Whisper transcribes voice notes), documented in
+  `PRIVACY.md` and `/privacy` with the conditions (deployment configures AI
+  and the business owner enables it; photos are not stored on Ownashop
+  servers). Legal review of the sub-processor terms remains an open owner item
+  before enabling live capture in production. Prompts and raw order text are
+  never logged.
 
 ## Data check module
 

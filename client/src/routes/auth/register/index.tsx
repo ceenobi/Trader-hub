@@ -10,7 +10,15 @@ import ActionBtn from "@/components/ui/actionBtn";
 import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "@/components/ui/google-icon";
 import { useAuthProviders } from "@/features/auth/api";
+import { useBetaAgreement } from "@/features/legal/api";
+import { BetaAgreementConsent } from "@/features/legal/beta-agreement-consent";
 import { signInWithGoogle } from "@/lib/auth-client";
+import {
+  BETA_AGREEMENT_REQUIRED_MESSAGE,
+  betaAgreementPayloadVersion,
+  canSubmitWithBetaAgreement,
+  isBetaAgreementAccepted,
+} from "@/lib/beta-agreement";
 import { useMutation } from "@tanstack/react-query";
 import type { RegisterResponse } from "@/types";
 import { api } from "@/lib/api";
@@ -20,8 +28,19 @@ import { toast } from "sonner";
 
 export default function Register() {
   const [isVisible, setIsVisible] = useState<boolean>(false);
+  const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null);
   const providersQuery = useAuthProviders();
-  const googleEnabled = providersQuery.data?.body.google ?? false;
+  const betaQuery = useBetaAgreement();
+  const betaStatus = betaQuery.data;
+  const agreementAccepted = isBetaAgreementAccepted(
+    betaStatus,
+    acceptedVersion,
+  );
+  // Hide Google unless the agreement status is known and inactive, so a stale
+  // provider cache can never show a bypass while the gate is active.
+  const googleEnabled =
+    (providersQuery.data?.body.google ?? false) &&
+    betaStatus?.enabled === false;
   const {
     register,
     handleSubmit,
@@ -34,7 +53,11 @@ export default function Register() {
 
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof signUpSchema>) => {
-      return api.post<RegisterResponse["body"]>("/auth/register", data);
+      const betaAgreementVersion = betaAgreementPayloadVersion(betaStatus);
+      return api.post<RegisterResponse["body"]>("/auth/register", {
+        ...data,
+        ...(betaAgreementVersion && { betaAgreementVersion }),
+      });
     },
     onSuccess: (res, variables) => {
       if (res.success) {
@@ -52,7 +75,19 @@ export default function Register() {
     },
   });
 
+  const canSubmit =
+    canSubmitWithBetaAgreement(betaStatus, agreementAccepted) &&
+    !mutation.isPending;
+
   const onSubmit = (data: z.infer<typeof signUpSchema>) => {
+    if (!canSubmitWithBetaAgreement(betaStatus, agreementAccepted)) {
+      toast.error(
+        betaStatus
+          ? BETA_AGREEMENT_REQUIRED_MESSAGE
+          : "Check your connection and try again.",
+      );
+      return;
+    }
     mutation.mutate(data);
   };
 
@@ -124,10 +159,27 @@ export default function Register() {
           isVisible={isVisible}
           setIsVisible={setIsVisible}
         />
+        <BetaAgreementConsent
+          status={betaStatus}
+          isLoading={
+            betaQuery.isPending ||
+            (betaQuery.isFetching && !betaStatus && !betaQuery.isError)
+          }
+          isError={betaQuery.isError}
+          isRetrying={betaQuery.isFetching}
+          onRetry={() => void betaQuery.refetch()}
+          accepted={agreementAccepted}
+          onAcceptedChange={(accepted) =>
+            setAcceptedVersion(
+              accepted && betaStatus?.enabled ? betaStatus.version : null,
+            )
+          }
+        />
         <ActionBtn
           text="Create account"
           type="submit"
           loading={mutation.isPending}
+          disabled={!canSubmit}
           className="h-11 w-full rounded-full bg-primary text-primary-foreground text-body hover:bg-primary/90"
         />
       </form>

@@ -745,6 +745,21 @@ const routes: RouteObject[] = [
         },
       },
       {
+        path: "beta-agreement",
+        handle: {
+          seo: {
+            title: "Beta Agreement",
+            description:
+              "The approved Ownashop beta agreement, version, and effective date when one is published.",
+          },
+        },
+        lazy: async () => {
+          const { default: Component } =
+            await import("./beta-agreement");
+          return { Component: Component };
+        },
+      },
+      {
         path: "privacy",
         handle: {
           seo: {

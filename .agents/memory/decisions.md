@@ -3,6 +3,88 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Beta agreement gate is versioned, server-catalogued and default-off — 2027-01-01
+
+- **Context:** Beta users need a versioned agreement recorded against them, but
+  no counsel-approved wording exists yet and draft text must not be published.
+- **Decision:** `BETA_AGREEMENT_VERSION` is optional and unset by default. The
+  immutable approved-document catalog in `server/src/libs/beta-agreement.ts`
+  ships empty; a non-empty env version with no exact catalog entry (or a
+  mismatched entry version) throws at startup. `GET /v1/legal/beta-agreement`
+  is public, `no-store`, and returns `{ enabled: false }` while off or the exact
+  document while active; `/beta-agreement` renders the same states. When active,
+  registration and every invite-acceptance path require the exact active
+  `betaAgreementVersion` before lookup/claim/creation (`400` with
+  `"Review and accept the current Beta Agreement to continue."`). Successful
+  acceptance stores `betaAgreementVersion` and server-time
+  `betaAgreementAcceptedAt` on the user and, for invite joins, atomically on the
+  invitation; `releaseInvite` unsets evidence on downstream failure. Existing
+  accounts are not retroactively prompted and duplicate registration never
+  overwrites evidence. A pre-Better-Auth Express guard permanently blocks the
+  unused `/api/auth/organization/*` plugin endpoints (the app owns teams,
+  invitations, store scoping and audit through `/v1`; plugin hooks also reject
+  create/invite/accept), and while active rejects `POST
+  /api/auth/sign-up/email`, `/api/auth/sign-in/email-otp`,
+  `/api/auth/email-otp/send-verification-otp`, `/api/auth/sign-in/social` and
+  `/api/auth/callback/*` with `403 no-store`. `emailOTP` sets
+  `disableSignUp: true` (OTP sign-in can never create an account, even gate
+  off), `organization({ allowUserToCreateOrganization: false })` is set,
+  Google is omitted server-side and `/v1/auth/providers` returns `google:false`
+  (no post-OAuth interstitial); forms hide Google and require a checkbox, and
+  callers stay blocked while status is loading/errored. Account export includes
+  user and invitation evidence fields.
+- **Consequences:** Activation is blocked on counsel-approved wording, immutable
+  version id and effective date, added as a new catalog entry and enabled first
+  on staging (`tasks/beta-agreement.md`, `DEPLOY.md`). Rollback is unsetting the
+  env var; evidence remains historical. Enabling the gate disables Google
+  sign-in entirely for that period. Never publish draft/placeholder legal text
+  or edit an accepted version; publish a new version instead.
+
+## Beta offline scope is final at cached catalogue plus local outbox — 2027-01-01
+
+- **Context:** Earlier notes left server invoice list/detail caching and TanStack
+  Query persistence as "next steps", which would put financial records on the
+  device and change the privacy posture.
+- **Decision:** Beta offline capture stays at cached customers, locations and
+  products, invoices created or saved on the device awaiting sync, queued
+  cash/manual payments, and an account marker. Do **not** cache the server
+  invoice list or invoice details, do not add query persistence, and keep card
+  payments/online checkout online-only. `/privacy`, `/cookies`, Help,
+  `PRIVACY.md`, `tasks/beta-readiness.md` and `Guide.md` state this explicitly.
+- **Consequences:** Pages showing server invoice records require a connection;
+  local outbox/invoice creation and cash/manual queue still work offline and
+  clear on sign-out, account deletion, or account switch.
+
+## Optional AI order capture names OpenCode inference API as sub-processor — 2027-01-01
+
+- **Context:** Optional AI order capture sends pasted text, photos and voice
+  notes to configured AI providers; the privacy documents did not name them.
+- **Decision:** Disclose OpenCode's inference API as the AI sub-processor:
+  DeepSeek extracts order details from text and photos, Whisper transcribes
+  voice notes. It is active only when the deployment configures AI and the
+  business owner enables it; the provider receives the submitted text, photo or
+  voice; Ownashop does not store order photos on its servers. `/privacy`,
+  `PRIVACY.md`, `Guide.md` and `DEPLOY.md` state this; KYC/Prembly wording is
+  preserved.
+- **Consequences:** Legal review of OpenCode/DeepSeek/Whisper data-processing,
+  retention and cross-border terms remains an owner blocker before enabling
+  live capture in production; provider credit is also still required.
+
+## Beta smoke uses staging, disposable trader data and Paystack test mode only — 2027-01-01
+
+- **Context:** Beta readiness needs an end-to-end staging check without touching
+  production or leaving test accounts behind.
+- **Decision:** Staging smoke creates a clearly labelled disposable trader and
+  test records, uses Paystack **test mode** checkout/webhook only, verifies the
+  staging webhook returns `200` and paid state is idempotent, then removes temp
+  staff/invites and deletes the temp owner (plus cancels any test-mode
+  subscription). Record only date, commit, environment and result metadata in
+  `tasks/smoke-test.md` §6; never record emails, phones, card details, cookies,
+  TOTP values or secrets. Gate-active checks run only after counsel-approved
+  copy exists in the catalog.
+- **Consequences:** Production changes and live Paystack flows remain out of
+  scope until explicit owner approval; the real-dispute item stays open.
+
 ## Tiered KYC verification v1 is threshold-triggered and Prembly-backed — 2026-12-30
 
 - **Context:** Traders need a path to lift online-payment limits once lifetime
