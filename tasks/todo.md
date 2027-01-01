@@ -1,3 +1,13 @@
+# API root route — 2027-01-02
+
+Branch `fix/api-root-route` from `staging`. Root probes (`GET /`) hit the API
+origin with no matching route, and `sendErrorResponse` logged the 404 at error
+level (Render logs noise after deploys).
+
+- [x] Add `GET /` before request logging, returning `{ status: "success", message: "Ownashop API" }`; `/health` remains the liveness check.
+- [x] Add root assertion to `http-core.integration.test.ts`; verify typecheck + tests.
+- [ ] CI / PR / merge.
+
 # Yarn migration — 2027-01-01
 
 Branch `chore/yarn` from `staging`. Replace npm with Yarn 4 (Berry, 4.18.0) in

@@ -27,6 +27,14 @@ test("HTTP core: health, auth routes, sessions, cron gates, webhooks and 404s", 
     ]);
 
     await withServer(async (baseUrl) => {
+      // Root probes get a simple 200 instead of a logged 404.
+      const root = await request(baseUrl, "/");
+      assert.equal(root.status, 200);
+      assert.deepEqual(root.json, {
+        status: "success",
+        message: "Ownashop API",
+      });
+
       // Liveness and readiness both report healthy while Mongo is connected.
       const health = await request(baseUrl, "/health");
       assert.equal(health.status, 200);
