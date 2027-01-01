@@ -38,7 +38,7 @@ orchestrator for the changed-file list if the handoff is incomplete.
 
 ## Access
 
-- **Read / shell (approval-gated):** `git log`, `git diff`, `npm ls`, `ls`,
+- **Read / shell (approval-gated):** `git log`, `git diff`, `yarn why`, `ls`,
   `cat`, and similar read-only commands.
 - **Not allowed:** editing files, running builds/tests/installs, or spawning
   subagents.

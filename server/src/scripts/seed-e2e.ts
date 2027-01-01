@@ -12,7 +12,7 @@ import subscriptionModel from "../models/subscription.model.js";
  * `client/.e2e-seed.json` with the credentials and invoice link.
  *
  * Run from `server/` with the API already listening:
- *   npx tsx src/scripts/seed-e2e.ts
+ *   yarn tsx src/scripts/seed-e2e.ts
  * It is idempotent: a repeat run reuses the owner, store, product and customer
  * and adds one more invoice.
  */

@@ -75,13 +75,19 @@ Caveats of cross-site cookies on free plans:
 Create a **Web Service** from this repo with:
 
 - Root directory: `server`
-- Build command: `npm ci --ignore-scripts && npm rebuild bcrypt esbuild`
-- Start command: `npm start` (`tsx src/index.ts`; `tsx` is a production dependency)
+- Build command: `corepack enable && yarn install --immutable`
+- Start command: `yarn start` (`tsx src/index.ts`; `tsx` is a production dependency)
 - Health check path: `/health` (liveness - Render restarts the service from it)
 - Readiness check for uptime monitors: `/health/ready` (returns 503 when MongoDB is
   unreachable, so a monitor catches a broken API; see `tasks/operations-runbook.md`)
 - Region: closest to your users (Frankfurt works well for Nigeria; Atlas must allow Render's
   egress or `0.0.0.0/0` in its network access list).
+
+Existing services (`ownashop-api`, `ownashop-staging`) are configured in the Render
+dashboard, so update their Build Command to
+`corepack enable && yarn install --immutable` and Start Command to `yarn start`
+when deploying the Yarn migration. `corepack` is bundled with Node 22 (set the
+service's Node version to 22 if it is not already).
 
 Environment variables:
 
@@ -164,7 +170,7 @@ UPSTASH_VECTOR_REST_TOKEN=...
 - Free-tier models on OpenCode's inference API are refused (HTTP 403) to
   non-OpenCode clients; the app needs paid models or a Go subscription.
 - After deploying, fill the Vector index once
-  (`cd server && npm run reindex:vectors`) and turn order capture on in
+  (`cd server && yarn reindex:vectors`) and turn order capture on in
   Settings -> Business profile (owner only). Leaving `AI_API_KEY` unset keeps
   the feature hidden and everything else working.
 - OpenCode's inference API is the named AI sub-processor (DeepSeek for order
@@ -231,6 +237,11 @@ preview branches.
 build still succeeds, it just ships no source maps. The client's release name is the
 deployed commit (`VERCEL_GIT_COMMIT_SHA`), which is also what the maps are uploaded
 under, and its environment comes from `VERCEL_ENV` (`production` / `preview`).
+
+Dependencies install with Yarn 4 (Corepack reads `packageManager` from
+`client/package.json`, lockfile `client/yarn.lock`), which Vercel detects from
+`yarn.lock`. If the project has a custom Install Command, set it to
+`yarn install --immutable`.
 
 `VITE_*` values are baked in at build time, so change them in the project settings and
 redeploy, not at runtime. `client/vercel.json` rewrites every path to `index.html` so deep links
@@ -350,7 +361,7 @@ database (or use this CLI for repairs); it never demotes and only creates or
 promotes member-less accounts:
 
 ```
-npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admin
+yarn admin:grant --email staff@example.com --name "Staff Name" --role admin
 # options: --role admin|super_admin (default admin), --dry-run
 ```
 

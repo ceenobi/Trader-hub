@@ -6,7 +6,7 @@
  * Only touches databases with that exact prefix, so it can never reach real
  * data. Do not run it while another test run is in progress.
  *
- *   npm run clean:test-dbs
+ *   yarn clean:test-dbs
  */
 import mongoose from "mongoose";
 import { env } from "../config/keys.js";

@@ -3,6 +3,29 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Package manager is Yarn 4 (Berry) for `server/` and `client/` — 2027-01-01
+
+- **Context:** The repo had two independent npm packages (`server/` and `client/`)
+  with `package-lock.json`; CI and Render enforced an install-script allowlist via
+  `npm ci --ignore-scripts` + `npm rebuild bcrypt esbuild`.
+- **Decision:** Use Yarn 4.18.0 via Corepack (`packageManager: yarn@4.18.0`) in
+  both packages, each with its own `yarn.lock` and `.yarnrc.yml`
+  (`nodeLinker: node-modules`, `enableScripts: false`). Yarn 4 blocks dependency
+  build scripts by default; the allowlist moves to `dependenciesMeta.*.built`
+  (`bcrypt`, `esbuild` on server), so `yarn install --immutable` replaces the npm
+  ci/rebuild two-step in CI and Render. npm `overrides` becomes Yarn
+  `resolutions` (`minimatch: ^11.0.28`). Script flags are passed without npm's
+  `--` separator (`yarn admin:grant --email ...`). Lockfiles were converted via
+  old `package-lock.json` → Yarn v1 format → Yarn 4 migration to preserve exact
+  resolved versions instead of re-resolving within ranges. Vercel detects
+  `yarn.lock`; existing Render services need their dashboard Build/Start commands
+  updated (`corepack enable && yarn install --immutable`, `yarn start`).
+- **Consequences:** Only `bcrypt` and `esbuild` run install scripts. Server
+  `minimatch` resolved 11.0.28 → 11.0.33 (still within `^11.0.28`); all other
+  previously locked versions preserved. `package-lock.json` files are removed
+  and historical `tasks/` / `Guide.md` / `Progress.md` npm references are left
+  untouched. Dependabot keeps using its `npm` ecosystem, which reads `yarn.lock`.
+
 ## Beta staging smoke passed with the agreement gate default-off — 2027-01-01
 
 - **Context:** PR #149 merged into `staging` at `085cd88`; the owner wanted a
@@ -139,6 +162,24 @@ See `.agents/memory/index.md` for the format and rules.
   is pending or under review. `/privacy`, `PRIVACY.md` and `.env.example` list
   Prembly and the retention rules; deployment needs `PREMBLY_SECRET_KEY` set
   or submissions answer 503.
+
+## Semble MCP adopted for first-move code navigation — 2027-01-01
+
+- **Context:** Evaluated MinishLab Semble (local CPU hybrid code search served
+  over MCP) against real queries on this monorepo to cut agent context usage.
+- **Decision:** Installed `semble[mcp]` as a uv tool (`~/.local/bin/semble`,
+  v0.9.2) and registered it as a global OpenCode MCP server in
+  `~/.config/opencode/opencode.jsonc` under `mcp.servers.semble`. Use it for
+  concept-to-code navigation ("where is X handled?"); always use grep/ripgrep
+  for coverage or audit questions ("every call site of X") because semantic
+  top-k results are not exhaustive (verified: 5 of ~22 `bumpListGeneration`
+  call sites returned).
+- **Consequences:** Warm queries ~1.6s, navigation snippets ~90% smaller than
+  file reads; docs-content search is weaker than code search (missed AGENTS.md
+  at k=5), so treat docs hits as leads, not answers. First MCP launch can
+  exceed OpenCode's 30s handshake timeout when uv resolves cold — the extra is
+  now cached, so startup is warm. Undo: remove `mcp.servers.semble` from the
+  global config, `uv tool uninstall semble`, `semble clear` for index cache.
 
 ## Admin support actions are local-record-only and super-admin-gated — 2026-12-29
 

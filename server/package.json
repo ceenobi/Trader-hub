@@ -5,6 +5,7 @@
   "main": "./dist/index.js",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
+  "packageManager": "yarn@4.18.0",
   "scripts": {
     "admin:grant": "tsx src/scripts/admin-grant.ts",
     "test": "tsx --test --test-force-exit src/libs/ai/order-parser.test.ts src/libs/ai/provider.test.ts src/libs/ai/vector.test.ts src/libs/subscription.test.ts src/libs/product.test.ts src/libs/product-list.test.ts src/libs/product-variants.test.ts src/libs/pick-list.test.ts src/libs/purchase-order.test.ts src/libs/restock.test.ts src/libs/stock-transfer.test.ts src/libs/upload.test.ts src/libs/payment-initialization.test.ts src/libs/trial.test.ts src/libs/password.test.ts src/libs/object-id.test.ts src/libs/invoice.test.ts src/libs/chargeback.test.ts src/libs/paystack-dispute.test.ts src/libs/paystack-subscription.test.ts src/libs/refund.test.ts src/libs/workflow-logic.test.ts src/libs/payment-metrics.test.ts src/libs/sales-velocity.test.ts src/libs/stock-attention.test.ts src/libs/profit-report.test.ts src/libs/customer-statement.test.ts src/libs/invoice-page.test.ts src/libs/beta-agreement.test.ts src/libs/auth-providers.test.ts src/libs/kyc.test.ts src/libs/prembly.test.ts src/libs/receipt-pdf.test.ts src/libs/audit.test.ts src/libs/client-ip.test.ts src/libs/email-normalize.test.ts src/tests/ai-order.integration.test.ts src/tests/data-quality.integration.test.ts src/tests/account-deletion.integration.test.ts src/tests/payment-reversal.integration.test.ts src/tests/audit-log.integration.test.ts src/tests/audit-team.integration.test.ts src/tests/audit-auth.integration.test.ts src/tests/audit-catalogue.integration.test.ts src/tests/transaction.integration.test.ts src/tests/invoice-payment.integration.test.ts src/tests/offline-invoice.integration.test.ts src/tests/refund.integration.test.ts src/tests/chargeback.integration.test.ts src/tests/subscription-activation.integration.test.ts src/tests/notification-stream.integration.test.ts src/tests/notification-cron.integration.test.ts src/tests/product-locator.integration.test.ts src/tests/pick-list.integration.test.ts src/tests/purchase-order.integration.test.ts src/libs/low-stock-alert.test.ts src/libs/email-templates.test.ts src/libs/misc-libs.test.ts src/tests/http-core.integration.test.ts src/tests/http-flows.integration.test.ts src/tests/customer-statement.integration.test.ts src/tests/carried-balance.integration.test.ts src/tests/service-coverage.integration.test.ts src/tests/store-scope.integration.test.ts src/libs/admin-alerts.test.ts src/libs/webhook-outcome.test.ts src/libs/cron-heartbeat.test.ts src/tests/webhook-capture.integration.test.ts src/tests/operations-health.integration.test.ts src/tests/admin-portal.integration.test.ts src/tests/admin-grant.integration.test.ts src/tests/admin-access.integration.test.ts src/tests/admin-password-reset.integration.test.ts src/tests/admin-controls.integration.test.ts src/tests/admin-staff.integration.test.ts src/tests/admin-support-actions.integration.test.ts src/tests/beta-agreement.integration.test.ts src/tests/kyc-verification.integration.test.ts",
@@ -14,7 +15,7 @@
     "migrate:stock-conditions": "tsx src/scripts/migrate-stock-conditions.ts",
     "migrate:normalize-emails": "tsx src/scripts/migrate-normalize-emails.ts",
     "migrate:carried-balances": "tsx src/scripts/migrate-carried-balances.ts",
-    "qstash": "npx @upstash/qstash-cli@latest dev",
+    "qstash": "yarn dlx @upstash/qstash-cli@latest dev",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit -p src/tsconfig.json",
     "migrate:member-store-scope": "tsx src/scripts/backfill-member-store-scope.ts",
@@ -57,11 +58,15 @@
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },
-  "overrides": {
+  "resolutions": {
     "minimatch": "^11.0.28"
   },
-  "allowScripts": {
-    "bcrypt@6.0.0": true,
-    "esbuild@0.28.2": true
+  "dependenciesMeta": {
+    "bcrypt": {
+      "built": true
+    },
+    "esbuild": {
+      "built": true
+    }
   }
 }

@@ -76,10 +76,10 @@ Skip planning for a single obvious edit.
 - Treat migrations, data changes, security boundaries, permissions, and public
   contracts as high-risk until proven otherwise.
 - Name the exact verification commands:
-  - Server typecheck: `npx tsc --noEmit -p src/tsconfig.json`
-  - Server tests: `npm test`
-  - Client build: `npm run build`
-  - Client lint: `npm run lint`
+  - Server typecheck: `yarn typecheck`
+  - Server tests: `yarn test`
+  - Client build: `yarn build`
+  - Client lint: `yarn lint`
 
 ## Stop and ask when
 

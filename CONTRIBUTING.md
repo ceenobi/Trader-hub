@@ -7,23 +7,25 @@ merged into `main` to deploy production.
 ## Setup
 
 ```sh
+corepack enable        # once per machine; uses the version pinned in package.json
+
 # API
 cd server
 cp .env.example .env   # fill in the required values
-npm install
-npm run dev            # http://localhost:3800
+yarn install
+yarn dev               # http://localhost:3800
 
 # Client (second terminal)
 cd client
-npm install
-npm run dev            # http://localhost:3900, proxies /api to :3800
+yarn install
+yarn dev               # http://localhost:3900, proxies /api to :3800
 ```
 
 ## Before opening a pull request
 
-- `server`: `npm run typecheck` and `npm test` (integration tests need
+- `server`: `yarn typecheck` and `yarn test` (integration tests need
   `TEST_MONGO_URI`).
-- `client`: `npm run lint`, `npm test` and `npm run build`.
+- `client`: `yarn lint`, `yarn test` and `yarn build`.
 - New behaviour needs a test; a bug fix needs a test that failed before it.
 - No secrets, tokens or real customer data in code, tests, logs or screenshots.
 - Update the docs when behaviour changes: `Guide.md`, `PRIVACY.md`, or the

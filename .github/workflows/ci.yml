@@ -40,18 +40,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
+      - name: Enable corepack
+        # Corepack runs the yarn version pinned by `packageManager` in package.json.
+        run: corepack enable
       - name: Install dependencies
-        run: npm ci --ignore-scripts
-      - name: Build allow-listed native packages
-        # The allowScripts field in package.json is advisory, and npm 10 (Node 22)
-        # does not read it. Skipping all install scripts and rebuilding only these
-        # two is the enforcement point. bcrypt ships prebuilds; esbuild resolves
-        # its binary from the platform optional dependency.
-        run: npm rebuild bcrypt esbuild
+        # Yarn 4 skips dependency build scripts unless allow-listed via
+        # `dependenciesMeta.*.built` in package.json (bcrypt and esbuild), so
+        # `yarn install` builds only those two. bcrypt ships prebuilds; esbuild
+        # resolves its binary from the platform optional dependency.
+        run: yarn install --immutable
       - name: Typecheck
-        run: npm run typecheck
+        run: yarn typecheck
       - name: Test environment
         # Unit tests only check that the keys exist and never reach real
         # services, so dummy values are enough (a real .env is never committed).
@@ -78,7 +77,7 @@ jobs:
         # inside a transaction (user + session together) and a standalone
         # mongod refuses transactions, so the tests need this replica set
         # elected as primary - the same deployment type as production (Atlas).
-        # Uses the `mongodb` driver already installed by npm ci above.
+        # Uses the `mongodb` driver already installed by yarn install above.
         run: |
           node --input-type=module -e "
             import { MongoClient } from 'mongodb';
@@ -111,7 +110,7 @@ jobs:
         # lock another file's transaction holds (seen once as a LockTimeout in
         # the sign-up transaction). Serial execution costs seconds and removes
         # that class of flake.
-        run: npm test -- --test-concurrency=1
+        run: yarn test --test-concurrency=1
 
   client:
     name: Client (lint + build)
@@ -125,18 +124,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: client/package-lock.json
+      - name: Enable corepack
+        run: corepack enable
       - name: Install dependencies
-        # No dependency here needs an install script on Linux; fsevents is a
-        # macOS-only optional dependency.
-        run: npm ci --ignore-scripts
+        # No dependency here needs an install script on Linux (native binaries
+        # ship as platform-specific optional dependencies; fsevents is a
+        # macOS-only optional dependency).
+        run: yarn install --immutable
       - name: Lint
-        run: npm run lint
+        run: yarn lint
       - name: Unit tests
-        run: npm test
+        run: yarn test
       - name: Build
-        run: npm run build
+        run: yarn build
 
   e2e:
     name: Client (e2e smoke)
@@ -151,17 +151,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-          # One npm cache; the key hashes both lockfiles.
-          cache-dependency-path: |
-            server/package-lock.json
-            client/package-lock.json
+      - name: Enable corepack
+        run: corepack enable
       - name: Install server dependencies
         working-directory: server
-        run: npm ci --ignore-scripts
-      - name: Build allow-listed native packages
-        working-directory: server
-        run: npm rebuild bcrypt esbuild
+        run: yarn install --immutable
       - name: Test environment
         working-directory: server
         run: |
@@ -210,7 +204,7 @@ jobs:
       - name: Start the API
         working-directory: server
         run: |
-          npm start > api.log 2>&1 &
+          yarn start > api.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl -fsS http://localhost:3800/health > /dev/null; then
               exit 0
@@ -221,13 +215,13 @@ jobs:
           exit 1
       - name: Seed e2e data
         working-directory: server
-        run: npx tsx src/scripts/seed-e2e.ts
+        run: yarn tsx src/scripts/seed-e2e.ts
       - name: Install client dependencies
         working-directory: client
-        run: npm ci --ignore-scripts
+        run: yarn install --immutable
       - name: Install Playwright browsers
         working-directory: client
-        run: npx playwright install --with-deps chromium
+        run: yarn playwright install --with-deps chromium
       - name: Run e2e smoke
         working-directory: client
-        run: npx playwright test
+        run: yarn test:e2e

@@ -3,6 +3,20 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Preserve versions when migrating npm lockfiles to Yarn 4; nested `.yarn` ignore patterns (2027-01-01)
+
+- **A fresh `yarn install` from an npm repo re-resolves every semver range** (here
+  80 server / 162 client packages drifted). To keep a migration behavior-neutral,
+  downgrade the old `package-lock.json` to v1 (`npm install --package-lock-only
+  --lockfile-version=1` in a temp dir), run `npx yarn@1.22.22 import` to create a
+  Yarn v1 `yarn.lock`, then let Yarn 4 migrate it on `yarn install`; restore
+  `.yarnrc.yml` afterwards because migration injects settings like
+  `approvedGitRepositories: "**"` and `npmMinimalAgeGate: 0`. Only packages
+  rewritten by `resolutions`/`overrides` will re-resolve.
+- **A root `.gitignore` pattern `.yarn/*` is anchored to the repo root and does
+  not ignore `server/.yarn` or `client/.yarn`.** Use `**/.yarn/*` (with
+  `!**/.yarn/patches` etc.) for nested packages; confirm with `git check-ignore -v`.
+
 ## Staging Paystack test-mode smoke needs a test subaccount and ObjectId-aware cleanup checks (2027-01-01)
 
 - **Paystack test mode rejects dummy settlement account details when creating a

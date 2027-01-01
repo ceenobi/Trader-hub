@@ -209,7 +209,7 @@ export type TestStaffActor = TestActor & {
 
 /**
  * Creates a platform staff account with no membership or tenant rows, matching
- * what `npm run admin:grant` produces. The session cookie is minted before
+ * what `yarn admin:grant` produces. The session cookie is minted before
  * `twoFactorEnabled` is raised so tests can exercise both the gate (2FA off)
  * and an enrolled staff member (2FA on) without a live TOTP challenge.
  */

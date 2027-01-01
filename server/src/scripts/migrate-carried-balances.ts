@@ -21,8 +21,8 @@
  * are skipped, so the script is idempotent.
  *
  * Run once against an existing database:
- *   npm run migrate:carried-balances
- *   npm run migrate:carried-balances -- --dry-run
+ *   yarn migrate:carried-balances
+ *   yarn migrate:carried-balances --dry-run
  */
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

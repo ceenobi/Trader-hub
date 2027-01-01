@@ -7,8 +7,8 @@
  * adjustments silently no-op.
  *
  * Run once against an existing database:
- *   npm run migrate:stock-conditions
- *   npm run migrate:stock-conditions -- --dry-run
+ *   yarn migrate:stock-conditions
+ *   yarn migrate:stock-conditions --dry-run
  *
  * Idempotent: only rows without a condition are touched.
  */

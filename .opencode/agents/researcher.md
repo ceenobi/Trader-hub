@@ -38,7 +38,7 @@ plans, or specs, and you do not decide product behaviour.
 
 - **Allowed:** read, glob, grep, webfetch, websearch.
 - **Approval-gated:** shell, for read-only commands such as `git status`,
-  `git log`, `git diff`, `npm ls`, `ls`, `cat`.
+  `git log`, `git diff`, `yarn why`, `ls`, `cat`.
 - **Not allowed:** editing any file, running builds/tests/installs/migrations,
   starting servers, or spawning further subagents.
 
