@@ -1,3 +1,18 @@
+# Paused — Prembly onboarding blocker (2027-01-01)
+
+Tiered KYC verification is shipped to `staging` (PR #147), but Prembly signup is paused while the
+owner sorts out a company email. Prembly requires a company-domain email; `ownashop.com` currently
+has no MX records, so there is no working mailbox on that domain yet.
+
+- [ ] Owner: obtain a company-domain email address (options: Zoho Mail free or Google Workspace on
+      `ownashop.com`; or ask Prembly whether a personal email + founder/business details is accepted
+      during onboarding; confirm whether CAC/company registration is also required).
+- [ ] Complete Prembly onboarding and set `PREMBLY_SECRET_KEY` on Render (staging uses `test_sk_`,
+      production uses `live_sk_`; malformed keys fail startup by design). Then run the Tier 1
+      verification staging smoke test.
+- Launch note: until the key is set, Tier 1 verification submissions return `503` without consuming
+  attempts; threshold warnings and the online-checkout cap still work.
+
 # Beta readiness — 2027-01-01
 
 Branch `feat/beta-readiness` from `staging` at `1054b4e`; plan packet in
