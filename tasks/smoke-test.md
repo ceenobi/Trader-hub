@@ -88,4 +88,34 @@ pass/fail; never write emails, phones, card details, cookies, TOTP codes or secr
 
 | Date | Environment | Commit | Result | Notes |
 | --- | --- | --- | --- | --- |
-| Pending | staging | — | Not run | Runs after `feat/beta-readiness` merges and staging deploys |
+| 2027-01-01 | staging (`ownashop-staging.onrender.com`, preview client) | `085cd88` | Pass | Gate off; disposable trader + Paystack test mode; public invoice + test-card checkout; webhook 200 applied once, signed duplicate 200 `duplicate` unchanged; cleanup verified; gate-active checks not run (catalog empty) |
+
+- **Disclosures/UI:** `/privacy` names OpenCode/DeepSeek/Whisper conditions and
+  no server-side order-photo storage; `/cookies` describes offline catalogue
+  and device-created queue only; `/beta-agreement` states no agreement is
+  published with no draft text. Register and invite-accept forms have no
+  `/beta-agreement` link or checkbox; Google remains enabled on register.
+  `GET /v1/legal/beta-agreement` returned `200` with `no-store` and
+  `enabled: false`.
+- **Account/onboarding:** registration succeeded without agreement fields and
+  stored no acceptance evidence in the account export; email OTP verification
+  and owner session worked; test store, test-mode trial, test product,
+  customer, invoice and invite were created with labelled test data.
+- **Checkout/webhook:** the public pay link offered online checkout; a fake
+  callback reference did not show paid state. A documented Paystack test card
+  completed checkout; `POST /webhooks/paystack` logged `200`; `webhook_events`
+  recorded one `charge.success` with outcome `applied`; invoice became paid
+  once with one succeeded payment. A locally signed duplicate `charge.success`
+  returned `200` and recorded outcome `duplicate`, leaving invoice, payment
+  and online-collection totals unchanged. Test-mode Paystack rejected
+  disposable settlement account details for subaccount creation, so only the
+  temporary smoke tenant was linked to an existing staging test subaccount
+  for checkout; no other tenant was changed.
+- **Cleanup:** deleted the temp owner via account deletion (password plus
+  `DELETE` confirmation); verified login rejected, invite no longer
+  resolvable, public invoice link unavailable, and zero tenant-scoped and
+  auth rows remained for the test tenant/user. Production was not touched.
+- **Deferred:** gate-active checks (required checkbox/version evidence, `400`
+  on missing/wrong version, Google disabled) remain unrun because the approved
+  document catalog is empty; run them only after counsel-approved copy is
+  configured.

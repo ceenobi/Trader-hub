@@ -3,6 +3,26 @@
 Durable product and technical decisions. Append new entries at the top.
 See `.agents/memory/index.md` for the format and rules.
 
+## Beta staging smoke passed with the agreement gate default-off — 2027-01-01
+
+- **Context:** PR #149 merged into `staging` at `085cd88`; the owner wanted a
+  safe staging smoke without touching production or publishing draft legal
+  text.
+- **Decision:** Smoke runs only on staging with a disposable trader and
+  Paystack test mode, recording only date/environment/commit/pass-fail. Keep
+  the gate default-off and defer gate-active checks until counsel-approved
+  catalog copy exists. In Paystack test mode, dummy settlement details are
+  rejected for subaccount creation, so link only the temporary smoke tenant
+  to an existing staging test subaccount for checkout while keeping the test
+  payout account fallback; clean up through account deletion and verify all
+  tenant/auth rows and login access are gone.
+- **Consequences:** Staging smoke passed 2027-01-01 at `085cd88` (UI gate-off
+  and disclosures, disposable onboarding/trial, public test-card checkout,
+  staging webhook `200` applied once, signed duplicate `200` `duplicate` with
+  unchanged totals, fake callback not paid, cleanup verified). Production
+  remains untouched pending explicit owner approval; activation stays blocked
+  on counsel-approved wording/version/effective date.
+
 ## Beta agreement gate is versioned, server-catalogued and default-off — 2027-01-01
 
 - **Context:** Beta users need a versioned agreement recorded against them, but

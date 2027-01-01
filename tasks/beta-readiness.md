@@ -31,10 +31,10 @@ Scores and reasoning are in the conversation; this file is the working checklist
 
 ## P1 - during beta
 
-- **Beta readiness staging smoke:** procedure and results record are in
-  [`smoke-test.md`](./smoke-test.md) §6 (disposable trader, Paystack test mode
-  only). Pending staging deployment of the beta-readiness branch; gate-active
-  checks run only after counsel-approved copy is published.
+- **Beta readiness staging smoke: passed** on staging (2027-01-01, commit
+  `085cd88`, disposable trader + Paystack test mode, gate off) — results in
+  [`smoke-test.md`](./smoke-test.md) §6. Gate-active checks remain deferred
+  until counsel-approved copy is published. Cleanup verified.
 - **Offline capture (final beta scope).** Device storage keeps the cached
   customers, locations, and products plus an outbox of invoices created or
   saved on the device waiting to sync, and queued cash/manual payments

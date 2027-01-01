@@ -1,7 +1,9 @@
 # Beta readiness — 2027-01-01
 
 Branch `feat/beta-readiness` from `staging` at `1054b4e`; plan packet in
-`tasks/beta-readiness-plan.md`. PR pending.
+`tasks/beta-readiness-plan.md`. PR #149 merged into `staging` at `085cd88`;
+staging live and safe staging smoke passed (2027-01-01). Production promotion
+awaits explicit owner approval.
 
 Goal: make beta launch safe to operate and truthful without publishing unfinished legal terms;
 ship the versioned beta agreement gate default-off with an empty approved catalog.
@@ -49,8 +51,10 @@ ship the versioned beta agreement gate default-off with an empty approved catalo
 - [x] Independent reviewer pass (PASS; required consent-version staleness fix and provider/test
       isolation nits closed).
 - [x] Commit `49d5293` (exclude `AGENTS.md`); PR #149 into `staging`; CI green (server typecheck + integration tests, client lint/build, client e2e smoke, GitGuardian).
-- [ ] Deploy staging and run safe staging beta smoke (temporary trader + Paystack test mode) in
-      `tasks/smoke-test.md` §6; record non-sensitive results.
+- [x] Deploy staging (`085cd88`, CI green) and run safe staging beta smoke (temporary trader +
+      Paystack test mode) in `tasks/smoke-test.md` §6; record non-sensitive results (passed
+      2027-01-01; gate off; checkout/webhook/duplicate/cleanup verified; gate-active checks
+      deferred until counsel-approved copy).
 - [ ] Production promotion after explicit owner approval (gate remains off; empty catalog).
 
 # Tiered KYC verification v1 — 2026-12-29

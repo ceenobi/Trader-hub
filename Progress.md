@@ -737,8 +737,21 @@ described in [PRD.md](./PRD.md).
   Mongo DNS is blocked); `beta-agreement.integration.test.ts` is registered for
   CI; client tests 210/210, lint 0 errors (2 known warnings), build passes.
   Independent reviewer verdict: PASS.
-- **Status:** implemented on `feat/beta-readiness` (commit `49d5293`, PR #149
-  into `staging`, CI green); staging deploy and safe smoke run after PR merge.
+- **Status:** PR #149 merged into `staging` at `085cd88` with CI green and
+  deployed to staging. Safe staging smoke passed 2027-01-01 on commit
+  `085cd88` with the gate off: `/v1/legal/beta-agreement` `200 no-store`
+  disabled, `/privacy`/`/cookies`/`/beta-agreement` content verified,
+  register and invite forms had no agreement link/checkbox, registration
+  export had no agreement evidence, disposable trader onboarding/trial and
+  test records worked, public invoice checkout completed with a documented
+  Paystack test card, staging webhook returned `200` and applied once, a
+  signed duplicate returned `200` with outcome `duplicate` and unchanged
+  totals, a fake callback reference did not show paid state, and cleanup via
+  account deletion left zero tenant/auth rows with login rejected. Only the
+  temporary tenant was linked to an existing staging test subaccount for
+  test-mode checkout. Gate-active checks remain deferred until
+  counsel-approved copy exists. Production remains untouched pending explicit
+  owner approval.
 
 ## Not yet implemented
 

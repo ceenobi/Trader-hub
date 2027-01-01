@@ -3,6 +3,18 @@
 Canonical lessons and rules so the same mistakes do not recur. Append new
 entries at the top with a date. See `.agents/memory/index.md`.
 
+## Staging Paystack test-mode smoke needs a test subaccount and ObjectId-aware cleanup checks (2027-01-01)
+
+- **Paystack test mode rejects dummy settlement account details when creating a
+  subaccount.** For a disposable staging smoke tenant, link only that temporary
+  tenant to an existing staging test subaccount in the database, keep the test
+  payout-account fallback, and confirm deletion removes the tenant; never edit
+  existing tenants or production.
+- **Raw MongoDB driver queries skip Mongoose casting.** Count cleanup results
+  with `ObjectId` for `organizationId`, `userId` and tenant fields (not
+  strings) or zero-count checks can silently miss rows; verify both records gone
+  and login rejected after using the account-deletion API.
+
 ## New tenant-scoped collections must be wired into deletion/export immediately (2026-12-30)
 
 - **Adding a tenant-scoped model is incomplete until it is in `deleteTenantData` (and `deleteUserOnly` where a user can own rows), the account export, and the `account-deletion.integration.test.ts` model list.** The test enumerates tenant collections explicitly; omitting one leaves private rows alive after "delete account" and makes `/privacy` inaccurate. Add the model to all three in the same change as the model.
