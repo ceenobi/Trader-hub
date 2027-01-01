@@ -134,6 +134,15 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// API root: root probes from Render, uptime monitors or visitors should get a
+// simple 200 instead of the logged 404. Health checks stay on /health.
+app.get("/", (_req: Request, res: Response) => {
+  res.status(200).json({
+    status: "success",
+    message: "Ownashop API",
+  });
+});
+
 //health check - no logs, session, or rate limiter required
 app.get("/health", (req: Request, res: Response) => {
   // Liveness only: is the process answering? Render uses this to decide
