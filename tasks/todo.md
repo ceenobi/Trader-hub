@@ -48,7 +48,7 @@ ship the versioned beta agreement gate default-off with an empty approved catalo
       `tasks/beta-readiness.md`, `tasks/smoke-test.md` §6, `.agents/memory/decisions.md`.
 - [x] Independent reviewer pass (PASS; required consent-version staleness fix and provider/test
       isolation nits closed).
-- [ ] Commit (exclude `AGENTS.md`), PR into `staging`, CI green.
+- [x] Commit `49d5293` (exclude `AGENTS.md`); PR #149 into `staging`; CI green (server typecheck + integration tests, client lint/build, client e2e smoke, GitGuardian).
 - [ ] Deploy staging and run safe staging beta smoke (temporary trader + Paystack test mode) in
       `tasks/smoke-test.md` §6; record non-sensitive results.
 - [ ] Production promotion after explicit owner approval (gate remains off; empty catalog).

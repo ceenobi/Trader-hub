@@ -737,8 +737,8 @@ described in [PRD.md](./PRD.md).
   Mongo DNS is blocked); `beta-agreement.integration.test.ts` is registered for
   CI; client tests 210/210, lint 0 errors (2 known warnings), build passes.
   Independent reviewer verdict: PASS.
-- **Status:** implemented on `feat/beta-readiness`; staging deploy and safe
-  smoke run after PR merge.
+- **Status:** implemented on `feat/beta-readiness` (commit `49d5293`, PR #149
+  into `staging`, CI green); staging deploy and safe smoke run after PR merge.
 
 ## Not yet implemented
 
