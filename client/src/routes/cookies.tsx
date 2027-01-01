@@ -50,7 +50,7 @@ const storage = [
     "ownashop-offline",
     "IndexedDB",
     "Required",
-    "A copy of your customers, locations, and products for offline invoicing, plus invoices saved offline waiting to sync. Cleared on logout, account deletion, or when another user signs in.",
+    "Your cached customers, locations, and products for offline invoicing, plus invoices created or saved on this device waiting to sync. It does not cache your server invoice list or invoice details. Cleared on logout, account deletion, or when another user signs in.",
   ],
   [
     "ownashop:onboarding:storeId",

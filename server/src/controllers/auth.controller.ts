@@ -36,6 +36,8 @@ import { recordRequestAudit } from "../services/audit.service.js";
 import { auth } from "../config/auth.js";
 import { env } from "../config/keys.js";
 import type { AuthResponse } from "../types/auth.js";
+import { betaAgreementEnabled } from "../libs/beta-agreement.js";
+import { googleProviderEnabled } from "../libs/auth-providers.js";
 
 export const getAuthProvidersController = tryCatchFn(
   async (_req: Request, res: Response) => {
@@ -43,7 +45,13 @@ export const getAuthProvidersController = tryCatchFn(
       success: true,
       message: "Auth providers retrieved.",
       body: {
-        google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+        google: googleProviderEnabled({
+          clientId: env.GOOGLE_CLIENT_ID,
+          clientSecret: env.GOOGLE_CLIENT_SECRET,
+          betaAgreementEnabled: betaAgreementEnabled(
+            env.BETA_AGREEMENT_VERSION,
+          ),
+        }),
       },
     });
   },

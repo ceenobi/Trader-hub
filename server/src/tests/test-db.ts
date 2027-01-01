@@ -137,6 +137,12 @@ export const connectTestDb = async (): Promise<{
   process.env.QSTASH_DEV = "";
   process.env.QSTASH_TOKEN = "";
   process.env.POSTHOG_KEY = "";
+  // Keep the beta gate off and Google credentials absent even when a
+  // developer's .env sets them: keys.ts loads dotenv when NODE_ENV !==
+  // production, but dotenv preserves keys that are already set to empty.
+  process.env.BETA_AGREEMENT_VERSION = "";
+  process.env.GOOGLE_CLIENT_ID = "";
+  process.env.GOOGLE_CLIENT_SECRET = "";
   // A dummy Brevo key, so a test that queues an email can never send a real
   // one through a developer's .env credentials.
   process.env.BREVO_API_KEY = "test-brevo-key";

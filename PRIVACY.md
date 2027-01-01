@@ -7,6 +7,9 @@ It is a product policy, not legal advice; have a lawyer review it before launch.
 
 - **Account data:** name, email address, phone number, hashed password, email
   verification status, last login time, and team role.
+- **Beta agreement acceptance:** if you accept a beta agreement, we record the
+  version you accepted and the date and time you accepted it on your account and,
+  when you join by invitation, on the invitation record.
 - **Business data:** business name, locations, products, prices, stock, stock
   transfers, team membership, invitations, subscription status, and lifetime
   online collections totals used to apply verification thresholds.
@@ -18,6 +21,12 @@ It is a product policy, not legal advice; have a lawyer review it before launch.
   name and date of birth. We store only the result, the provider reference, the
   last 4 digits of the ID, and any admin review note. Verification is optional
   and is not a signup gate.
+- **AI order capture (optional):** this is off unless the deployment configures
+  AI and the business owner turns it on. When used, the text, photo, or voice
+  note you submit is sent to our AI sub-processor through OpenCode's inference
+  API: DeepSeek extracts order details from text and photos, and Whisper
+  transcribes voice notes. The result is a draft you review before saving, and
+  Ownashop does not store order photos on its servers.
 - **Your customer records:** the customers you create so you can bill them —
   name, phone number, an optional email address, any note you add, and their
   credit balance. You decide what to enter, and you are responsible for telling
@@ -26,11 +35,13 @@ It is a product policy, not legal advice; have a lawyer review it before launch.
 - **Operational data:** session records, rate-limit counters, queued email
   records, and product image assets.
 - **Device storage for offline use:** while you are signed in, this browser
-  keeps a copy of your customers, locations, and products, invoices saved
-  offline, and cash/manual payments queued for sync (in IndexedDB and browser
-  local storage). This stays on your device, is used only to let you work
-  without a connection, and is cleared when you sign out, delete your account,
-  or another account signs in on the same device.
+  keeps a copy of your customers, locations, and products, invoices created or
+  saved on the device while waiting to sync, cash/manual payments queued for
+  sync, and an account marker (in IndexedDB and browser local storage). It does
+  **not** keep a copy of your server invoice list or invoice details. This stays
+  on your device, is used only to let you work without a connection, and is
+  cleared when you sign out, delete your account, or another account signs in on
+  the same device.
 
 We do not store card details. Payments are processed by Paystack.
 
@@ -53,10 +64,11 @@ no additional scheduler is required.
 ## Your choices
 
 - **Export:** `GET /v1/auth/account/export` returns a JSON copy of your account,
-  business, products, stock, stock adjustments, team, invitations, customers,
-  invoices, payments, subscription records, and masked identity-verification
-  submission history. The dashboard page at
-  **Account → Download my data** does this for you.
+  business, products, stock, stock adjustments, team, invitations (including
+  any recorded beta agreement version and acceptance time), customers, invoices,
+  payments, subscription records, and masked identity-verification submission
+  history. The dashboard page at **Account → Download my data** does this for
+  you.
 - **Delete:** `DELETE /v1/auth/account` permanently deletes your account after
   password confirmation. A business owner must remove other active team members
   first; deleting the owner then removes the whole business.
@@ -91,6 +103,7 @@ only for the purpose below, and some of them store data outside Nigeria.
 | Prembly | Receives the BVN or NIN number to look up a record when a business owner chooses to verify the business. The returned record is compared on Ownashop's server with the name and date of birth the owner entered; Ownashop stores only the result, provider reference and last 4 digits. |
 | Cloudinary | Hosts product images you upload. |
 | Upstash | Runs the cache, the email queue, and rate-limit counters. |
+| OpenCode inference API | Optional AI order capture, only when the deployment configures AI and the business owner turns it on. Receives submitted text, photos, or voice notes; DeepSeek extracts order details and Whisper transcribes voice notes. Ownashop does not store order photos on its servers. |
 | PostHog | Product analytics, only when it is configured and you consent. |
 | Sentry | Error reports, only when it is configured. |
 

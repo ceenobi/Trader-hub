@@ -46,6 +46,7 @@ import notificationRoutes from "./routes/notification.routes.js";
 import reportRoutes from "./routes/report.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import legalRoutes from "./routes/legal.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
 import publicInvoiceRoutes from "./routes/public-invoice.routes.js";
 import publicStatementRoutes from "./routes/public-statement.routes.js";
@@ -54,6 +55,7 @@ import { isWorkflowConfigured } from "./workflows/client.js";
 import { paystackWebhookController } from "./controllers/subscription.controller.js";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
+import { createBetaAgreementAuthGuard } from "./middlewares/beta-agreement-auth.middleware.js";
 
 declare global {
   namespace Express {
@@ -166,6 +168,10 @@ app.use(helmet(helmetOptions));
 
 // Better Auth reads the raw request stream, so its handler must run before
 // express.json(). It also brings its own rate limiting for auth endpoints.
+// The guard closes direct account-creation/social routes while the beta gate
+// is active and permanently blocks Better Auth's unused organization plugin
+// HTTP endpoints. Internal `auth.api.*` calls do not pass through this guard.
+app.use(createBetaAgreementAuthGuard());
 app.all("/api/auth/{*any}", toNodeHandler(auth));
 
 // Rate-limit API traffic only. The session is resolved first so the limiter
@@ -236,6 +242,7 @@ app.use("/v1/reports", reportRoutes);
 app.use("/v1/audit", auditRoutes);
 app.use("/v1/ai", aiRoutes);
 app.use("/v1/admin", adminRoutes);
+app.use("/v1/legal", legalRoutes);
 app.use("/pay", publicInvoiceRoutes);
 app.use("/statement", publicStatementRoutes);
 app.use(

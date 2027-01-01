@@ -1,6 +1,62 @@
+# Beta readiness — 2027-01-01
+
+Branch `feat/beta-readiness` from `staging` at `1054b4e`; plan packet in
+`tasks/beta-readiness-plan.md`. PR pending.
+
+Goal: make beta launch safe to operate and truthful without publishing unfinished legal terms;
+ship the versioned beta agreement gate default-off with an empty approved catalog.
+
+## Disclosures and status docs
+- [x] `PRIVACY.md` + `/privacy`: optional AI order capture via OpenCode inference API (DeepSeek
+      extraction, Whisper transcription; deployment-configured and owner-enabled; photos not
+      stored server-side), offline device-storage scope (no cached server invoice list/details),
+      beta acceptance evidence; KYC wording preserved.
+- [x] `/cookies` IndexedDB row + Help FAQ clarify no server invoice list/detail cache; offline
+      scope recorded as final in `tasks/beta-readiness.md`; monitoring item marked done from
+      `tasks/operations-runbook.md` §6; mailbox/MX and real dispute remain open.
+
+## Beta agreement gate (default off)
+- [x] Server catalog/resolver: `server/src/libs/beta-agreement.ts` (empty immutable catalog,
+      throws on unknown/mismatched configured version), optional `BETA_AGREEMENT_VERSION` env
+      validated at startup (`keys.ts`), `.env.example` documented.
+- [x] Public `no-store` `GET /v1/legal/beta-agreement` (service/controller/route, mounted in
+      `app.ts`); returns `{ enabled: false }` while off or exact approved document while active.
+- [x] Models: optional `betaAgreementVersion`/`betaAgreementAcceptedAt` on user and invitation.
+- [x] Registration: bounded optional field in schemas; service validates before account lookup
+      (`400`, required message) and stores evidence only for new users; duplicates don't overwrite.
+- [x] Invites: strict schema field; validates before claim/user creation on every path (existing
+      account, already member, new account); atomic claim with evidence; release unsets evidence;
+      existing-user and already-member paths update user with the same timestamp; export includes
+      user + invitation evidence.
+- [x] No bypasses: Express guard (`middlewares/beta-agreement-auth.middleware.ts`) permanently
+      blocks `/api/auth/organization/*` plugin endpoints and, while active, rejects direct
+      `sign-up/email`, OTP sign-in/send, social sign-in and OAuth callbacks with `403 no-store`;
+      `emailOTP` sets `disableSignUp: true`, organization plugin disables create/accept/invite
+      hooks, Google provider omitted server-side, `/v1/auth/providers` returns `google:false`.
+- [x] Client: legal query/types, `BetaAgreementConsent` component (checkbox, version/effective
+      date, loading/error retry, hidden when disabled), register + both invite branches require
+      consent and send version, Google hidden unless gate known off, `/beta-agreement` page/route
+      with SEO states.
+- [x] Tests: server unit (`beta-agreement.test.ts` 6/6, `auth-providers.test.ts` 2/2),
+      integration suite registered for CI, client consent-version helper + schema tests.
+
+## Verification and rollout
+- [x] Server `npx tsc --noEmit -p src/tsconfig.json`; server suite 240 pass / 0 fail / 54
+      integration skipped locally (Mongo DNS).
+- [x] Client `npm test` (210/210), `npm run lint` (0 errors, 2 known warnings), `npm run build`.
+- [x] Docs: `Progress.md`, `Guide.md`, `DEPLOY.md`, `PRIVACY.md`, `tasks/beta-agreement.md`,
+      `tasks/beta-readiness.md`, `tasks/smoke-test.md` §6, `.agents/memory/decisions.md`.
+- [x] Independent reviewer pass (PASS; required consent-version staleness fix and provider/test
+      isolation nits closed).
+- [x] Commit `49d5293` (exclude `AGENTS.md`); PR #149 into `staging`; CI green (server typecheck + integration tests, client lint/build, client e2e smoke, GitGuardian).
+- [ ] Deploy staging and run safe staging beta smoke (temporary trader + Paystack test mode) in
+      `tasks/smoke-test.md` §6; record non-sensitive results.
+- [ ] Production promotion after explicit owner approval (gate remains off; empty catalog).
+
 # Tiered KYC verification v1 — 2026-12-29
 
-PR: #147 (`feat/kyc-verification` → `staging`). Staging deploy/smoke pending.
+PR: #147 (`feat/kyc-verification` → `staging`). Merged to `staging` at `1054b4e`; staging deploy
+and API smoke 12/12 passed; production promotion pending.
 
 Goal: threshold-triggered trader verification without turning KYC into a signup
 gate. v1 covers the threshold foundation plus Tier 1 (BVN/NIN via Prembly) and

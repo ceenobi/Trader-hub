@@ -18,6 +18,8 @@ export interface IAuthUser extends Document {
   isSuspended?: boolean;
   lastLoginAt?: Date;
   twoFactorEnabled?: boolean;
+  betaAgreementVersion?: string;
+  betaAgreementAcceptedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +42,8 @@ const AuthUserSchema = new mongoose.Schema(
     isSuspended: { type: Boolean, default: false },
     lastLoginAt: Date,
     twoFactorEnabled: Boolean,
+    betaAgreementVersion: String,
+    betaAgreementAcceptedAt: Date,
   },
   {
     collection: "user",

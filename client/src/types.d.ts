@@ -26,6 +26,25 @@ export type IUser = {
 
 export type AuthProvidersResponse = ApiSuccessResponse<{ google: boolean }>;
 
+export type BetaAgreementSection = {
+  heading: string;
+  paragraphs: string[];
+};
+
+export type BetaAgreementDocument = {
+  enabled: true;
+  version: string;
+  effectiveDate: string;
+  title: string;
+  sections: BetaAgreementSection[];
+};
+
+export type BetaAgreementStatus =
+  | { enabled: false }
+  | BetaAgreementDocument;
+
+export type BetaAgreementResponse = ApiSuccessResponse<BetaAgreementStatus>;
+
 export type AppNotificationTone = "urgent" | "warning" | "info";
 
 export type AppNotificationNavKey =

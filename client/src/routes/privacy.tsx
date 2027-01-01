@@ -57,6 +57,14 @@ export default function PrivacyPolicy() {
             team role.
           </li>
           <li>
+            <strong className="text-mainBlack">
+              Beta agreement acceptance:
+            </strong>{" "}
+            if you accept a beta agreement, we record the version you accepted
+            and the date and time you accepted it on your account and, when you
+            join by invitation, on the invitation record.
+          </li>
+          <li>
             <strong className="text-mainBlack">Business data:</strong> business
             name, locations, products, prices, stock, transfers, team
             membership, invitations, subscription status, and online collections
@@ -75,6 +83,18 @@ export default function PrivacyPolicy() {
             reference, and the last 4 digits of the ID, together with any admin
             review note. Verification is optional and is not required to create
             an account.
+          </li>
+          <li>
+            <strong className="text-mainBlack">
+              AI order capture (optional):
+            </strong>{" "}
+            this is off unless the deployment configures AI and the business
+            owner turns it on. When used, the text, photo, or voice note you
+            submit is sent to our AI sub-processor through OpenCode's inference
+            API: DeepSeek extracts order details from text and photos, and
+            Whisper transcribes voice notes. The result is a draft you review
+            before saving, and Ownashop does not store order photos on its
+            servers.
           </li>
           <li>
             <strong className="text-mainBlack">Your customer records:</strong>{" "}
@@ -145,11 +165,14 @@ export default function PrivacyPolicy() {
           We use service providers to run the product: hosting and databases
           (Render, MongoDB Atlas, Upstash), payments (Paystack), email delivery
           (Brevo), image hosting (Cloudinary), identity verification (Prembly,
-          only when a business submits a BVN or NIN), and - only when a
-          deployment configures them - product analytics (PostHog) and error
-          monitoring (Sentry). They process data on our behalf, only for those
-          purposes, and some of them store it outside Nigeria. We do not sell
-          personal data or share it with advertisers or data brokers.
+          only when a business submits a BVN or NIN), AI order capture
+          (OpenCode's inference API, with DeepSeek for order extraction and
+          Whisper for voice transcription, only when the deployment configures
+          AI and the business owner turns it on), and - only when a deployment
+          configures them - product analytics (PostHog) and error monitoring
+          (Sentry). They process data on our behalf, only for those purposes,
+          and some of them store it outside Nigeria. We do not sell personal
+          data or share it with advertisers or data brokers.
         </p>
       </section>
 
@@ -160,10 +183,12 @@ export default function PrivacyPolicy() {
         <p className="text-sm leading-6 text-softGray">
           A required cookie keeps you signed in. To let you keep working
           without a connection, this browser also keeps a copy of your
-          customers, locations, products, and unsynced invoices and cash
-          payments on your device; signing out or deleting your account clears
-          it. Analytics is off until you accept it, and you can change or
-          withdraw that choice any time. The{" "}
+          customers, locations, products, invoices created or saved on the
+          device while waiting to sync, and queued cash or manual payments on
+          your device. It does not keep a copy of your server invoice list or
+          invoice details; signing out or deleting your account clears it.
+          Analytics is off until you accept it, and you can change or withdraw
+          that choice any time. The{" "}
           <Link
             className="font-medium text-mainGreen underline-offset-2 hover:underline"
             to="/cookies"

@@ -17,6 +17,8 @@ import { auditAuthAfter, auditAuthBefore } from "./auth-audit.js";
 import { normalizeEmail } from "../libs/email-normalize.js";
 import { oneTimeCodeTemplate } from "../libs/email-templates.js";
 import { BLOCKED_SIGN_IN_MESSAGE } from "../libs/auth-messages.js";
+import { betaAgreementEnabled } from "../libs/beta-agreement.js";
+import { resolveGoogleSocialProvider } from "../libs/auth-providers.js";
 
 // Better Auth talks to the database through the native driver, while the rest
 // of the app keeps using Mongoose on the same connection string. The client is
@@ -159,19 +161,15 @@ export const auth = betterAuth({
     // (the old flow did the same) and the controller forwards the cookie.
     autoSignInAfterVerification: true,
   },
-  socialProviders: {
-    // Only registered when both values exist; /v1/auth/providers tells the
+  socialProviders: resolveGoogleSocialProvider({
+    // Only registered when both values exist and the beta agreement gate is
+    // off. Google OAuth cannot collect acceptance before creating the account,
+    // so it is disabled while the gate is active; /v1/auth/providers tells the
     // client whether to show the Google button.
-    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-      ? {
-          google: {
-            clientId: env.GOOGLE_CLIENT_ID,
-            clientSecret: env.GOOGLE_CLIENT_SECRET,
-            prompt: "select_account" as const,
-          },
-        }
-      : {}),
-  },
+    clientId: env.GOOGLE_CLIENT_ID,
+    clientSecret: env.GOOGLE_CLIENT_SECRET,
+    betaAgreementEnabled: betaAgreementEnabled(env.BETA_AGREEMENT_VERSION),
+  }),
   user: {
     additionalFields: {
       phone: { type: "string", required: false },
@@ -326,6 +324,10 @@ export const auth = betterAuth({
       otpLength: 6,
       expiresIn: 60 * 15,
       allowedAttempts: 5,
+      // Ownashop uses email OTP only to verify an existing registration.
+      // Without this, the plugin's sign-in-OTP flow creates a verified account
+      // with no registration or beta agreement acceptance.
+      disableSignUp: true,
       async sendVerificationOTP({ email, otp, type }) {
         const user = await db
           .collection("user")
@@ -358,6 +360,28 @@ export const auth = betterAuth({
       roles: { owner, manager, staff },
       creatorRole: "owner",
       organizationLimit: 1,
+      // Ownashop creates businesses and handles invitations itself so it can
+      // enforce beta consent, store scoping and audit logging. The plugin HTTP
+      // routes are blocked in app.ts; these options are defense in depth for
+      // any direct server-side auth.api call.
+      allowUserToCreateOrganization: false,
+      organizationHooks: {
+        beforeCreateOrganization: async () => {
+          throw new APIError("FORBIDDEN", {
+            message: "Use Ownashop's workspace setup flow.",
+          });
+        },
+        beforeCreateInvitation: async () => {
+          throw new APIError("FORBIDDEN", {
+            message: "Use Ownashop's team and invitation endpoints.",
+          });
+        },
+        beforeAcceptInvitation: async () => {
+          throw new APIError("FORBIDDEN", {
+            message: "Use Ownashop's team and invitation endpoints.",
+          });
+        },
+      },
       invitationExpiresIn: 60 * 60 * 24 * 7,
       sendInvitationEmail: async ({ email, organization: org, inviter, invitation }) => {
         await EmailService.sendTenantInviteEmail({

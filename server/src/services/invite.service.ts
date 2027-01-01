@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { env } from "../config/keys.js";
 import logger from "../config/logger.js";
-import { auth } from "../config/auth.js";
+import { auth, authDb } from "../config/auth.js";
+import { idVariants } from "../libs/object-id.js";
 import { generateResetToken, hashToken } from "../libs/utils.js";
 import authUserModel from "../models/auth-user.model.js";
 import invitationModel from "../models/invitation.model.js";
@@ -12,6 +13,12 @@ import type { UserRole } from "../types/auth.js";
 import { EmailService } from "./email.service.js";
 import { createNotification } from "./notification-feed.service.js";
 import { recordAudit } from "./audit.service.js";
+import {
+  acceptsActiveVersion,
+  BETA_AGREEMENT_REQUIRED_MESSAGE,
+  resolveBetaAgreement,
+  type ActiveBetaAgreement,
+} from "../libs/beta-agreement.js";
 import {
   isStoreInScope,
   storeAccessDenied,
@@ -457,10 +464,28 @@ export const getTenantInviteService = async (
   };
 };
 
-const claimInvite = async (inviteId: Types.ObjectId) => {
+type AgreementEvidence = {
+  version: string;
+  acceptedAt: Date;
+};
+
+const claimInvite = async (
+  inviteId: Types.ObjectId,
+  evidence?: AgreementEvidence,
+) => {
+  const acceptedAt = evidence?.acceptedAt ?? new Date();
   const claimed = await invitationModel.findOneAndUpdate(
     { _id: inviteId, status: "pending", expiresAt: { $gt: new Date() } },
-    { $set: { status: "accepted", acceptedAt: new Date() } },
+    {
+      $set: {
+        status: "accepted",
+        acceptedAt,
+        ...(evidence && {
+          betaAgreementVersion: evidence.version,
+          betaAgreementAcceptedAt: evidence.acceptedAt,
+        }),
+      },
+    },
     { returnDocument: "after" },
   );
   return Boolean(claimed);
@@ -469,9 +494,31 @@ const claimInvite = async (inviteId: Types.ObjectId) => {
 const releaseInvite = async (inviteId: Types.ObjectId) => {
   await invitationModel.updateOne(
     { _id: inviteId, status: "accepted" },
-    { $set: { status: "pending" }, $unset: { acceptedAt: 1 } },
+    {
+      $set: { status: "pending" },
+      $unset: {
+        acceptedAt: 1,
+        betaAgreementVersion: 1,
+        betaAgreementAcceptedAt: 1,
+      },
+    },
   );
 };
+
+const agreementEvidenceFor = (
+  activeAgreement: ActiveBetaAgreement,
+): AgreementEvidence | undefined =>
+  activeAgreement.enabled
+    ? { version: activeAgreement.version, acceptedAt: new Date() }
+    : undefined;
+
+const userAgreementFields = (evidence?: AgreementEvidence) =>
+  evidence
+    ? {
+        betaAgreementVersion: evidence.version,
+        betaAgreementAcceptedAt: evidence.acceptedAt,
+      }
+    : {};
 
 /** One business per user: creates the row, or reactivates a removed one. */
 const upsertMember = async (
@@ -505,12 +552,16 @@ export const acceptTenantInviteService = async ({
   phone,
   password,
   sessionUserId,
+  betaAgreementVersion,
+  activeAgreement = resolveBetaAgreement(env.BETA_AGREEMENT_VERSION),
 }: {
   token: string;
   name?: string;
   phone?: string;
   password?: string;
   sessionUserId?: string;
+  betaAgreementVersion?: string;
+  activeAgreement?: ActiveBetaAgreement;
 }): Promise<AcceptInviteResult> => {
   const invite = await findByToken(token);
   if (!invite) {
@@ -528,6 +579,19 @@ export const acceptTenantInviteService = async ({
       success: false,
       status: 410,
       message: "This invitation has expired. Ask an owner to send a new one.",
+    };
+  }
+
+  // Enforce acceptance before any claim, user lookup, or account creation so a
+  // missing/wrong version leaves the invitation pending and untouched.
+  if (
+    activeAgreement.enabled &&
+    !acceptsActiveVersion(activeAgreement, betaAgreementVersion)
+  ) {
+    return {
+      success: false,
+      status: 400,
+      message: BETA_AGREEMENT_REQUIRED_MESSAGE,
     };
   }
 
@@ -549,12 +613,24 @@ export const acceptTenantInviteService = async ({
       membership.organizationId.toString() === invite.organizationId.toString();
 
     if (alreadyMember) {
-      if (!(await claimInvite(invite._id))) {
+      const evidence = agreementEvidenceFor(activeAgreement);
+      if (!(await claimInvite(invite._id, evidence))) {
         return {
           success: false,
           status: 409,
           message: "This invitation has already been used.",
         };
+      }
+      if (evidence) {
+        try {
+          await authUserModel.updateOne(
+            { _id: existingUser._id },
+            { $set: userAgreementFields(evidence) },
+          );
+        } catch (error) {
+          await releaseInvite(invite._id);
+          throw error;
+        }
       }
       await recordAudit({
         tenantId: invite.organizationId.toString(),
@@ -590,7 +666,8 @@ export const acceptTenantInviteService = async ({
       };
     }
 
-    if (!(await claimInvite(invite._id))) {
+    const evidence = agreementEvidenceFor(activeAgreement);
+    if (!(await claimInvite(invite._id, evidence))) {
       return {
         success: false,
         status: 409,
@@ -607,7 +684,13 @@ export const acceptTenantInviteService = async ({
       );
       await authUserModel.updateOne(
         { _id: existingUser._id },
-        { $set: { isOnboarded: true, emailVerified: true } },
+        {
+          $set: {
+            isOnboarded: true,
+            emailVerified: true,
+            ...userAgreementFields(evidence),
+          },
+        },
       );
     } catch (error) {
       await releaseInvite(invite._id);
@@ -664,7 +747,8 @@ export const acceptTenantInviteService = async ({
     };
   }
 
-  if (!(await claimInvite(invite._id))) {
+  const evidence = agreementEvidenceFor(activeAgreement);
+  if (!(await claimInvite(invite._id, evidence))) {
     return {
       success: false,
       status: 409,
@@ -673,6 +757,7 @@ export const acceptTenantInviteService = async ({
   }
 
   let userId: string;
+  let createdUserId: string | null = null;
   try {
     const created = await auth.api.signUpEmail({
       body: {
@@ -682,6 +767,7 @@ export const acceptTenantInviteService = async ({
         password,
       },
     });
+    createdUserId = created.user.id;
     userId = created.user.id;
     await upsertMember(
       invite.organizationId,
@@ -691,10 +777,29 @@ export const acceptTenantInviteService = async ({
     );
     await authUserModel.updateOne(
       { _id: new Types.ObjectId(userId) },
-      { $set: { emailVerified: true, isOnboarded: true } },
+      {
+        $set: {
+          emailVerified: true,
+          isOnboarded: true,
+          ...userAgreementFields(evidence),
+        },
+      },
     );
   } catch (error) {
     await releaseInvite(invite._id);
+    // A failure after auth.api.signUpEmail succeeded must not leave a stray
+    // account behind; match registration's compensating cleanup.
+    if (createdUserId) {
+      await authDb
+        .collection("member")
+        .deleteMany({ userId: { $in: idVariants(createdUserId) } });
+      const userIdFilter = { $in: idVariants(createdUserId) };
+      await authDb.collection("account").deleteMany({ userId: userIdFilter });
+      await authDb.collection("session").deleteMany({ userId: userIdFilter });
+      await authDb
+        .collection("user")
+        .deleteMany({ _id: new Types.ObjectId(createdUserId) });
+    }
     logger.error({ err: error }, "Invited account creation failed");
     return {
       success: false,

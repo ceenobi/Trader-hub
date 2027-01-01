@@ -1,4 +1,5 @@
 import { config } from "dotenv";
+import { resolveBetaAgreement } from "../libs/beta-agreement.js";
 import { isValidPremblySecretKey } from "../libs/prembly.js";
 
 //load up env keys oonly in dev enviornment
@@ -54,6 +55,10 @@ const ENV_VARS: EnvSpec[] = [
   // Optional: identity verification (Prembly). When unset, Tier 1
   // verification returns a 503-style unavailable response instead of rejecting.
   { key: "PREMBLY_SECRET_KEY", required: false },
+  // Optional: version of the approved beta agreement to enforce. Empty/unset
+  // keeps the gate off; a non-empty value must match an entry in the immutable
+  // server catalog or startup fails.
+  { key: "BETA_AGREEMENT_VERSION", required: false },
 ];
 
 interface Env {
@@ -83,5 +88,9 @@ if (
     "PREMBLY_SECRET_KEY must start with test_sk_ or live_sk_.",
   );
 }
+
+// Fail closed at startup if the beta gate names a version with no approved,
+// immutable document in the catalog. An empty/unset value stays disabled.
+resolveBetaAgreement(env.BETA_AGREEMENT_VERSION);
 
 export { env };

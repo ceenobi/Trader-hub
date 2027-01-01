@@ -81,6 +81,13 @@ describe("account and auth schemas", () => {
       phone: "+2348012345678",
     };
     expect(signUpSchema.safeParse(base).success).toBe(true);
+    expect(signUpSchema.safeParse({ ...base, betaAgreementVersion: "beta-2027-01" }).success).toBe(true);
+    const blankVersion = signUpSchema.safeParse({ ...base, betaAgreementVersion: "   " });
+    expect(blankVersion.success).toBe(true);
+    if (blankVersion.success) {
+      expect(blankVersion.data.betaAgreementVersion).toBe("");
+    }
+    expect(signUpSchema.safeParse({ ...base, betaAgreementVersion: "x".repeat(65) }).success).toBe(false);
     expect(signUpSchema.safeParse({ ...base, password: "weakpass" }).success).toBe(false);
     expect(signUpSchema.safeParse({ ...base, phone: "08012345678" }).success).toBe(false);
     expect(signUpSchema.safeParse({ ...base, email: "not-email" }).success).toBe(false);

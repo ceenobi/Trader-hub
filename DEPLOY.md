@@ -120,6 +120,7 @@ AI_TRANSCRIPTION_MODEL=...      # optional; voice order capture uses it
 UPSTASH_VECTOR_REST_URL=...     # optional; fuzzy matching falls back to MongoDB
 UPSTASH_VECTOR_REST_TOKEN=...
 PREMBLY_SECRET_KEY=...          # optional; test_sk_/live_sk_ prefix; Tier 1 checks return 503 while unset
+BETA_AGREEMENT_VERSION=...      # optional; unset = gate off; must match an approved catalog entry or startup fails
 POSTHOG_KEY=...                 # optional
 POSTHOG_HOST=https://us.i.posthog.com
 SENTRY_DSN=...                  # optional
@@ -166,6 +167,42 @@ UPSTASH_VECTOR_REST_TOKEN=...
   (`cd server && npm run reindex:vectors`) and turn order capture on in
   Settings -> Business profile (owner only). Leaving `AI_API_KEY` unset keeps
   the feature hidden and everything else working.
+- OpenCode's inference API is the named AI sub-processor (DeepSeek for order
+  extraction, Whisper for voice transcription); `/privacy` and `PRIVACY.md`
+  describe the flow. Do not enable live capture in production until the owner
+  has reviewed the sub-processor terms.
+
+### Beta agreement gate (optional, default off)
+
+- With `BETA_AGREEMENT_VERSION` unset/empty, registration, invitation
+  acceptance, Google sign-in and `/v1/legal/beta-agreement` behave as before.
+- The approved document catalog lives in `server/src/libs/beta-agreement.ts`.
+  It ships **empty**; never add draft, placeholder, or counsel-unapproved text.
+  A non-empty `BETA_AGREEMENT_VERSION` that has no matching immutable catalog
+  entry fails startup instead of silently disabling the gate.
+- Activation order: (1) deploy code with the catalog entry added while the env
+  var is still unset; (2) set `BETA_AGREEMENT_VERSION=<approved-version>` on
+  **staging** first; (3) verify `/beta-agreement` renders the exact approved
+  text/version/effective date, registration and both invitation paths require
+  the checkbox and store version + server timestamp, missing/wrong version
+  returns `400` before creating anything or claiming the invite, export includes
+  the fields, direct Better Auth account-creation/social routes
+  (`/api/auth/sign-up/email`, `/api/auth/sign-in/email-otp`,
+  `/api/auth/email-otp/send-verification-otp`, `/api/auth/sign-in/social`,
+  `/api/auth/callback/*`) are blocked (`403`), and Google is absent from
+  `/v1/auth/providers` and the auth screens; (4) enable in production only
+  after owner approval. See `tasks/beta-agreement.md`. The Better Auth
+  organization-plugin HTTP endpoints are always blocked (Ownashop has its own
+  team/invitation endpoints), and `emailOTP` disables sign-up so OTP sign-in
+  cannot create accounts even when the gate is off.
+- **Google is disabled while the gate is active** because there is no safe
+  pre-OAuth acceptance step; existing Google sessions expire naturally.
+  Existing accounts are not retroactively prompted.
+- `GET /v1/legal/beta-agreement` is public and `no-store`; it returns
+  `{ enabled: false }` while off or the exact immutable document while active.
+- Rollback: unset `BETA_AGREEMENT_VERSION` and restart. Accepted evidence stays
+  on user/invitation records as history. To change wording later, publish a new
+  version/effective date; never edit an accepted catalog entry.
 
 ## 4. Vercel (client)
 
@@ -352,3 +389,7 @@ npm run admin:grant -- --email staff@example.com --name "Staff Name" --role admi
 Render keeps previous deploys ("Rollback" in the service menu); Vercel can promote an older
 deployment instantly. Database changes are additive (Better Auth collections), so rolling the
 code back is safe.
+
+To disable the beta agreement gate without a code rollback, unset
+`BETA_AGREEMENT_VERSION` on the Render service and let it restart. Existing
+acceptance fields on user/invitation records remain as historical evidence.
